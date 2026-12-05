@@ -1,0 +1,239 @@
+// src/config/menu-features.ts
+export type FeatureKind = "Service" | "Solution" | "Products" | "Guide";
+
+export type MenuFeature = {
+  kind: FeatureKind;
+  title: string;
+  description: string;
+  href: string;
+};
+
+/** What the "Featured" column shows for one category. */
+export type CategoryFeatures = {
+  /** Coloured card at the top: a service or solution we sell. */
+  highlight: MenuFeature;
+  /** Large card below: a guide / blog post that helps the buyer choose. */
+  story: MenuFeature;
+};
+
+export const fallbackFeatures: CategoryFeatures = {
+  highlight: {
+    kind: "Service",
+    title: "Calibration and testing",
+    description: "Traceable certificates, on site or in our lab",
+    href: "/services/calibration",
+  },
+  story: {
+    kind: "Guide",
+    title: "How often should instruments be calibrated?",
+    description: "Twelve months is a habit, not a rule",
+    href: "/blog/how-often-should-instruments-be-calibrated",
+  },
+};
+
+/** Keyed by category slug from catalog-menu.ts. Missing slugs use `fallback`. */
+export const menuFeatures: Record<string, CategoryFeatures> = {
+  electrical: {
+    highlight: {
+      kind: "Service",
+      title: "Multimeter and clamp meter calibration",
+      description: "As-found and as-left values on every certificate",
+      href: "/services/calibration",
+    },
+    story: {
+      kind: "Guide",
+      title: "How to choose a digital multimeter",
+      description: "CAT ratings, True-RMS and what you actually need",
+      href: "/blog/digital-multimeter-guide",
+    },
+  },
+  "temperature-meters": {
+    highlight: {
+      kind: "Service",
+      title: "Thermographic survey",
+      description: "Find hot joints before they fail",
+      href: "/services/thermography",
+    },
+    story: {
+      kind: "Guide",
+      title: "What a good thermal survey looks like",
+      description: "A hot spot without a load figure is not a finding",
+      href: "/blog/thermographic-survey-what-to-expect",
+    },
+  },
+  calibration: {
+    highlight: {
+      kind: "Service",
+      title: "Annual calibration contract",
+      description: "Your whole instrument fleet on one schedule",
+      href: "/services/calibration",
+    },
+    story: fallbackFeatures.story,
+  },
+  "hvac-clean-rooms": {
+    highlight: {
+      kind: "Solution",
+      title: "HVAC and clean room validation",
+      description: "Airflow, pressure and particle tests for GMP",
+      href: "/solutions/hvac-validation",
+    },
+    story: {
+      kind: "Guide",
+      title: "Indoor air quality: what to measure",
+      description: "CO2, humidity, particles and airflow",
+      href: "/blog/indoor-air-quality",
+    },
+  },
+  "insulation-resistance-battery": {
+    highlight: {
+      kind: "Service",
+      title: "Insulation and earth testing",
+      description: "Certified reports for compliance and insurance",
+      href: "/services/testing",
+    },
+    story: {
+      kind: "Guide",
+      title: "Fluke 1503 vs 1507: which insulation tester?",
+      description: "Side-by-side for maintenance teams",
+      href: "/blog/fluke-1503-vs-1507",
+    },
+  },
+  "power-energy": {
+    highlight: {
+      kind: "Service",
+      title: "Energy audit",
+      description: "Power quality, harmonics and losses",
+      href: "/services/energy-audit",
+    },
+    story: {
+      kind: "Guide",
+      title: "Power quality monitoring with the KEW 6315",
+      description: "Setting up a logger that tells you something",
+      href: "/blog/kew-6315-power-quality-analyzer",
+    },
+  },
+  "fault-testing-diagnostics": {
+    highlight: {
+      kind: "Solution",
+      title: "Cable fault location",
+      description: "TDR pre-location, route tracing and pinpointing",
+      href: "/solutions/cable-testing-diagnostics",
+    },
+    story: {
+      kind: "Guide",
+      title: "Underground cable faults: find them faster",
+      description: "Pre-locate first, then pinpoint",
+      href: "/blog/cable-fault-location",
+    },
+  },
+  "mechanical-maintenance": {
+    highlight: {
+      kind: "Solution",
+      title: "Condition monitoring",
+      description: "Vibration, battery and oil analysis programmes",
+      href: "/solutions/condition-monitoring",
+    },
+    story: {
+      kind: "Guide",
+      title: "Battery testing for UPS and substations",
+      description: "Impedance trends beat single readings",
+      href: "/blog/battery-testing",
+    },
+  },
+  networking: {
+    highlight: {
+      kind: "Solution",
+      title: "Network certification",
+      description: "Copper and fibre certified to standard",
+      href: "/solutions/network-certification",
+    },
+    story: {
+      kind: "Guide",
+      title: "Copper and fibre testing basics",
+      description: "Verify, qualify or certify?",
+      href: "/blog/network-testing-basics",
+    },
+  },
+  "pharma-health-biomedical": {
+    highlight: {
+      kind: "Service",
+      title: "Biomedical equipment calibration",
+      description: "Hospital and lab equipment, on site",
+      href: "/services/calibration",
+    },
+    story: {
+      kind: "Guide",
+      title: "How to read a calibration certificate",
+      description: "What an auditor checks first",
+      href: "/blog/reading-a-calibration-certificate",
+    },
+  },
+  "civil-equipment": {
+    highlight: {
+      kind: "Solution",
+      title: "Building and structure assessment",
+      description: "Concrete NDT, rebar and crack mapping",
+      href: "/solutions/structural-assessment",
+    },
+    story: {
+      kind: "Guide",
+      title: "Geophysical survey: when do you need one?",
+      description: "Before you dig, drill or build",
+      href: "/blog/geophysical-survey",
+    },
+  },
+  "transformer-relay-testing": {
+    highlight: {
+      kind: "Service",
+      title: "Transformer testing",
+      description: "Oil, ratio, insulation and relay tests",
+      href: "/services/transformer-testing",
+    },
+    story: {
+      kind: "Guide",
+      title: "Transformer oil testing explained",
+      description: "Breakdown voltage and what it tells you",
+      href: "/blog/transformer-oil-testing",
+    },
+  },
+  "lightning-protection": {
+    highlight: {
+      kind: "Service",
+      title: "Lightning protection design",
+      description: "Risk assessment, design and installation",
+      href: "/services/lightning-protection",
+    },
+    story: {
+      kind: "Guide",
+      title: "Lightning protection in Bangladesh",
+      description: "Why ESE systems are specified",
+      href: "/blog/lightning-protection-bangladesh",
+    },
+  },
+  "renewable-energy": {
+    highlight: {
+      kind: "Solution",
+      title: "Solar performance testing",
+      description: "IV curve, irradiance and thermal checks",
+      href: "/solutions/solar-performance-testing",
+    },
+    story: {
+      kind: "Guide",
+      title: "Why solar plants underperform",
+      description: "Soiling, mismatch and hot cells",
+      href: "/blog/solar-performance",
+    },
+  },
+  "education-research": {
+    highlight: {
+      kind: "Solution",
+      title: "Lab setup for institutions",
+      description: "Training benches and test equipment",
+      href: "/solutions/lab-setup",
+    },
+    story: fallbackFeatures.story,
+  },
+};
+
+export const featuresFor = (slug: string): CategoryFeatures =>
+  menuFeatures[slug] ?? fallbackFeatures;

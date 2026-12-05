@@ -1,0 +1,121 @@
+// src/components/layout/public/header/resources-menu.tsx
+"use client";
+
+import { ArrowRight, ImageIcon } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { NavigationMenuLink } from "@/components/ui/navigation-menu";
+import {
+  type GalleryAlbum,
+  type ResourceItem,
+  resourcesMenu,
+} from "@/config/menus/resources-menu";
+import { cn } from "@/lib/utils";
+import { Column, rowLink } from "./mega-menu";
+
+/**
+ * Resources dropdown: Blog | Activities | Gallery.
+ * Same Column / row styles as the other mega menus, but three independent lists
+ * instead of "pick a group on the left".
+ */
+export function ResourcesMenu() {
+  const { blog, activities, gallery } = resourcesMenu;
+
+  return (
+    <div className="grid grid-cols-3 divide-x">
+      <Column
+        title={blog.title}
+        action={<ViewAll href={blog.href} label="All posts" />}
+      >
+        <ItemRows items={blog.items} />
+      </Column>
+
+      <Column
+        title={activities.title}
+        action={<ViewAll href={activities.href} label="All activities" />}
+      >
+        <ItemRows items={activities.items} />
+      </Column>
+
+      <Column
+        title={gallery.title}
+        action={<ViewAll href={gallery.href} label="Open gallery" />}
+      >
+        <div className="grid grid-cols-2 gap-3 p-5">
+          {gallery.albums.map((album) => (
+            <AlbumTile key={album.href} album={album} />
+          ))}
+        </div>
+      </Column>
+    </div>
+  );
+}
+
+function ViewAll({ href, label }: { href: string; label: string }) {
+  return (
+    <NavigationMenuLink
+      asChild
+      className="shrink-0 p-0 text-xs text-primary hover:bg-transparent hover:underline focus:bg-transparent"
+    >
+      <Link href={href} prefetch={false}>
+        {label}
+        <ArrowRight className="size-3" aria-hidden="true" />
+      </Link>
+    </NavigationMenuLink>
+  );
+}
+
+/** Title + grey meta line, one row per item (blog posts and activities). */
+function ItemRows({ items }: { items: ResourceItem[] }) {
+  return (
+    <ul>
+      {items.map((item) => (
+        <li key={item.href} className="border-b last:border-b-0">
+          <NavigationMenuLink
+            asChild
+            className={cn(rowLink, "flex-col items-start gap-0.5 py-3")}
+          >
+            <Link href={item.href} prefetch={false}>
+              <span className="line-clamp-2 font-medium">{item.title}</span>
+              <span className="text-xs text-muted-foreground">
+                {item.meta}
+              </span>
+            </Link>
+          </NavigationMenuLink>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Photo tile, or a neutral placeholder until a real photo is added. */
+function AlbumTile({ album }: { album: GalleryAlbum }) {
+  return (
+    <NavigationMenuLink
+      asChild
+      className="group block overflow-hidden rounded-sm border p-0 hover:bg-transparent focus:bg-transparent"
+    >
+      <Link href={album.href} prefetch={false}>
+        <span className="relative block aspect-4/3 bg-muted">
+          {album.image ? (
+            <Image
+              src={album.image}
+              alt=""
+              fill
+              sizes="200px"
+              className="object-cover transition-transform group-hover:scale-105"
+            />
+          ) : (
+            <ImageIcon
+              className="absolute inset-0 m-auto size-6 text-muted-foreground/50"
+              aria-hidden="true"
+            />
+          )}
+        </span>
+        <span className="block px-2.5 py-2 text-xs font-medium">
+          {album.title}
+        </span>
+      </Link>
+    </NavigationMenuLink>
+  );
+}
