@@ -90,7 +90,9 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.66 0.17 26.45); /* logo red, lightened for dark backgrounds */
+  --primary: oklch(
+    0.66 0.17 26.45
+  ); /* logo red, lightened for dark backgrounds */
   --primary-foreground: oklch(0.21 0.06 26.45);
   --secondary: oklch(0.274 0.006 286.033);
   --secondary-foreground: oklch(0.985 0 0);
@@ -124,7 +126,8 @@
   body {
     @apply bg-background text-foreground;
   }
-  button:not(:disabled), [role="button"]:not(:disabled) {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
     cursor: pointer;
   }
   html {

@@ -77,9 +77,7 @@ function ItemRows({ items }: { items: ResourceItem[] }) {
           >
             <Link href={item.href} prefetch={false}>
               <span className="line-clamp-2 font-medium">{item.title}</span>
-              <span className="text-xs text-muted-foreground">
-                {item.meta}
-              </span>
+              <span className="text-xs text-muted-foreground">{item.meta}</span>
             </Link>
           </NavigationMenuLink>
         </li>

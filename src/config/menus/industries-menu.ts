@@ -11,8 +11,8 @@ import {
   Shirt,
   Sprout,
   TrainFront,
-  UtilityPole,
   Utensils,
+  UtilityPole,
 } from "lucide-react";
 import { fallbackFeatures, type MenuFeature } from "@/config/menu-features";
 import { productLinks } from "./helpers";
@@ -112,7 +112,11 @@ const industries: IndustryInput[] = [
       "insulation-resistance-battery/insulation-resistance-testers",
       "power-energy/power-energy-loggers",
     ],
-    solutions: ["electrical-testing", "audits-assessments", "condition-monitoring"],
+    solutions: [
+      "electrical-testing",
+      "audits-assessments",
+      "condition-monitoring",
+    ],
     highlight: {
       kind: "Service",
       title: "Thermographic survey",
@@ -174,7 +178,12 @@ const industries: IndustryInput[] = [
       "mechanical-maintenance/vibration-meters",
       "civil-equipment/geophysical-survey",
     ],
-    solutions: ["condition-monitoring", "metal-weld-coating", "test-benches", "civil-ndt"],
+    solutions: [
+      "condition-monitoring",
+      "metal-weld-coating",
+      "test-benches",
+      "civil-ndt",
+    ],
     highlight: solution(
       "condition-monitoring",
       "Condition monitoring",
@@ -265,7 +274,11 @@ const industries: IndustryInput[] = [
       "calibration/ph-meters",
       "calibration/temperature-calibrators",
     ],
-    solutions: ["analytical-labs", "condition-monitoring", "audits-assessments"],
+    solutions: [
+      "analytical-labs",
+      "condition-monitoring",
+      "audits-assessments",
+    ],
     highlight: solution(
       "analytical-labs",
       "Analytical labs",

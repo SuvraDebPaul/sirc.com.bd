@@ -1,6 +1,6 @@
-import { cva, VariantProps } from "class-variance-authority";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
-import React from "react";
+import type React from "react";
 
 const containerVarients = cva("", {
   variants: {

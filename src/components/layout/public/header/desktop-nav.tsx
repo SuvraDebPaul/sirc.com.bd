@@ -45,7 +45,11 @@ const megaPanel = cn(
 
 /** Dropdowns in menu-bar order. Plain links (Contact) come after, from `primaryLinks`. */
 const dropdowns: { label: string; icon?: LucideIcon; content: ReactNode }[] = [
-  { label: "Products", icon: LayoutGrid, content: <MegaMenu menu={productsMenu} /> },
+  {
+    label: "Products",
+    icon: LayoutGrid,
+    content: <MegaMenu menu={productsMenu} />,
+  },
   { label: "Solutions", content: <MegaMenu menu={solutionsMenu} /> },
   { label: "Industries", content: <MegaMenu menu={industriesMenu} /> },
   { label: "Resources", content: <ResourcesMenu /> },

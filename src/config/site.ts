@@ -5,16 +5,40 @@ export const siteConfig = {
   /** Text beside the logo in the header. */
   logoTitle: "SIRC Engineering",
   logoSubtitle: "Industrial Service Provider",
+  /** Short "about" line used in the footer (and later as the default meta description). */
+  description:
+    "Test and measurement instruments, with calibration, testing and inspection services for industry across Bangladesh.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
 } as const;
 
 // TODO: replace with the real business details before launch
 export const contact = {
-  phone: "+8801XXXXXXXXX",
-  phoneDisplay: "01XXX-XXXXXX",
-  whatsapp: "8801XXXXXXXXX", // digits only, no "+": the format wa.me expects
+  phone: "+8801335487308",
+  phoneDisplay: "+8801335487308",
+  whatsapp: "8801335487308", // digits only, no "+": the format wa.me expects
   email: "sales@sirc.com.bd",
+  address: "Dhaka, Bangladesh",
+  hours: "Sun–Thu, 9:00–18:00",
 } as const;
+
+/**
+ * Social profiles shown in the footer. Leave `href` empty to hide an icon
+ * (no placeholder links ship to production).
+ */
+export const socialLinks = [
+  { label: "Facebook", icon: "facebook", href: "" },
+  { label: "LinkedIn", icon: "linkedin", href: "" },
+  { label: "X", icon: "x", href: "" },
+  { label: "Instagram", icon: "instagram", href: "" },
+  { label: "YouTube", icon: "youtube", href: "" },
+] as const;
+
+/** Legal pages: footer bottom bar. */
+export const legalLinks: NavLink[] = [
+  { label: "Privacy policy", href: "/privacy" },
+  { label: "Terms of service", href: "/terms" },
+  { label: "Returns & refunds", href: "/returns" },
+];
 
 export const whatsappUrl = (message?: string) =>
   `https://wa.me/${contact.whatsapp}${message ? `?text=${encodeURIComponent(message)}` : ""}`;

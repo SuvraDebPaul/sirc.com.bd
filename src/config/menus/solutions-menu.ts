@@ -53,8 +53,15 @@ const solutions: SolutionInput[] = [
       "Photovoltaic testing",
       "Annual inspection",
     ],
-    products: ["insulation-resistance-battery", "power-energy", "transformer-relay-testing"],
-    highlight: productHighlight("insulation-resistance-battery", "Insulation and earth testers we supply and calibrate"),
+    products: [
+      "insulation-resistance-battery",
+      "power-energy",
+      "transformer-relay-testing",
+    ],
+    highlight: productHighlight(
+      "insulation-resistance-battery",
+      "Insulation and earth testers we supply and calibrate",
+    ),
     story: {
       kind: "Guide",
       title: "Fluke 1503 vs 1507: which insulation tester?",
@@ -74,7 +81,10 @@ const solutions: SolutionInput[] = [
       "Flue gas analysis",
     ],
     products: ["power-energy", "hvac-clean-rooms", "lightning-protection"],
-    highlight: productHighlight("power-energy", "Power quality analysers and energy loggers"),
+    highlight: productHighlight(
+      "power-energy",
+      "Power quality analysers and energy loggers",
+    ),
     story: {
       kind: "Guide",
       title: "Power quality monitoring with the KEW 6315",
@@ -97,7 +107,10 @@ const solutions: SolutionInput[] = [
       "Tan delta testing",
     ],
     products: ["fault-testing-diagnostics", "insulation-resistance-battery"],
-    highlight: productHighlight("fault-testing-diagnostics", "Cable fault locators and route tracers"),
+    highlight: productHighlight(
+      "fault-testing-diagnostics",
+      "Cable fault locators and route tracers",
+    ),
     story: {
       kind: "Guide",
       title: "Underground cable faults: find them faster",
@@ -123,8 +136,15 @@ const solutions: SolutionInput[] = [
       "Material degradation monitoring",
       "EMC monitoring",
     ],
-    products: ["mechanical-maintenance", "temperature-meters", "hvac-clean-rooms"],
-    highlight: productHighlight("mechanical-maintenance", "Vibration meters and battery analysers"),
+    products: [
+      "mechanical-maintenance",
+      "temperature-meters",
+      "hvac-clean-rooms",
+    ],
+    highlight: productHighlight(
+      "mechanical-maintenance",
+      "Vibration meters and battery analysers",
+    ),
     story: {
       kind: "Guide",
       title: "Battery testing for UPS and substations",
@@ -151,7 +171,10 @@ const solutions: SolutionInput[] = [
       "Excavation safety assessment",
     ],
     products: ["civil-equipment"],
-    highlight: productHighlight("civil-equipment", "Geophysical survey and as-built equipment"),
+    highlight: productHighlight(
+      "civil-equipment",
+      "Geophysical survey and as-built equipment",
+    ),
     story: {
       kind: "Guide",
       title: "Geophysical survey: when do you need one?",
@@ -205,7 +228,10 @@ const solutions: SolutionInput[] = [
       "Waste water testing lab",
     ],
     products: ["pharma-health-biomedical", "hvac-clean-rooms", "calibration"],
-    highlight: productHighlight("calibration", "pH meters, calibrators and data acquisition"),
+    highlight: productHighlight(
+      "calibration",
+      "pH meters, calibrators and data acquisition",
+    ),
     story: {
       kind: "Guide",
       title: "Indoor air quality: what to measure",
@@ -232,7 +258,10 @@ const solutions: SolutionInput[] = [
       "Custom bench to your specification",
     ],
     products: ["calibration", "electrical"],
-    highlight: productHighlight("calibration", "Reference calibrators for your bench"),
+    highlight: productHighlight(
+      "calibration",
+      "Reference calibrators for your bench",
+    ),
     story: fallbackFeatures.story,
   },
   {
@@ -248,7 +277,10 @@ const solutions: SolutionInput[] = [
       "Network analysis",
     ],
     products: ["networking"],
-    highlight: productHighlight("networking", "Cable certifiers, fibre and telecom testers"),
+    highlight: productHighlight(
+      "networking",
+      "Cable certifiers, fibre and telecom testers",
+    ),
     story: {
       kind: "Guide",
       title: "Copper and fibre testing basics",
@@ -275,7 +307,10 @@ const solutions: SolutionInput[] = [
       "Pharmaceutical analysis",
     ],
     products: ["pharma-health-biomedical", "calibration", "hvac-clean-rooms"],
-    highlight: productHighlight("pharma-health-biomedical", "Biomedical test equipment and analysers"),
+    highlight: productHighlight(
+      "pharma-health-biomedical",
+      "Biomedical test equipment and analysers",
+    ),
     story: {
       kind: "Guide",
       title: "How to read a calibration certificate",
@@ -294,7 +329,10 @@ const solutions: SolutionInput[] = [
       "Lightning risk assessment",
     ],
     products: ["lightning-protection"],
-    highlight: productHighlight("lightning-protection", "ESE conductors and surge protection"),
+    highlight: productHighlight(
+      "lightning-protection",
+      "ESE conductors and surge protection",
+    ),
     story: {
       kind: "Guide",
       title: "Lightning protection in Bangladesh",
