@@ -1,0 +1,115 @@
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum RevisionEntity {
+  POST
+  PAGE
+  PRODUCT
+}
+
+model Media {
+  id       String  @id @default(uuid(7))
+  url      String
+  key      String  @unique
+  filename String
+  mimeType String
+  size     Int
+  width    Int?
+  height   Int?
+  alt      String?
+  caption  String?
+  folder   String?
+
+  uploadedById String?
+  uploadedBy   StaffUser? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  productImages ProductImage[]
+  postCovers    Post[]
+  pageImages    Page[]
+
+  createdAt DateTime @default(now())
+
+  @@index([folder, createdAt])
+  @@map("media")
+}
+
+model PostCategory {
+  id          String  @id @default(uuid(7))
+  name        String
+  slug        String  @unique
+  description String?
+
+  posts Post[]
+
+  @@map("post_categories")
+}
+
+model Post {
+  id             String        @id @default(uuid(7))
+  slug           String        @unique
+  title          String
+  excerpt        String?
+  content        Json          @default("{}")
+  status         ContentStatus @default(DRAFT)
+  publishedAt    DateTime?
+  readingMinutes Int?
+  tags           String[]
+
+  coverImageId String?
+  coverImage   Media?        @relation(fields: [coverImageId], references: [id], onDelete: SetNull)
+  categoryId   String?
+  category     PostCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  authorId     String?
+  author       StaffUser?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  seoTitle       String?
+  seoDescription String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, publishedAt])
+  @@index([categoryId])
+  @@map("posts")
+}
+
+model Page {
+  id          String        @id @default(uuid(7))
+  slug        String        @unique
+  title       String
+  content     Json          @default("{}")
+  status      ContentStatus @default(DRAFT)
+  publishedAt DateTime?
+
+  ogImageId   String?
+  ogImage     Media?     @relation(fields: [ogImageId], references: [id], onDelete: SetNull)
+  updatedById String?
+  updatedBy   StaffUser? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  seoTitle       String?
+  seoDescription String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("pages")
+}
+
+model Revision {
+  id         String         @id @default(uuid(7))
+  entityType RevisionEntity
+  entityId   String
+  title      String?
+  content    Json
+
+  createdById String?
+  createdBy   StaffUser? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@map("revisions")
+}

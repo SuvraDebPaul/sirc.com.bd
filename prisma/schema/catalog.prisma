@@ -1,0 +1,106 @@
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum PriceMode {
+  FIXED
+  QUOTE
+}
+
+enum StockStatus {
+  IN_STOCK
+  OUT_OF_STOCK
+  ON_ORDER
+}
+
+model Category {
+  id          String  @id @default(uuid(7))
+  name        String
+  slug        String  @unique
+  description String?
+  icon        String?
+  sortOrder   Int     @default(0)
+  isActive    Boolean @default(true)
+
+  parentId String?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Category[] @relation("CategoryTree")
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Brand {
+  id       String  @id @default(uuid(7))
+  name     String  @unique
+  slug     String  @unique
+  logoUrl  String?
+  isActive Boolean @default(true)
+
+  products Product[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Product {
+  id          String  @id @default(uuid(7))
+  slug        String  @unique
+  name        String
+  model       String?
+  sku         String? @unique
+  summary     String?
+  description Json? // CHANGED: block-editor (Tiptap) content
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brandId    String?
+  brand      Brand?   @relation(fields: [brandId], references: [id], onDelete: SetNull)
+
+  status         ProductStatus @default(DRAFT)
+  priceMode      PriceMode     @default(QUOTE)
+  price          Int?
+  compareAtPrice Int?
+  stockStatus    StockStatus   @default(ON_ORDER)
+  stockQty       Int?
+
+  specs          Json     @default("[]")
+  includes       String[]
+  warrantyMonths Int?
+  isFeatured     Boolean  @default(false)
+
+  seoTitle       String? // NEW: overrides the page <title> for Google
+  seoDescription String? // NEW
+
+  sourceRef String? @unique
+
+  images ProductImage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId, status])
+  @@index([brandId])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String  @id @default(uuid(7))
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mediaId   String? // NEW: set when the image comes from the media library
+  media     Media?  @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  url       String
+  alt       String?
+  sortOrder Int     @default(0)
+
+  @@index([productId, sortOrder])
+  @@map("product_images")
+}

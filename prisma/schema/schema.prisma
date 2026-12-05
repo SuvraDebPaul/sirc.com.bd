@@ -1,0 +1,8 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../../generated/prisma" // relative to this file → <project>/generated/prisma
+}
+
+datasource db {
+  provider = "postgresql"
+}
