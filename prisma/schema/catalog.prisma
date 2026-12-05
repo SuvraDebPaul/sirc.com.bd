@@ -48,6 +48,8 @@ model Brand {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@map("brands")
 }
 
 model Product {
@@ -57,7 +59,7 @@ model Product {
   model       String?
   sku         String? @unique
   summary     String?
-  description Json? // CHANGED: block-editor (Tiptap) content
+  description String?
 
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
@@ -76,9 +78,6 @@ model Product {
   warrantyMonths Int?
   isFeatured     Boolean  @default(false)
 
-  seoTitle       String? // NEW: overrides the page <title> for Google
-  seoDescription String? // NEW
-
   sourceRef String? @unique
 
   images ProductImage[]
@@ -95,8 +94,6 @@ model ProductImage {
   id        String  @id @default(uuid(7))
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  mediaId   String? // NEW: set when the image comes from the media library
-  media     Media?  @relation(fields: [mediaId], references: [id], onDelete: SetNull)
   url       String
   alt       String?
   sortOrder Int     @default(0)
