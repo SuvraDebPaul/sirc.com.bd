@@ -74,7 +74,13 @@ model Product {
   stockQty       Int?
 
   specs          Json     @default("[]")
+  /// Short selling points shown as bullets under the title ("At a glance").
+  features       String[]
   includes       String[]
+  /// Optional accessories, by name (shown in the Accessories tab).
+  accessories    String[]
+  /// Manuals and datasheets: [{ "title": "...", "url": "..." }]
+  documents      Json     @default("[]")
   warrantyMonths Int?
   isFeatured     Boolean  @default(false)
 

@@ -134,3 +134,14 @@
     @apply font-sans;
   }
 }
+
+/* Height of the sticky site header (top bar h-12 + main row h-14/h-16 + borders).
+   Other sticky bars (product tabs) sit right under it. Update if the header changes. */
+:root {
+  --header-h: 6.625rem;
+}
+@media (width >= 64rem) {
+  :root {
+    --header-h: 7.125rem;
+  }
+}

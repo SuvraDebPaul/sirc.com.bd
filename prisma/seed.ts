@@ -77,6 +77,8 @@ type SourceProduct = {
   gallery: string[];
   specs: { label: string; value: string }[];
   includes: string[];
+  accessories: string[];
+  documents: string[];
 };
 
 type CategoryPlan = {
@@ -108,6 +110,28 @@ const tidyName = (text: string) =>
       i === 0 || /[A-Z].*[A-Z]/.test(word) ? word : word.toLowerCase(),
     )
     .join(" ");
+
+/** Drops the "Accessories: <product>" heading rows the source mixes into the list. */
+const cleanList = (items: string[] = []) => [
+  ...new Set(
+    items
+      .map((item) => item.replace(/\s+/g, " ").trim())
+      .filter((item) => item && !/^accessories:/i.test(item)),
+  ),
+];
+
+/** PDF links → [{ title, url }]; the title comes from the file name when it is readable. */
+const toDocuments = (urls: string[] = []) =>
+  urls.map((url, i) => {
+    const file = decodeURIComponent(url.split("/").pop() ?? "")
+      .replace(/\.pdf$/i, "")
+      .replace(/^[0-9a-f-]{20,}_?/i, "")
+      .replace(/[_-]+/g, " ")
+      .trim();
+    // Hash- or code-like names ("2685992 en A W") fall back to a generic title
+    const readable = /[a-z]{4,}/i.test(file) && !/^original file$/i.test(file);
+    return { title: readable ? file : `Product document ${i + 1}`, url };
+  });
 
 const stockStatus = (text: string): StockStatus => {
   const value = text.trim().toLowerCase();
@@ -212,6 +236,8 @@ const products = source.flatMap((p) => {
       stockQty: p.stockQty ?? null,
       specs: p.specs,
       includes: p.includes,
+      accessories: cleanList(p.accessories),
+      documents: toDocuments(p.documents),
       // DEVELOPMENT ONLY: links to tools.com.bd photos. Replace before launch.
       images: images.map((url, sortOrder) => ({ url, alt: p.name, sortOrder })),
     },

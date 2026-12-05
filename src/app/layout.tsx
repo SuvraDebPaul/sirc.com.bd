@@ -18,8 +18,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SIRC Engineering",
+  // Pages set a plain title ("Clamp meters"); the template adds the brand
+  title: { default: "SIRC Engineering", template: "%s | SIRC Engineering" },
   description: "Industrial and Commercial Engineering Solutions",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  ),
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

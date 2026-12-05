@@ -7,7 +7,7 @@ import { whatsappUrl } from "@/config/site";
 
 const tabs: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Home", href: "/", icon: House },
-  { label: "Categories", href: "/categories", icon: LayoutGrid },
+  { label: "Products", href: "/products", icon: LayoutGrid },
   { label: "Quote", href: "/quote", icon: FileText },
   { label: "Basket", href: "/basket", icon: ShoppingCart },
 ];
