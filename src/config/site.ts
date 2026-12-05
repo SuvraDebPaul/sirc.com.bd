@@ -4,7 +4,7 @@ export const siteConfig = {
   tagline: "Test & measurement instruments",
   /** Text beside the logo in the header. */
   logoTitle: "SIRC Engineering",
-  logoSubtitle: "Industrial Service Provider",
+  logoSubtitle: "Industrial Solutions Provider",
   /** Short "about" line used in the footer (and later as the default meta description). */
   description:
     "Test and measurement instruments, with calibration, testing and inspection services for industry across Bangladesh.",
@@ -17,20 +17,20 @@ export const contact = {
   phoneDisplay: "+8801335487308",
   whatsapp: "8801335487308", // digits only, no "+": the format wa.me expects
   email: "sales@sirc.com.bd",
-  address: "Dhaka, Bangladesh",
-  hours: "Sun–Thu, 9:00–18:00",
+  address: "Chittagong, Bangladesh",
+  hours: "Sat–Thu, 9:00–18:00",
 } as const;
 
 /**
- * Social profiles shown in the footer. Leave `href` empty to hide an icon
- * (no placeholder links ship to production).
+ * Social profiles shown in the footer.
+ * TODO: replace "#" with the real profile URLs before launch. Use "" to hide an icon.
  */
 export const socialLinks = [
-  { label: "Facebook", icon: "facebook", href: "" },
-  { label: "LinkedIn", icon: "linkedin", href: "" },
-  { label: "X", icon: "x", href: "" },
-  { label: "Instagram", icon: "instagram", href: "" },
-  { label: "YouTube", icon: "youtube", href: "" },
+  { label: "Facebook", icon: "facebook", href: "#" },
+  { label: "LinkedIn", icon: "linkedin", href: "#" },
+  { label: "X", icon: "x", href: "#" },
+  { label: "Instagram", icon: "instagram", href: "#" },
+  { label: "YouTube", icon: "youtube", href: "#" },
 ] as const;
 
 /** Legal pages: footer bottom bar. */

@@ -52,7 +52,7 @@ export function HeaderActions({
         count={basketCount}
         icon={ShoppingCart}
       />
-      <Button asChild size="sm" className="ml-2 py-5 px-4 rounded">
+      <Button asChild size="sm" className="ml-2 h-10 rounded-full px-5">
         <Link href="/request-quote" prefetch={false}>
           <FileText aria-hidden="true" />
           Request a quote
