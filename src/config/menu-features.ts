@@ -1,4 +1,6 @@
 // src/config/menu-features.ts
+import { isLiveLink } from "@/content/blog";
+
 export type FeatureKind = "Service" | "Solution" | "Products" | "Guide";
 
 export type MenuFeature = {
@@ -75,7 +77,7 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Solution",
       title: "HVAC and clean room validation",
       description: "Airflow, pressure and particle tests for GMP",
-      href: "/solutions/hvac-validation",
+      href: "/solutions/healthcare#hvac-validation",
     },
     story: {
       kind: "Guide",
@@ -117,7 +119,7 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Solution",
       title: "Cable fault location",
       description: "TDR pre-location, route tracing and pinpointing",
-      href: "/solutions/cable-testing-diagnostics",
+      href: "/solutions/cable-testing",
     },
     story: {
       kind: "Guide",
@@ -145,7 +147,7 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Solution",
       title: "Network certification",
       description: "Copper and fibre certified to standard",
-      href: "/solutions/network-certification",
+      href: "/solutions/network-analysis#network-certification",
     },
     story: {
       kind: "Guide",
@@ -173,7 +175,7 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Solution",
       title: "Building and structure assessment",
       description: "Concrete NDT, rebar and crack mapping",
-      href: "/solutions/structural-assessment",
+      href: "/solutions/civil-ndt",
     },
     story: {
       kind: "Guide",
@@ -187,7 +189,7 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Service",
       title: "Transformer testing",
       description: "Oil, ratio, insulation and relay tests",
-      href: "/services/transformer-testing",
+      href: "/activities/transformer-testing",
     },
     story: {
       kind: "Guide",
@@ -201,7 +203,7 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Service",
       title: "Lightning protection design",
       description: "Risk assessment, design and installation",
-      href: "/services/lightning-protection",
+      href: "/solutions/lightning-protection",
     },
     story: {
       kind: "Guide",
@@ -215,7 +217,7 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Solution",
       title: "Solar performance testing",
       description: "IV curve, irradiance and thermal checks",
-      href: "/solutions/solar-performance-testing",
+      href: "/solutions/electrical-testing#photovoltaic-testing",
     },
     story: {
       kind: "Guide",
@@ -229,11 +231,17 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       kind: "Solution",
       title: "Lab setup for institutions",
       description: "Training benches and test equipment",
-      href: "/solutions/lab-setup",
+      href: "/solutions/analytical-labs",
     },
     story: fallbackFeatures.story,
   },
 };
 
-export const featuresFor = (slug: string): CategoryFeatures =>
-  menuFeatures[slug] ?? fallbackFeatures;
+/** A guide card only links to a post once it is published; until then the fallback guide shows. */
+export const liveStory = (story: MenuFeature): MenuFeature =>
+  isLiveLink(story.href) ? story : fallbackFeatures.story;
+
+export const featuresFor = (slug: string): CategoryFeatures => {
+  const f = menuFeatures[slug] ?? fallbackFeatures;
+  return { highlight: f.highlight, story: liveStory(f.story) };
+};

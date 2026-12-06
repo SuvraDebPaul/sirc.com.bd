@@ -1,0 +1,142 @@
+// src/lib/admin/actions.ts
+// Back-office changes to orders and leads. Each action checks the session itself
+// (proxy.ts is only a first filter), records who did what, then refreshes the page.
+"use server";
+
+import { refresh } from "next/cache";
+import { z } from "zod";
+import { requireStaff } from "@/lib/auth/session";
+import { prisma } from "@/lib/prisma";
+import type { ActivitySubject } from "../../../generated/prisma/client";
+import {
+  leadStatuses,
+  leadStatusName,
+  orderNext,
+  orderStatuses,
+  orderStatusName,
+} from "./labels";
+
+export type AdminActionState = { ok?: boolean; error?: string };
+
+const idSchema = z.string().uuid();
+const noteSchema = z
+  .string()
+  .trim()
+  .min(1, "Write a note first.")
+  .max(2000, "Keep notes under 2,000 characters.");
+
+/* ---------------------------------------------------------------- orders */
+
+export async function setOrderStatus(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const staff = await requireStaff();
+  const id = idSchema.safeParse(formData.get("id"));
+  const to = pick(orderStatuses, formData.get("status"));
+  if (!id.success || !to) return { error: "Invalid request." };
+
+  const order = await prisma.order.findUnique({
+    where: { id: id.data },
+    select: { status: true },
+  });
+  if (!order) return { error: "This order no longer exists." };
+  if (!orderNext[order.status].includes(to)) {
+    return {
+      error: `An order that is ${orderStatusName[order.status].toLowerCase()} can't be moved to ${orderStatusName[to].toLowerCase()}.`,
+    };
+  }
+
+  // Only update if nobody changed it in the meantime
+  const { count } = await prisma.order.updateMany({
+    where: { id: id.data, status: order.status },
+    data: { status: to },
+  });
+  if (!count)
+    return { error: "Someone else just changed this order. Reload to see it." };
+
+  await logActivity(
+    "ORDER",
+    id.data,
+    staff.id,
+    "status",
+    `${orderStatusName[order.status]} → ${orderStatusName[to]}`,
+  );
+  refresh();
+  return { ok: true };
+}
+
+/* ----------------------------------------------------------------- leads */
+
+export async function setLeadStatus(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const staff = await requireStaff();
+  const id = idSchema.safeParse(formData.get("id"));
+  const to = pick(leadStatuses, formData.get("status"));
+  if (!id.success || !to) return { error: "Invalid request." };
+
+  const lead = await prisma.quoteRequest.findUnique({
+    where: { id: id.data },
+    select: { status: true },
+  });
+  if (!lead) return { error: "This request no longer exists." };
+  if (lead.status === to) return { ok: true };
+
+  await prisma.quoteRequest.update({
+    where: { id: id.data },
+    data: { status: to },
+  });
+  await logActivity(
+    "LEAD",
+    id.data,
+    staff.id,
+    "status",
+    `${leadStatusName[lead.status]} → ${leadStatusName[to]}`,
+  );
+  refresh();
+  return { ok: true };
+}
+
+/* ----------------------------------------------------------------- notes */
+
+/** Notes are timeline entries, so nobody's note gets overwritten. */
+export async function addNote(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  const staff = await requireStaff();
+  const id = idSchema.safeParse(formData.get("id"));
+  const subject = z.enum(["ORDER", "LEAD"]).safeParse(formData.get("subject"));
+  const note = noteSchema.safeParse(formData.get("note"));
+  if (!id.success || !subject.success) return { error: "Invalid request." };
+  if (!note.success) return { error: note.error.issues[0]?.message };
+
+  const exists =
+    subject.data === "ORDER"
+      ? await prisma.order.count({ where: { id: id.data } })
+      : await prisma.quoteRequest.count({ where: { id: id.data } });
+  if (!exists) return { error: "This record no longer exists." };
+
+  await logActivity(subject.data, id.data, staff.id, "note", note.data);
+  refresh();
+  return { ok: true };
+}
+
+function logActivity(
+  subjectType: ActivitySubject,
+  subjectId: string,
+  staffId: string,
+  action: string,
+  detail: string,
+) {
+  return prisma.activity.create({
+    data: { subjectType, subjectId, staffId, action, detail },
+  });
+}
+
+const pick = <T extends string>(
+  list: readonly T[],
+  value: FormDataEntryValue | null,
+) => list.find((v) => v === value);

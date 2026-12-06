@@ -346,7 +346,7 @@ export async function getReadyToShip(take = 8): Promise<ProductCard[]> {
 export async function getCatalogStats() {
   "use cache";
   cacheLife("max");
-  cacheTag("catalog");
+  cacheTag("catalog", "stats");
 
   const [products, brands, tree] = await Promise.all([
     prisma.product.count({ where: ACTIVE }),
@@ -365,7 +365,7 @@ export async function getCatalogStats() {
 export async function getPrerenderProductSlugs(limit = 60) {
   "use cache";
   cacheLife("max");
-  cacheTag("catalog");
+  cacheTag("catalog", "stats");
 
   const rows = await prisma.product.findMany({
     where: ACTIVE,

@@ -7,6 +7,12 @@ const taka = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 
 export const formatPrice = (amount: number) => `৳${taka.format(amount)}`;
 
+/** "৳10,000 – ৳1,00,000", or a single price when there is no (higher) max. */
+export const formatPriceRange = (min: number, max?: number | null) =>
+  max && max > min
+    ? `${formatPrice(min)} – ${formatPrice(max)}`
+    : formatPrice(min);
+
 export const formatCount = (n: number) => taka.format(n);
 
 export const plural = (n: number, one: string, many = `${one}s`) =>

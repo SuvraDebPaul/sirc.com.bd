@@ -7,6 +7,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { CategoryIcon } from "@/components/catalog/category-icon";
 import { ProductGrid } from "@/components/catalog/product-card";
+import { SectionHeading } from "@/components/catalog/section-heading";
 import { Container } from "@/components/layout/container";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import {
@@ -244,32 +245,5 @@ function CategoryCard({ category }: { category: CategoryNode }) {
         />
       </Link>
     </article>
-  );
-}
-
-function SectionHeading({
-  id,
-  eyebrow,
-  title,
-  text,
-}: {
-  id: string;
-  eyebrow: string;
-  title: string;
-  text?: string;
-}) {
-  return (
-    <div className="max-w-2xl">
-      <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase">
-        {eyebrow}
-      </p>
-      <h2
-        id={id}
-        className="mt-2 font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
-      >
-        {title}
-      </h2>
-      {text ? <p className="mt-2 text-muted-foreground">{text}</p> : null}
-    </div>
   );
 }

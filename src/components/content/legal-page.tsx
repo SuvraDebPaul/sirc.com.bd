@@ -1,0 +1,72 @@
+// src/components/content/legal-page.tsx
+import { ScrollText } from "lucide-react";
+import Link from "next/link";
+import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { Container } from "@/components/layout/container";
+import { contact, legalLinks } from "@/config/site";
+import type { LegalDoc } from "@/content/legal";
+import { formatPostDate } from "@/lib/content/dates";
+import { Blocks } from "./blocks";
+
+export function LegalPage({ doc }: { doc: LegalDoc }) {
+  return (
+    <>
+      <CatalogHero
+        crumbs={[{ label: doc.title }]}
+        badge={
+          <HeroIconBadge>
+            <ScrollText />
+          </HeroIconBadge>
+        }
+        eyebrow="Policies"
+        title={doc.title}
+        description={doc.summary}
+      />
+      <Container className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-16 lg:py-14">
+        <article className="max-w-3xl">
+          <p className="mb-8 text-sm text-muted-foreground">
+            Last updated{" "}
+            <time dateTime={doc.updated}>{formatPostDate(doc.updated)}</time>
+          </p>
+          <Blocks blocks={doc.blocks} />
+          <p className="mt-10 border-t pt-6 text-muted-foreground">
+            Questions about this policy? Call{" "}
+            <a
+              href={`tel:${contact.phone}`}
+              className="font-medium text-foreground hover:text-primary"
+            >
+              {contact.phoneDisplay}
+            </a>{" "}
+            or email{" "}
+            <a
+              href={`mailto:${contact.email}`}
+              className="font-medium text-foreground hover:text-primary"
+            >
+              {contact.email}
+            </a>
+            .
+          </p>
+        </article>
+        <nav
+          aria-label="Policies"
+          className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:self-start"
+        >
+          <h2 className="text-sm font-semibold">Policies</h2>
+          <ul className="mt-3 space-y-1.5 text-sm">
+            {legalLinks.map((l) => (
+              <li key={l.href}>
+                <Link
+                  href={l.href}
+                  aria-current={l.href === `/${doc.slug}` ? "page" : undefined}
+                  className="text-muted-foreground hover:text-primary aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                >
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </Container>
+    </>
+  );
+}

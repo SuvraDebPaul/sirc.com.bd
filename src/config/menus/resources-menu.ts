@@ -1,4 +1,5 @@
 // src/config/menus/resources-menu.ts
+import { isLiveLink } from "@/content/blog";
 
 export type ResourceItem = {
   title: string;
@@ -54,7 +55,7 @@ export const resourcesMenu: ResourcesMenuConfig = {
         meta: "Comparison",
         href: "/blog/fluke-1503-vs-1507",
       },
-    ],
+    ].filter((i) => isLiveLink(i.href)), // planned guides appear once published
   },
 
   /** Source: uniqueprime.com.bd/activities (the four real entries; placeholders skipped). */
@@ -90,10 +91,10 @@ export const resourcesMenu: ResourcesMenuConfig = {
     title: "Gallery",
     href: "/gallery",
     albums: [
-      { title: "On-site testing", href: "/gallery/on-site-testing" },
-      { title: "Calibration lab", href: "/gallery/calibration-lab" },
-      { title: "Inspections", href: "/gallery/inspections" },
-      { title: "Training & events", href: "/gallery/training-events" },
+      { title: "On-site testing", href: "/gallery#on-site-testing" },
+      { title: "Calibration lab", href: "/gallery#calibration-lab" },
+      { title: "Inspections", href: "/gallery#inspections" },
+      { title: "Training & events", href: "/gallery#training-events" },
     ],
   },
 };

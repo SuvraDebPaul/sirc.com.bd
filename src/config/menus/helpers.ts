@@ -7,9 +7,9 @@ import {
 import { toSlug } from "@/config/site";
 import type { MegaLink } from "./types";
 
-/** Turns plain item names into links under a base path: "VLF Test" → /solutions/cable-testing/vlf-test */
-export const linksUnder = (base: string, names: string[]): MegaLink[] =>
-  names.map((label) => ({ label, href: `${base}/${toSlug(label)}` }));
+/** Turns plain item names into links to anchors on one page: "VLF testing" → /solutions/cable-testing#vlf-testing */
+export const anchorsOn = (page: string, names: string[]): MegaLink[] =>
+  names.map((label) => ({ label, href: `${page}#${toSlug(label)}` }));
 
 /** Product-category chips by slug, with names taken from catalog-menu.ts (unknown slugs are skipped). */
 export const productChips = (slugs: string[]): MegaLink[] =>

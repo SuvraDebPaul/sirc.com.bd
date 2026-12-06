@@ -1,0 +1,150 @@
+// prisma/schema/crm.prisma
+// Leads and orders coming in from the storefront. The admin/CRM works these through their pipelines.
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUOTED
+  WON
+  LOST
+  SPAM
+}
+
+/// What the visitor was looking at when they asked.
+enum LeadKind {
+  PRODUCT
+  CATEGORY
+  SERVICE
+  GENERAL
+}
+
+enum ContactPreference {
+  WHATSAPP
+  PHONE
+  EMAIL
+}
+
+model QuoteRequest {
+  id        String     @id @default(uuid(7))
+  /// Short reference the customer can quote back, e.g. SQ-261206-7KQ4.
+  reference String     @unique
+  kind      LeadKind
+  status    LeadStatus @default(NEW)
+
+  // Who
+  name             String
+  company          String?
+  phone            String
+  email            String?
+  city             String?
+  preferredContact ContactPreference @default(WHATSAPP)
+
+  // What: products go in items (one or many); category/service for the other entry points
+  items            QuoteRequestItem[]
+  categorySlug     String?
+  service          String?
+  needsCalibration Boolean            @default(false)
+  message          String?
+
+  // Where from (no raw IPs stored)
+  sourcePath String?
+  /// SHA-256 of IP + day, only for rate limiting.
+  ipHash     String?
+
+  /// Internal notes from the sales team.
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("quote_requests")
+}
+
+model QuoteRequestItem {
+  id             String       @id @default(uuid(7))
+  quoteRequestId String
+  quoteRequest   QuoteRequest @relation(fields: [quoteRequestId], references: [id], onDelete: Cascade)
+  productId      String?
+  product        Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// Product name at the time of the request (kept even if the product is renamed or removed).
+  productName    String
+  quantity       Int          @default(1)
+
+  @@index([quoteRequestId])
+  @@index([productId])
+  @@map("quote_request_items")
+}
+
+/* ------------------------------------------------------------------ orders */
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  COD
+}
+
+model Order {
+  id     String      @id @default(uuid(7))
+  /// Customer-facing order number, e.g. SO-261206-7KQ4.
+  number String      @unique
+  status OrderStatus @default(PENDING)
+
+  // Customer
+  name    String
+  company String?
+  phone   String
+  email   String?
+
+  // Delivery
+  address      String
+  area         String?
+  district     String
+  deliveryZone String
+  notes        String?
+
+  // Money, in whole taka. Prices are re-read from the catalogue when the order is placed.
+  subtotal      Int
+  deliveryFee   Int
+  total         Int
+  paymentMethod PaymentMethod @default(COD)
+
+  items OrderItem[]
+
+  ipHash        String?
+  /// Internal notes from the sales team.
+  internalNotes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([phone])
+  @@index([ipHash, createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id          String   @id @default(uuid(7))
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// Snapshot at the time of the order.
+  productName String
+  sku         String?
+  unitPrice   Int
+  quantity    Int
+  lineTotal   Int
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}

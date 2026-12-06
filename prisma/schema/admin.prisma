@@ -1,0 +1,90 @@
+// prisma/schema/admin.prisma
+// Back-office accounts, their sessions, and the activity history shown on orders and leads.
+
+enum StaffRole {
+  /// Everything, including reports, settings and staff accounts.
+  ADMIN
+  /// Day-to-day work: orders, leads and products.
+  STAFF
+}
+
+model Staff {
+  id           String    @id @default(uuid(7))
+  name         String
+  /// Sign in with either the username or the email; an account needs at least one
+  /// (CHECK staff_username_or_email). Both stored lower-case.
+  username     String?   @unique
+  email        String?   @unique
+  /// scrypt$N$r$p$salt$hash (see src/lib/auth/password.ts).
+  passwordHash String
+  role         StaffRole @default(STAFF)
+  /// Inactive accounts cannot sign in and their sessions stop working.
+  isActive     Boolean   @default(true)
+  /// Set when an admin creates the account or resets its password: the person must choose
+  /// their own password before using the back office.
+  mustChangePassword Boolean @default(false)
+  lastLoginAt  DateTime?
+
+  sessions   StaffSession[]
+  activities Activity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("staff")
+}
+
+model StaffSession {
+  id        String   @id @default(uuid(7))
+  /// SHA-256 of the cookie token; the token itself is never stored.
+  tokenHash String   @unique
+  staffId   String
+  staff     Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([staffId])
+  @@index([expiresAt])
+  @@map("staff_sessions")
+}
+
+/// Sign-in attempts, kept only to slow down password guessing.
+model LoginAttempt {
+  id        String   @id @default(uuid(7))
+  /// SHA-256 of IP + day, as for the public forms.
+  ipHash    String
+  /// What was typed to sign in: a username or an email (lower-case).
+  email     String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([email, createdAt])
+  @@map("login_attempts")
+}
+
+enum ActivitySubject {
+  ORDER
+  LEAD
+  PRODUCT
+  STAFF
+}
+
+/// Timeline entry on an order or lead: status changes, notes, edits.
+model Activity {
+  id          String          @id @default(uuid(7))
+  subjectType ActivitySubject
+  subjectId   String
+  /// e.g. "status", "note", "created"
+  action      String
+  /// Human-readable summary, e.g. "Pending → Confirmed".
+  detail      String?
+  /// Null for events raised by the system (e.g. "Order placed").
+  staffId     String?
+  staff       Staff?          @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+
+  @@index([subjectType, subjectId, createdAt])
+  @@map("activities")
+}

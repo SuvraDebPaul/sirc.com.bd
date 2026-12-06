@@ -13,8 +13,12 @@ import {
   ScanLine,
   Zap,
 } from "lucide-react";
-import { fallbackFeatures, type MenuFeature } from "@/config/menu-features";
-import { linksUnder, productChips, productHighlight } from "./helpers";
+import {
+  fallbackFeatures,
+  liveStory,
+  type MenuFeature,
+} from "@/config/menu-features";
+import { anchorsOn, productChips, productHighlight } from "./helpers";
 import type { MegaMenuConfig } from "./types";
 
 /**
@@ -205,7 +209,7 @@ const solutions: SolutionInput[] = [
       kind: "Service",
       title: "Book an on-site inspection",
       description: "Our engineers come to your plant or site",
-      href: "/services/request?solution=metal-weld-coating",
+      href: "/request-quote?service=metal-weld-coating",
     },
     story: fallbackFeatures.story,
   },
@@ -350,16 +354,16 @@ export const solutionsMenu: MegaMenuConfig = {
     name: s.name,
     icon: s.icon,
     href: `/solutions/${s.slug}`,
-    items: linksUnder(`/solutions/${s.slug}`, s.items),
+    items: anchorsOn(`/solutions/${s.slug}`, s.items),
     chips:
       s.products.length > 0
         ? { title: "Instruments we use", links: productChips(s.products) }
         : undefined,
-    featured: { highlight: s.highlight, story: s.story },
+    featured: { highlight: s.highlight, story: liveStory(s.story) },
     footer: {
       title: "Request a service",
       description: "Tell us the job and we'll quote",
-      href: `/services/request?solution=${s.slug}`,
+      href: `/request-quote?service=${s.slug}`,
     },
   })),
 };

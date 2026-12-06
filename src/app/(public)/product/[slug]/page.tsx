@@ -11,7 +11,6 @@ import {
   ArrowRight,
   BadgeCheck,
   Banknote,
-  FileText,
   Gauge,
   PhoneCall,
   Truck,
@@ -20,6 +19,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ProductActions } from "@/components/cart/product-actions";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
 import { ProductPageSkeleton } from "@/components/catalog/catalog-skeleton";
 import { ProductGrid } from "@/components/catalog/product-card";
@@ -35,9 +35,7 @@ import {
 } from "@/components/catalog/product-panels";
 import { ProductTabs } from "@/components/catalog/product-tabs";
 import { StockBadge } from "@/components/catalog/stock-badge";
-import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
-import { Button } from "@/components/ui/button";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { contact, siteConfig, whatsappUrl } from "@/config/site";
 import {
@@ -340,31 +338,20 @@ function BuyBox({ product }: { product: ProductDetail }) {
         </div>
       )}
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-        <Button
-          asChild
-          className="h-12 rounded-full text-[15px] shadow-md shadow-primary/20"
-        >
-          <Link href={quoteHref} prefetch={false}>
-            <FileText className="size-4.5!" />
-            Request a quote
-          </Link>
-        </Button>
-        <Button
-          asChild
-          variant="outline"
-          className="h-12 rounded-full text-[15px] hover:border-[#25D366] hover:bg-[#25D366]/10"
-        >
-          <a
-            href={whatsappUrl(message)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <WhatsAppIcon className="size-4.5 text-[#25D366]" />
-            Ask on WhatsApp
-          </a>
-        </Button>
-      </div>
+      <ProductActions
+        item={{
+          slug: product.slug,
+          name: product.name,
+          brand: product.brand?.name ?? null,
+          image: product.images[0]?.url ?? product.image,
+          topSlug: product.topSlug,
+          price: priced ? product.price : null,
+        }}
+        buyable={Boolean(priced) && product.stockStatus !== "OUT_OF_STOCK"}
+        outOfStock={product.stockStatus === "OUT_OF_STOCK"}
+        quoteHref={quoteHref}
+        whatsappHref={whatsappUrl(message)}
+      />
 
       <p className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
         <PhoneCall className="size-4" aria-hidden="true" />

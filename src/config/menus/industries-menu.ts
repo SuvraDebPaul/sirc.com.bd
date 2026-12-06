@@ -14,7 +14,11 @@ import {
   Utensils,
   UtilityPole,
 } from "lucide-react";
-import { fallbackFeatures, type MenuFeature } from "@/config/menu-features";
+import {
+  fallbackFeatures,
+  liveStory,
+  type MenuFeature,
+} from "@/config/menu-features";
 import { productLinks } from "./helpers";
 import { solutionsMenu } from "./solutions-menu";
 import type { MegaLink, MegaMenuConfig } from "./types";
@@ -338,7 +342,7 @@ const industries: IndustryInput[] = [
       kind: "Solution",
       title: "Lab setup for institutions",
       description: "Training benches and test equipment",
-      href: "/solutions/lab-setup",
+      href: "/solutions/analytical-labs",
     },
     story: fallbackFeatures.story,
   },
@@ -417,7 +421,7 @@ export const industriesMenu: MegaMenuConfig = {
     href: `/industries/${i.slug}`,
     items: productLinks(i.products),
     chips: { title: "Related solutions", links: solutionLinks(i.solutions) },
-    featured: { highlight: i.highlight, story: i.story },
+    featured: { highlight: i.highlight, story: liveStory(i.story) },
     footer: {
       title: "Talk to an engineer",
       description: `Tell us what your ${i.name} site needs`,

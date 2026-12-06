@@ -4,3 +4,10 @@ allowBuilds:
   prisma: true
   sharp: false
   unrs-resolver: false
+
+# Security pins for packages pulled in by the Prisma CLI (same major, patched releases).
+# Remove once prisma ships with these versions.
+overrides:
+  cross-spawn: ^7.1.2
+  effect: ^3.22.6
+  fast-uri: ^3.1.9

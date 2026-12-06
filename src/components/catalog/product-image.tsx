@@ -3,6 +3,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import { cn } from "@/lib/utils";
 import { CategoryIcon } from "./category-icon";
 
@@ -25,8 +26,8 @@ type ProductImageProps = {
  * only once it has actually loaded. Missing or blocked URLs simply leave the
  * placeholder visible.
  *
- * `unoptimized`: photos are served as-is, so they don't use Vercel's monthly
- * image-optimisation quota. Upload web-sized images (≈1000px WebP) instead.
+ * Photos uploaded to Cloudinary are resized by Cloudinary (its loader); any other URL is
+ * served as-is (`unoptimized`). Neither uses Vercel's monthly image-optimisation quota.
  */
 export function ProductImage({
   src,
@@ -53,7 +54,9 @@ export function ProductImage({
           alt={alt}
           fill
           sizes={sizes}
-          unoptimized
+          {...(isCloudinaryUrl(src)
+            ? { loader: cloudinaryLoader }
+            : { unoptimized: true })}
           loading={eager ? "eager" : "lazy"}
           // next/image also fires onLoad for images that finished (or failed) before
           // hydration, so check the photo really has pixels

@@ -1,0 +1,161 @@
+// src/app/(dashboard)/admin/staff/[id]/page.tsx
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import {
+  StaffAccessTools,
+  StaffDetailsForm,
+  StaffSecurityTools,
+} from "@/components/admin/staff-forms";
+import { Timeline } from "@/components/admin/timeline";
+import { PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { formatAgo, formatDateTime } from "@/lib/admin/format";
+import { getActivities } from "@/lib/admin/queries";
+import { describeDevice, getStaffMember } from "@/lib/admin/staff";
+import { signInName } from "@/lib/auth/identity";
+
+type Props = { params: Promise<{ id: string }> };
+
+export const metadata: Metadata = { title: "Staff account" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default function StaffMemberPage(props: Props) {
+  // Session and params are read inside <Suspense> so navigation stays instant
+  return (
+    <Suspense fallback={<AdminPageSkeleton />}>
+      <StaffMemberView {...props} />
+    </Suspense>
+  );
+}
+
+async function StaffMemberView({ params }: Props) {
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const found = await getStaffMember(id);
+  if (!found) notFound();
+  const { me, staff } = found;
+  const self = staff.id === me.id;
+  const activities = await getActivities("STAFF", staff.id);
+  const now = Date.now();
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
+        back={{ href: "/admin/staff", label: "Staff" }}
+        title={
+          <span className="flex flex-wrap items-center gap-3">
+            {staff.name}
+            <Pill tone={staff.role === "ADMIN" ? "violet" : "blue"}>
+              {staff.role === "ADMIN" ? "Admin" : "Staff"}
+            </Pill>
+            {!staff.isActive ? (
+              <Pill tone="gray">Deactivated</Pill>
+            ) : staff.mustChangePassword ? (
+              <Pill tone="amber">Waiting for first sign-in</Pill>
+            ) : null}
+          </span>
+        }
+        description={`Added ${formatDateTime(staff.createdAt)} · last sign-in ${staff.lastLoginAt ? formatAgo(staff.lastLoginAt, now) : "never"}`}
+      />
+
+      {self ? (
+        <p className="rounded-lg border bg-background px-4 py-3 text-sm">
+          This is your own account. Change your password on{" "}
+          <Link
+            href="/admin/account"
+            className="font-medium text-primary hover:underline"
+          >
+            Your account
+          </Link>
+          . Another admin has to change your role or switch the account off.
+        </p>
+      ) : null}
+
+      <Panel title="Details">
+        <StaffDetailsForm
+          key={staff.updatedAt.toISOString()}
+          staff={{
+            id: staff.id,
+            name: staff.name,
+            username: staff.username,
+            email: staff.email,
+            role: staff.role,
+          }}
+          self={self}
+        />
+      </Panel>
+
+      {self ? null : (
+        <>
+          <Panel title="Password and devices">
+            <div className="space-y-4">
+              {staff.sessions.length ? (
+                <ul className="divide-y rounded-lg border text-sm">
+                  {staff.sessions.map((s) => (
+                    <li
+                      key={s.id}
+                      className="flex flex-wrap justify-between gap-2 px-3 py-2"
+                    >
+                      <span>{describeDevice(s.userAgent)}</span>
+                      <span className="text-muted-foreground">
+                        signed in{" "}
+                        <time
+                          dateTime={s.createdAt.toISOString()}
+                          title={formatDateTime(s.createdAt)}
+                        >
+                          {formatAgo(s.createdAt, now)}
+                        </time>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Not signed in on any device.
+                </p>
+              )}
+              <StaffSecurityTools
+                id={staff.id}
+                name={staff.name}
+                signIn={signInName(staff)}
+                sessions={staff.sessions.length}
+              />
+            </div>
+          </Panel>
+
+          <Panel title="Access">
+            <div className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                {staff.isActive
+                  ? "Deactivating signs them out at once and stops them signing in. Their name stays on everything they did."
+                  : "This account can't sign in. Reactivate it to let them back in (with their old password)."}
+                {staff._count.activities
+                  ? ""
+                  : " This account has no recorded work yet, so it can also be deleted."}
+              </p>
+              <StaffAccessTools
+                id={staff.id}
+                name={staff.name}
+                active={staff.isActive}
+                canDelete={staff._count.activities === 0}
+              />
+            </div>
+          </Panel>
+        </>
+      )}
+
+      <Panel title="History">
+        {activities.length ? (
+          <Timeline entries={activities} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No changes recorded yet.
+          </p>
+        )}
+      </Panel>
+    </div>
+  );
+}

@@ -145,3 +145,39 @@
     --header-h: 7.125rem;
   }
 }
+
+/* Hero slider */
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes hero-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.hero-in {
+  animation: hero-in 0.5s ease both;
+}
+.hero-progress {
+  transform-origin: left;
+  animation: hero-progress 6s linear both;
+}
+.hero-root:hover .hero-progress {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-in,
+  .hero-progress {
+    animation: none;
+  }
+}

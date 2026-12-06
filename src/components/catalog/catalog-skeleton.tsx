@@ -20,7 +20,7 @@ export function ListingSkeleton() {
             </div>
           </div>
           <div className="mt-8 flex gap-2">
-            {[28, 36, 24, 32, 28].map((w) => (
+            {[28, 36, 24, 32, 30].map((w) => (
               <div
                 key={w}
                 className="h-9 animate-pulse rounded-full bg-muted"

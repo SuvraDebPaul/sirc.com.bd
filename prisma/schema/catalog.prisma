@@ -86,7 +86,10 @@ model Product {
 
   sourceRef String? @unique
 
-  images ProductImage[]
+  images          ProductImage[]
+  quoteItems      QuoteRequestItem[]
+  orderItems      OrderItem[]
+  featuredProduct FeaturedProduct?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -101,9 +104,33 @@ model ProductImage {
   productId String
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   url       String
+  /// Cloudinary public_id for uploaded images (null for linked images), used to delete the file.
+  publicId  String?
   alt       String?
   sortOrder Int     @default(0)
 
   @@index([productId, sortOrder])
   @@map("product_images")
+}
+
+/// Home-page hero slider. Max 9 slots (position 1–9, enforced in SQL).
+model FeaturedProduct {
+  id                  String   @id @default(uuid(7))
+  productId           String   @unique
+  product             Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position            Int      @unique
+  /// Price range in BDT. priceMax empty = single price.
+  priceMin            Int
+  priceMax            Int?
+  tagline             String
+  heroImage           String
+  calibrationIncluded Boolean  @default(false)
+  /// Up to 6 hand-picked tiles: [{ "label": "...", "value": "..." }]. Empty = auto-picked from specs.
+  highlights          Json     @default("[]")
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([active, position])
+  @@map("featured_products")
 }

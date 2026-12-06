@@ -2,14 +2,20 @@
 import type { LucideIcon } from "lucide-react";
 import { FileText, House, LayoutGrid, ShoppingCart } from "lucide-react";
 import Link from "next/link";
+import { ListCount } from "@/components/cart/list-count";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { whatsappUrl } from "@/config/site";
 
-const tabs: { label: string; href: string; icon: LucideIcon }[] = [
+const tabs: {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  count?: "quote" | "basket";
+}[] = [
   { label: "Home", href: "/", icon: House },
   { label: "Products", href: "/products", icon: LayoutGrid },
-  { label: "Quote", href: "/quote", icon: FileText },
-  { label: "Basket", href: "/basket", icon: ShoppingCart },
+  { label: "Quote", href: "/quote", icon: FileText, count: "quote" },
+  { label: "Basket", href: "/basket", icon: ShoppingCart, count: "basket" },
 ];
 
 const tabClass =
@@ -22,10 +28,20 @@ export function MobileTabBar() {
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
     >
       <ul className="grid grid-cols-5">
-        {tabs.map(({ label, href, icon: Icon }) => (
+        {tabs.map(({ label, href, icon: Icon, count }) => (
           <li key={href}>
-            <Link href={href} prefetch={false} className={tabClass}>
+            <Link
+              href={href}
+              prefetch={false}
+              className={`${tabClass} relative`}
+            >
               <Icon className="size-5 text-foreground" aria-hidden="true" />
+              {count ? (
+                <ListCount
+                  kind={count}
+                  className="absolute top-1 left-1/2 ml-1"
+                />
+              ) : null}
               {label}
             </Link>
           </li>

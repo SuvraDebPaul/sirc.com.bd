@@ -35,6 +35,8 @@ type ProductBrowserProps = {
   facets?: Facet[];
   /** Display names for top-level category slugs (needed for the "top" facet). */
   topNames?: Record<string, string>;
+  /** Label for the default order ("Best match" on search results). */
+  defaultSortLabel?: string;
 };
 
 const sorts = {
@@ -75,6 +77,7 @@ export function ProductBrowser({
   products,
   facets = ["category", "brand"],
   topNames = {},
+  defaultSortLabel,
 }: ProductBrowserProps) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Record<Facet, string[]>>({
@@ -271,7 +274,10 @@ export function ProductBrowser({
               onChange={(e) => setSort(e.target.value as SortKey)}
               className="h-full cursor-pointer bg-transparent pr-1 font-medium outline-none"
             >
-              {Object.entries(sorts).map(([value, label]) => (
+              {Object.entries({
+                ...sorts,
+                recommended: defaultSortLabel ?? sorts.recommended,
+              }).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
