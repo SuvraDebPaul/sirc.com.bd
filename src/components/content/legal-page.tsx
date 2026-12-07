@@ -3,12 +3,14 @@ import { ScrollText } from "lucide-react";
 import Link from "next/link";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
-import { contact, legalLinks } from "@/config/site";
+import { legalLinks } from "@/config/site";
 import type { LegalDoc } from "@/content/legal";
 import { formatPostDate } from "@/lib/content/dates";
+import { getSiteSettings } from "@/lib/settings";
 import { Blocks } from "./blocks";
 
-export function LegalPage({ doc }: { doc: LegalDoc }) {
+export async function LegalPage({ doc }: { doc: LegalDoc }) {
+  const { contact } = await getSiteSettings();
   return (
     <>
       <CatalogHero

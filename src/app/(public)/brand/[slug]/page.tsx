@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BrandLogo } from "@/components/catalog/brand-logo";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { ProductBrowser } from "@/components/catalog/product-browser";
@@ -13,6 +14,7 @@ import {
   getBrands,
   getCategoryTree,
 } from "@/lib/catalog/data";
+import { cn } from "@/lib/utils";
 
 type Props = PageProps<"/brand/[slug]">;
 
@@ -59,7 +61,18 @@ async function BrandView({ params }: Pick<Props, "params">) {
           { label: "Products", href: "/products" },
           { label: brand.name },
         ]}
-        badge={<Monogram name={brand.name} />}
+        badge={
+          <BrandLogo
+            name={brand.name}
+            logo={brand.logo}
+            sizes="(min-width: 640px) 128px, 112px"
+            className={cn(
+              "size-14 rounded-2xl border bg-white shadow-sm sm:size-16",
+              brand.logo && "w-28 sm:w-32",
+            )}
+            initialsClassName="font-heading text-lg font-bold tracking-tight text-primary sm:text-xl"
+          />
+        }
         eyebrow="Brand"
         title={brand.name}
         description={`Genuine ${brand.name} instruments across ${categoryCount} ${
@@ -78,18 +91,5 @@ async function BrandView({ params }: Pick<Props, "params">) {
         />
       </Container>
     </>
-  );
-}
-
-/** Text badge until real brand logos are uploaded (Brand.logoUrl). */
-function Monogram({ name }: { name: string }) {
-  const letters = name
-    .replace(/[^A-Za-z0-9]/g, "")
-    .slice(0, 2)
-    .toUpperCase();
-  return (
-    <span className="grid size-14 shrink-0 place-items-center rounded-2xl border bg-background font-heading text-lg font-bold tracking-tight text-primary shadow-sm sm:size-16 sm:text-xl">
-      {letters}
-    </span>
   );
 }

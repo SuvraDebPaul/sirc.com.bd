@@ -20,14 +20,10 @@ import { EmptyList, ListSkeleton } from "@/components/cart/list-lines";
 import { useLiveBasket } from "@/components/cart/use-live-basket";
 import { ProductImage } from "@/components/catalog/product-image";
 import { Field, FormAlert, inputClass } from "@/components/forms/field";
+import { useSiteSettings } from "@/components/site-settings";
 import { Button } from "@/components/ui/button";
-import {
-  deliveryFeeFor,
-  deliveryZones,
-  districts,
-  freeDeliveryFrom,
-} from "@/config/commerce";
-import { contact, whatsappUrl } from "@/config/site";
+import { deliveryFeeFor, districts } from "@/config/commerce";
+import { whatsappLink } from "@/config/site";
 import { clearList, useHydrated } from "@/lib/cart/store";
 import { formatPrice } from "@/lib/catalog/format";
 import { cn } from "@/lib/utils";
@@ -35,6 +31,9 @@ import { placeOrder } from "./actions";
 import { initialOrderState, type OrderFields } from "./order-state";
 
 export function CheckoutView() {
+  const { contact, delivery } = useSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const hydrated = useHydrated();
   const basket = useLiveBasket();
   const [state, formAction, pending] = useActionState(
@@ -134,10 +133,10 @@ export function CheckoutView() {
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
   const err = (k: keyof OrderFields) => errors[k]?.[0];
 
-  const zones = deliveryZones.filter(
+  const zones = delivery.zones.filter(
     (z) => !z.district || z.district === district,
   );
-  const fee = zone ? deliveryFeeFor(zone, basket.subtotal) : null;
+  const fee = zone ? deliveryFeeFor(delivery, zone, basket.subtotal) : null;
   const total = basket.subtotal + (fee ?? 0);
   const ready = basket.verified && fee !== null;
 
@@ -252,7 +251,7 @@ export function CheckoutView() {
                     const d = e.target.value;
                     setDistrict(d);
                     // Pick the only sensible zone, or clear a zone that no longer applies
-                    const fits = deliveryZones.filter(
+                    const fits = delivery.zones.filter(
                       (z) => !z.district || z.district === d,
                     );
                     setZone((current) =>
@@ -315,7 +314,8 @@ export function CheckoutView() {
             {district ? (
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {zones.map((z) => {
-                  const zFee = deliveryFeeFor(z.id, basket.subtotal) ?? z.fee;
+                  const zFee =
+                    deliveryFeeFor(delivery, z.id, basket.subtotal) ?? z.fee;
                   return (
                     <label
                       key={z.id}
@@ -443,9 +443,9 @@ export function CheckoutView() {
               {formatPrice(total)}
             </span>
           </div>
-          {freeDeliveryFrom !== null && fee !== 0 ? (
+          {delivery.freeFrom !== null && fee !== 0 ? (
             <p className="mt-1 text-xs text-muted-foreground">
-              Free delivery on orders from {formatPrice(freeDeliveryFrom)}.
+              Free delivery on orders from {formatPrice(delivery.freeFrom)}.
             </p>
           ) : null}
           <Button

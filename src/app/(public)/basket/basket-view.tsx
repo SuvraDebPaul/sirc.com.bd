@@ -20,12 +20,13 @@ import {
   unavailableText,
   useLiveBasket,
 } from "@/components/cart/use-live-basket";
+import { useSiteSettings } from "@/components/site-settings";
 import { Button } from "@/components/ui/button";
-import { deliveryZones, freeDeliveryFrom } from "@/config/commerce";
 import { addItem, clearList, removeItem, useHydrated } from "@/lib/cart/store";
 import { formatPrice, plural } from "@/lib/catalog/format";
 
 export function BasketView() {
+  const { delivery } = useSiteSettings();
   const hydrated = useHydrated();
   const { lines, buyable, subtotal, verified } = useLiveBasket();
 
@@ -53,9 +54,9 @@ export function BasketView() {
   }
 
   const units = buyable.reduce((n, l) => n + l.quantity, 0);
-  const lowestFee = Math.min(...deliveryZones.map((z) => z.fee));
+  const lowestFee = Math.min(...delivery.zones.map((z) => z.fee));
   const freeShipping =
-    freeDeliveryFrom !== null && subtotal >= freeDeliveryFrom;
+    delivery.freeFrom !== null && subtotal >= delivery.freeFrom;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-10">
@@ -144,9 +145,9 @@ export function BasketView() {
               </dd>
             </div>
           </dl>
-          {freeDeliveryFrom !== null && !freeShipping && subtotal > 0 ? (
+          {delivery.freeFrom !== null && !freeShipping && subtotal > 0 ? (
             <p className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-              Add {formatPrice(freeDeliveryFrom - subtotal)} more for free
+              Add {formatPrice(delivery.freeFrom - subtotal)} more for free
               delivery.
             </p>
           ) : null}

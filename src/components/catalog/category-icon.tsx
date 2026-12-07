@@ -1,21 +1,31 @@
 // src/components/catalog/category-icon.tsx
-// Category icons live in config/catalog-menu.ts (the menu's source of truth).
-// This looks one up by slug so pages and client components can share it.
-import type { LucideIcon, LucideProps } from "lucide-react";
-import { Boxes } from "lucide-react";
-import { catalogMenu } from "@/config/catalog-menu";
+// A category's icon by slug, anywhere on the storefront. Icons picked in the back office
+// come from the database via <CategoryIconsProvider> (set up in the public layout); the
+// original categories fall back to their built-in icon, new ones to a generic box.
+"use client";
 
-const icons = new Map<string, LucideIcon>(
-  catalogMenu.map((c) => [c.slug, c.icon]),
-);
+import type { LucideProps } from "lucide-react";
+import { createContext, type ReactNode, useContext } from "react";
+import { categoryIcon } from "@/config/category-icons";
 
-export const categoryIcon = (slug: string): LucideIcon =>
-  icons.get(slug) ?? Boxes;
+/** slug -> icon name, for categories that have one picked. */
+const IconNames = createContext<Record<string, string>>({});
+
+export function CategoryIconsProvider({
+  icons,
+  children,
+}: {
+  icons: Record<string, string>;
+  children: ReactNode;
+}) {
+  return <IconNames value={icons}>{children}</IconNames>;
+}
 
 export function CategoryIcon({
   slug,
   ...props
 }: LucideProps & { slug: string }) {
-  const Icon = categoryIcon(slug);
+  const names = useContext(IconNames);
+  const Icon = categoryIcon(slug, names[slug]);
   return <Icon aria-hidden="true" {...props} />;
 }

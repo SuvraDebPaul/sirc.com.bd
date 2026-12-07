@@ -3,19 +3,21 @@
 // the cached catalogue reads, so the page stays static.
 import { ArrowUpRight, BadgeCheck, MessageCircle } from "lucide-react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/catalog/brand-logo";
 import { CategoryIcon } from "@/components/catalog/category-icon";
 import { ProductGrid } from "@/components/catalog/product-card";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { Container } from "@/components/layout/container";
 import { categoryHref } from "@/config/catalog-menu";
 import { solutionsMenu } from "@/config/menus/solutions-menu";
-import { whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { formatCount } from "@/lib/catalog/format";
 import type {
   BrandSummary,
   CategoryNode,
   ProductCard,
 } from "@/lib/catalog/types";
+import { getSiteSettings } from "@/lib/settings";
 
 /* ------------------------------------------------------------ categories */
 
@@ -88,7 +90,10 @@ export function ReadyToShip({ products }: { products: ProductCard[] }) {
 const SERVICES_SHOWN = 6;
 const SERVICE_ITEMS = 3;
 
-export function ServicesGrid() {
+export async function ServicesGrid() {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const groups = solutionsMenu.groups.slice(0, SERVICES_SHOWN);
   return (
     <Container
@@ -238,9 +243,18 @@ export function BrandStrip({
                 prefetch={false}
                 className="group flex h-16 flex-col items-center justify-center rounded-xl border bg-card text-center transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md motion-reduce:hover:translate-y-0"
               >
-                <span className="font-heading text-base font-bold tracking-tight text-foreground group-hover:text-primary">
-                  {b.name}
-                </span>
+                {b.logo ? (
+                  <BrandLogo
+                    name={b.name}
+                    logo={b.logo}
+                    sizes="120px"
+                    className="h-8 w-24"
+                  />
+                ) : (
+                  <span className="font-heading text-base font-bold tracking-tight text-foreground group-hover:text-primary">
+                    {b.name}
+                  </span>
+                )}
                 <span className="text-[11px] text-muted-foreground tabular-nums">
                   {formatCount(b.count)} products
                 </span>

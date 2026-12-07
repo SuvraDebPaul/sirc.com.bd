@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUpRight, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
+import { BrandLogo } from "@/components/catalog/brand-logo";
 import { CategoryIcon } from "@/components/catalog/category-icon";
 import { ProductGrid } from "@/components/catalog/product-card";
 import { SectionHeading } from "@/components/catalog/section-heading";
@@ -18,6 +19,7 @@ import {
 } from "@/lib/catalog/data";
 import { formatCount } from "@/lib/catalog/format";
 import type { CategoryNode } from "@/lib/catalog/types";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "All products",
@@ -158,12 +160,18 @@ export default async function ProductsPage() {
                 prefetch={false}
                 className="group flex items-center gap-3 rounded-xl border bg-card p-3 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md motion-reduce:hover:translate-y-0"
               >
-                <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-muted font-heading text-sm font-bold text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                  {brand.name
-                    .replace(/[^A-Za-z0-9]/g, "")
-                    .slice(0, 2)
-                    .toUpperCase()}
-                </span>
+                <BrandLogo
+                  name={brand.name}
+                  logo={brand.logo}
+                  sizes="64px"
+                  className={cn(
+                    "size-11 rounded-lg transition-colors",
+                    brand.logo
+                      ? "w-16 border bg-white"
+                      : "bg-muted group-hover:bg-primary group-hover:text-primary-foreground",
+                  )}
+                  initialsClassName="font-heading text-sm font-bold text-primary group-hover:text-primary-foreground"
+                />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold text-foreground">
                     {brand.name}

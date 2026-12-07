@@ -4,7 +4,8 @@ import { FileText, House, LayoutGrid, ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { ListCount } from "@/components/cart/list-count";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
-import { whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
+import { getSiteSettings } from "@/lib/settings";
 
 const tabs: {
   label: string;
@@ -21,7 +22,10 @@ const tabs: {
 const tabClass =
   "flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground";
 
-export function MobileTabBar() {
+export async function MobileTabBar() {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   return (
     <nav
       aria-label="Quick links"

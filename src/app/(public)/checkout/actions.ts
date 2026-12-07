@@ -2,7 +2,7 @@
 "use server";
 
 import { z } from "zod";
-import { deliveryFeeFor, districts, findZone } from "@/config/commerce";
+import { deliveryAreas, deliveryFeeFor, districts } from "@/config/commerce";
 import { MAX_LINES } from "@/lib/cart/limits";
 import {
   emailField,
@@ -20,7 +20,10 @@ import {
   requestInfo,
 } from "@/lib/forms/request-info";
 import { prisma } from "@/lib/prisma";
+import { getSiteSettings } from "@/lib/settings";
 import type { OrderFields, OrderState } from "./order-state";
+
+const areaOf = (id: string) => deliveryAreas.find((a) => a.id === id);
 
 const schema = z
   .object({
@@ -31,7 +34,7 @@ const schema = z
     district: z.enum(districts, "Choose your district"),
     zone: z
       .string()
-      .refine((z) => Boolean(findZone(z)), "Choose a delivery area"),
+      .refine((z) => Boolean(areaOf(z)), "Choose a delivery area"),
     area: optionalText(80),
     address: z
       .string()
@@ -46,7 +49,7 @@ const schema = z
     expectedTotal: z.coerce.number().int().min(0),
   })
   .superRefine((v, ctx) => {
-    const zone = findZone(v.zone);
+    const zone = areaOf(v.zone);
     if (zone?.district && zone.district !== v.district) {
       ctx.addIssue({
         code: "custom",
@@ -143,7 +146,9 @@ export async function placeOrder(
   }
 
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
-  const deliveryFee = deliveryFeeFor(v.zone, subtotal) ?? 0;
+  // Fees as currently set on /admin/settings
+  const { delivery } = await getSiteSettings();
+  const deliveryFee = deliveryFeeFor(delivery, v.zone, subtotal) ?? 0;
   const total = subtotal + deliveryFee;
   if (total !== v.expectedTotal) {
     return {

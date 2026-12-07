@@ -3,9 +3,8 @@
 // database so categories added, renamed, reordered or deleted in the back office show up
 // everywhere. Cached until the catalogue changes (the admin refreshes the "catalog" tag).
 //
-// Plain data only (no icon components), so it can be handed to client menus; they pick
-// the icon by slug (components/catalog/category-icon.tsx), with a generic one for new
-// categories.
+// Plain data only (no icon components), so it can be handed to client menus; they turn
+// the icon name into an icon with categoryIcon() (config/category-icons.ts).
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -13,11 +12,13 @@ import { prisma } from "@/lib/prisma";
 export type CatalogMenuItem = {
   name: string;
   slug: string;
+  /** Icon picked in the back office (null: the built-in or generic one). */
+  icon: string | null;
   /** Active products here and in every sub-category. */
   count: number;
   subcategories: { name: string; slug: string; count: number }[];
   /** Brands with the most products in this category (up to 5). */
-  brands: { name: string; slug: string }[];
+  brands: { name: string; slug: string; logo: string | null }[];
 };
 
 const TOP_BRANDS = 5;
@@ -31,7 +32,13 @@ export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
     prisma.category.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, slug: true, parentId: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        icon: true,
+        parentId: true,
+      },
     }),
     prisma.product.groupBy({
       by: ["categoryId", "brandId"],
@@ -40,7 +47,7 @@ export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
     }),
     prisma.brand.findMany({
       where: { isActive: true },
-      select: { id: true, name: true, slug: true },
+      select: { id: true, name: true, slug: true, logoUrl: true },
     }),
   ]);
 
@@ -78,11 +85,16 @@ export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
           .slice(0, TOP_BRANDS)
           .map(([id]) => {
             const b = brandOf.get(id);
-            return { name: b?.name ?? "", slug: b?.slug ?? "" };
+            return {
+              name: b?.name ?? "",
+              slug: b?.slug ?? "",
+              logo: b?.logoUrl ?? null,
+            };
           });
         return {
           name: top.name,
           slug: top.slug,
+          icon: top.icon,
           count:
             (perCategory.get(top.id) ?? 0) +
             subcategories.reduce((n, c) => n + c.count, 0),
@@ -92,5 +104,13 @@ export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
       })
       // Same rule as the category pages: empty or hidden categories stay out of the menus
       .filter((c) => c.count > 0)
+  );
+}
+
+/** slug -> picked icon name, for <CategoryIconsProvider>. */
+export async function getCategoryIconNames(): Promise<Record<string, string>> {
+  const menu = await getCatalogMenu();
+  return Object.fromEntries(
+    menu.flatMap((c) => (c.icon ? [[c.slug, c.icon]] : [])),
   );
 }

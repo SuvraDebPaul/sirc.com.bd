@@ -1,7 +1,7 @@
 // src/config/menus/products-menu.ts
 // The Products mega menu, built from the live category list (lib/catalog/menu.ts).
-import { categoryIcon } from "@/components/catalog/category-icon";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
+import { categoryIcon } from "@/config/category-icons";
 import { featuresFor } from "@/config/menu-features";
 import type { CatalogMenuItem } from "@/lib/catalog/menu";
 import type { MegaMenuConfig } from "./types";
@@ -13,7 +13,7 @@ export function buildProductsMenu(catalog: CatalogMenuItem[]): MegaMenuConfig {
     groups: catalog.map((category) => ({
       slug: category.slug,
       name: category.name,
-      icon: categoryIcon(category.slug),
+      icon: categoryIcon(category.slug, category.icon),
       href: categoryHref(category.slug),
       count: category.count,
       items: category.subcategories.map((sub) => ({
@@ -28,6 +28,7 @@ export function buildProductsMenu(catalog: CatalogMenuItem[]): MegaMenuConfig {
               links: category.brands.map((brand) => ({
                 label: brand.name,
                 href: `/brand/${brand.slug}`,
+                image: brand.logo,
               })),
             }
           : undefined,

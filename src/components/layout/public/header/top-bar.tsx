@@ -2,7 +2,8 @@
 import { Mail, Package, Phone, Truck } from "lucide-react";
 import Link from "next/link";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
-import { contact, whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
+import { getSiteSettings } from "@/lib/settings";
 import { Container } from "../../container";
 import { SearchBox } from "./search-box";
 
@@ -17,7 +18,10 @@ const linkClass =
  *   xl    : + delivery message
  *   2xl   : + email
  */
-export function TopBar() {
+export async function TopBar() {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   return (
     <div className="border-b bg-muted/40 text-xs text-muted-foreground">
       <Container className="flex h-12 items-center gap-6">

@@ -4,9 +4,10 @@
 import { Check, Loader2, Search, X } from "lucide-react";
 import { useActionState } from "react";
 import { Field, FormAlert, inputClass } from "@/components/forms/field";
+import { useSiteSettings } from "@/components/site-settings";
 import { Button } from "@/components/ui/button";
 import { orderStatusLabel } from "@/config/commerce";
-import { contact, whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { formatPrice } from "@/lib/catalog/format";
 import { cn } from "@/lib/utils";
 import { type TrackedOrder, type TrackState, trackOrder } from "./actions";
@@ -14,6 +15,9 @@ import { type TrackedOrder, type TrackState, trackOrder } from "./actions";
 const initial: TrackState = { status: "idle" };
 
 export function TrackForm({ defaultNumber }: { defaultNumber?: string }) {
+  const { contact } = useSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const [state, formAction, pending] = useActionState(trackOrder, initial);
   const values =
     state.status === "error"

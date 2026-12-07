@@ -14,10 +14,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
-import { whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { formatPrice, stockLabel } from "@/lib/catalog/format";
 import { keySpecs, overviewBullets } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
+import { getSiteSettings } from "@/lib/settings";
 import { Expandable } from "./expandable";
 import { SpecTable } from "./spec-table";
 
@@ -66,13 +67,16 @@ function EmptyPanel({
   );
 }
 
-function AskButton({
+async function AskButton({
   message,
   children,
 }: {
   message: string;
   children: ReactNode;
 }) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   return (
     <Button
       asChild
@@ -203,7 +207,10 @@ export function DescriptionPanel({ product }: PanelProps) {
   );
 }
 
-function HelpCard({ productName }: { productName: string }) {
+async function HelpCard({ productName }: { productName: string }) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   return (
     <div className="dark relative overflow-hidden rounded-2xl bg-background p-5 text-foreground">
       <div
@@ -234,7 +241,10 @@ function HelpCard({ productName }: { productName: string }) {
 
 /* ------------------------------------------------------------ accessories */
 
-export function AccessoriesPanel({ product }: PanelProps) {
+export async function AccessoriesPanel({ product }: PanelProps) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   if (!product.accessories.length) {
     return (
       <EmptyPanel
@@ -342,7 +352,10 @@ const hostOf = (url: string) => {
   }
 };
 
-export function ManualsPanel({ product }: PanelProps) {
+export async function ManualsPanel({ product }: PanelProps) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   if (!product.documents.length) {
     return (
       <EmptyPanel

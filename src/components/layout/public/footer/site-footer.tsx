@@ -28,14 +28,14 @@ import { categoryHref } from "@/config/catalog-menu";
 import { resourcesMenu } from "@/config/menus/resources-menu";
 import { solutionsMenu } from "@/config/menus/solutions-menu";
 import {
-  contact,
   legalLinks,
   type NavLink,
+  type SocialKey,
   siteConfig,
-  socialLinks,
-  whatsappUrl,
+  whatsappLink,
 } from "@/config/site";
 import { type CatalogMenuItem, getCatalogMenu } from "@/lib/catalog/menu";
+import { getSiteSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { Container } from "../../container";
 
@@ -94,7 +94,7 @@ const trustPoints = [
 
 /** Each network's icon + the brand colour its circle fills with on hover/focus. */
 const socialIcons: Record<
-  (typeof socialLinks)[number]["icon"],
+  SocialKey,
   { Icon: ComponentType<SVGProps<SVGSVGElement>>; hover: string }
 > = {
   facebook: {
@@ -190,7 +190,8 @@ export async function SiteFooter() {
 /* ---------- sections ---------- */
 
 /** Brand-red call to action above the dark footer. */
-function CtaBand() {
+async function CtaBand() {
+  const { contact } = await getSiteSettings();
   return (
     <section className="bg-primary text-primary-foreground">
       <Container className="flex flex-col gap-6 py-10 md:flex-row md:items-center md:justify-between lg:py-12">
@@ -225,7 +226,11 @@ function CtaBand() {
             variant="outline"
             className="h-11 rounded-full border-primary-foreground/40 bg-transparent px-6 text-primary-foreground shadow-none hover:bg-primary-foreground/10 hover:text-primary-foreground"
           >
-            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer">
+            <a
+              href={whatsappLink(contact.whatsapp)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <WhatsAppIcon className="size-4" />
               Chat on WhatsApp
             </a>
@@ -260,9 +265,9 @@ function TrustStrip() {
 
 /* ---------- columns ---------- */
 
-function BrandColumn() {
-  // An empty href ("") hides that icon.
-  const socials = socialLinks.filter((s) => s.href);
+async function BrandColumn() {
+  // Profiles set on /admin/settings; networks without a link are left out
+  const { social: socials } = await getSiteSettings();
 
   return (
     <div className="col-span-2 space-y-5 lg:col-span-1">
@@ -296,8 +301,7 @@ function BrandColumn() {
       {socials.length > 0 && (
         <ul className="flex gap-2">
           {socials.map((social) => {
-            const { Icon, hover } = socialIcons[social.icon];
-            // Real profile URLs open in a new tab; the "#" placeholders don't.
+            const { Icon, hover } = socialIcons[social.key];
             const external = social.href.startsWith("http");
             return (
               <li key={social.label}>
@@ -355,10 +359,15 @@ function FooterColumn({ title, links }: { title: string; links: NavLink[] }) {
   );
 }
 
-function ContactColumn() {
+async function ContactColumn() {
+  const { contact } = await getSiteSettings();
   const rows = [
     { icon: Phone, label: contact.phoneDisplay, href: `tel:${contact.phone}` },
-    { icon: WhatsAppIcon, label: "Chat on WhatsApp", href: whatsappUrl() },
+    {
+      icon: WhatsAppIcon,
+      label: "Chat on WhatsApp",
+      href: whatsappLink(contact.whatsapp),
+    },
     { icon: Mail, label: contact.email, href: `mailto:${contact.email}` },
     { icon: MapPin, label: contact.address },
     { icon: Clock, label: contact.hours },
@@ -394,10 +403,11 @@ function ContactColumn() {
 }
 
 /** Floating WhatsApp button on desktop (mobile already has it in the bottom tab bar). */
-function WhatsAppButton() {
+async function WhatsAppButton() {
+  const { contact } = await getSiteSettings();
   return (
     <a
-      href={whatsappUrl()}
+      href={whatsappLink(contact.whatsapp)}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Chat on WhatsApp"

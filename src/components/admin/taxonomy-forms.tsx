@@ -3,7 +3,14 @@
 // form ("New category" / "New brand"), plus the delete confirmation.
 "use client";
 
-import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   type ReactNode,
   startTransition,
@@ -14,18 +21,30 @@ import {
   useState,
   useTransition,
 } from "react";
+import {
+  CATEGORY_ICONS,
+  categoryIconName,
+  categoryIconNames,
+} from "@/config/category-icons";
 import { toSlug } from "@/config/site";
 import {
   type DeleteResult,
   deleteBrand,
   deleteCategory,
+  discardBrandLogos,
+  getBrandLogoTicket,
   saveBrand,
   saveCategory,
   type TaxonomyFormState,
   type TaxonomyItem,
 } from "@/lib/admin/taxonomy-actions";
+import {
+  MAX_UPLOAD_BYTES,
+  uploadToCloudinary,
+} from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
 import { Dialog } from "./dialog";
+import { thumbUrl } from "./thumb";
 
 export const input =
   "h-10 w-full rounded-lg border bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:bg-muted disabled:text-muted-foreground";
@@ -168,6 +187,7 @@ export type CategoryValues = {
   name: string;
   slug: string;
   description: string | null;
+  icon: string | null;
   isActive: boolean;
   parentId: string | null;
   hasChildren: boolean;
@@ -194,6 +214,7 @@ export function CategoryDialog({
   const { state, pending, onSubmit, errors } = useSave(saveCategory, onSaved);
   const startParent = category ? category.parentId : (parentId ?? null);
   const parentName = parents.find((p) => p.id === startParent)?.name;
+  const [parent, setParent] = useState(startParent ?? "");
   const title = category
     ? `Edit ${category.parentId ? "sub-category" : "category"}`
     : startParent
@@ -253,7 +274,8 @@ export function CategoryDialog({
           <select
             id={`${uid}-parent`}
             name="parentId"
-            defaultValue={startParent ?? ""}
+            value={parent}
+            onChange={(e) => setParent(e.target.value)}
             disabled={category?.hasChildren}
             aria-invalid={Boolean(errors.parentId)}
             className={input}
@@ -268,6 +290,13 @@ export function CategoryDialog({
               ))}
           </select>
         </Field>
+        {parent ? null : (
+          <IconPicker
+            label={`${uid}-icon`}
+            initial={categoryIconName(f.slug, category?.icon)}
+            error={errors.icon}
+          />
+        )}
         <Field
           id={`${uid}-description`}
           label="Description (optional)"
@@ -301,6 +330,7 @@ export type BrandValues = {
   id: string;
   name: string;
   slug: string;
+  logoUrl: string | null;
   isActive: boolean;
 };
 
@@ -315,10 +345,25 @@ export function BrandDialog({
 }) {
   const uid = useId();
   const f = useNameAndSlug(brand);
-  const { state, pending, onSubmit, errors } = useSave(saveBrand, onSaved);
+  const [logo, setLogo] = useState(brand?.logoUrl ?? "");
+  // Files uploaded in this dialog: the ones not kept are deleted again
+  const uploaded = useRef<string[]>([]);
+  const tidy = (keep: string) => {
+    const unused = uploaded.current.filter((u) => u !== keep);
+    uploaded.current = [];
+    if (unused.length) void discardBrandLogos(unused);
+  };
+  const { state, pending, onSubmit, errors } = useSave(saveBrand, (item) => {
+    tidy(logo);
+    onSaved(item);
+  });
+  const cancel = () => {
+    tidy("");
+    onClose();
+  };
 
   return (
-    <Dialog title={brand ? "Edit brand" : "New brand"} onClose={onClose}>
+    <Dialog title={brand ? "Edit brand" : "New brand"} onClose={cancel}>
       <form noValidate onSubmit={onSubmit} className="space-y-4">
         {brand ? <input type="hidden" name="id" value={brand.id} /> : null}
         <Field id={`${uid}-name`} label="Name" error={errors.name}>
@@ -351,15 +396,271 @@ export function BrandDialog({
             className={input}
           />
         </Field>
+        <LogoField
+          id={`${uid}-logo`}
+          name={f.name}
+          value={logo}
+          error={errors.logoUrl}
+          onChange={setLogo}
+          onUploaded={(url) => uploaded.current.push(url)}
+        />
         <VisibleToggle defaultChecked={brand?.isActive ?? true} />
         <Actions
           pending={pending}
           error={state.error}
           label={brand ? "Save changes" : "Add"}
-          onClose={onClose}
+          onClose={cancel}
         />
       </form>
     </Dialog>
+  );
+}
+
+/* ---------------------------------------------------------- icon picker */
+
+function IconPicker({
+  label,
+  initial,
+  error,
+}: {
+  label: string;
+  initial: string | null;
+  error?: string;
+}) {
+  const [picked, setPicked] = useState(initial ?? "");
+  return (
+    <fieldset className="space-y-1.5">
+      <legend id={label} className="mb-1.5 text-sm font-medium">
+        Icon
+      </legend>
+      <div className="grid max-h-44 grid-cols-8 gap-1 overflow-y-auto rounded-lg border p-1.5 sm:grid-cols-10">
+        <IconChoice
+          value=""
+          title="Automatic"
+          picked={picked}
+          onPick={setPicked}
+        >
+          <span className="text-[10px] leading-none text-muted-foreground">
+            Auto
+          </span>
+        </IconChoice>
+        {categoryIconNames.map((name) => {
+          const Icon = CATEGORY_ICONS[name];
+          return (
+            <IconChoice
+              key={name}
+              value={name}
+              title={name.replace(/([a-z])([A-Z0-9])/g, "$1 $2")}
+              picked={picked}
+              onPick={setPicked}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+            </IconChoice>
+          );
+        })}
+      </div>
+      {error ? (
+        <p className="text-sm text-destructive">{error}</p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Shown in the menus and on the category page. Auto keeps the built-in
+          icon, or a generic box for new categories.
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+function IconChoice({
+  value,
+  title,
+  picked,
+  onPick,
+  children,
+}: {
+  value: string;
+  title: string;
+  picked: string;
+  onPick: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <label
+      title={title}
+      className="relative grid aspect-square cursor-pointer place-items-center rounded-md text-foreground/80 hover:bg-muted has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+    >
+      <input
+        type="radio"
+        name="icon"
+        value={value}
+        checked={picked === value}
+        onChange={() => onPick(value)}
+        className="sr-only"
+      />
+      <span className="sr-only">{title}</span>
+      {children}
+    </label>
+  );
+}
+
+/* ------------------------------------------------------------ logo field */
+
+function LogoField({
+  id,
+  name,
+  value,
+  error,
+  onChange,
+  onUploaded,
+}: {
+  id: string;
+  /** The brand name, used to name the uploaded file. */
+  name: string;
+  value: string;
+  error?: string;
+  onChange: (url: string) => void;
+  onUploaded: (url: string) => void;
+}) {
+  const [link, setLink] = useState("");
+  const [status, setStatus] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [broken, setBroken] = useState(false);
+  const [busy, start] = useTransition();
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const use = (url: string) => {
+    setBroken(false);
+    setUploadError(null);
+    onChange(url);
+  };
+
+  const upload = (file: File) =>
+    start(async () => {
+      setUploadError(null);
+      try {
+        if (!file.type.startsWith("image/"))
+          throw new Error("Choose an image file.");
+        if (file.size > MAX_UPLOAD_BYTES)
+          throw new Error("The image is over 10 MB.");
+        const ticket = await getBrandLogoTicket(name);
+        if ("error" in ticket) throw new Error(ticket.error);
+        const res = await uploadToCloudinary(file, ticket, (p) =>
+          setStatus(`Uploading… ${p}%`),
+        );
+        onUploaded(res.secure_url);
+        use(res.secure_url);
+      } catch (e) {
+        setUploadError(e instanceof Error ? e.message : "Upload failed.");
+      }
+      setStatus(null);
+    });
+
+  const applyLink = () => {
+    if (!link.trim()) return;
+    use(link.trim());
+    setLink("");
+  };
+
+  const message = uploadError ?? error ?? status;
+  return (
+    <div className="space-y-1.5">
+      <span id={id} className="block text-sm font-medium">
+        Logo (optional)
+      </span>
+      <input type="hidden" name="logoUrl" value={value} />
+      <div className="flex items-center gap-3">
+        <span className="grid h-16 w-32 shrink-0 place-items-center overflow-hidden rounded-lg border bg-white p-2">
+          {value && !broken ? (
+            // biome-ignore lint/performance/noImgElement: admin preview of any image source
+            <img
+              src={thumbUrl(value, 256)}
+              alt="Logo preview"
+              onError={() => setBroken(true)}
+              className="max-h-full max-w-full object-contain"
+            />
+          ) : (
+            <span className="px-2 text-center text-xs text-muted-foreground">
+              {broken ? "Can't load this image" : "No logo"}
+            </span>
+          )}
+        </span>
+        <span className="flex flex-wrap gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/webp,image/jpeg,image/avif"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) upload(file);
+            }}
+          />
+          <button
+            type="button"
+            aria-describedby={id}
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+            className={btn}
+          >
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <ImagePlus className="size-4" aria-hidden="true" />
+            )}
+            {value ? "Replace" : "Upload"}
+          </button>
+          {value ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => use("")}
+              className={btn}
+            >
+              <X className="size-4" aria-hidden="true" />
+              Remove
+            </button>
+          ) : null}
+        </span>
+      </div>
+      <span className="flex gap-2">
+        <input
+          type="url"
+          aria-label="Logo link"
+          placeholder="…or paste a link (https://)"
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              applyLink();
+            }
+          }}
+          className={cn(input, "h-9 min-w-0 flex-1")}
+        />
+        <button
+          type="button"
+          disabled={!link.trim()}
+          onClick={applyLink}
+          className={btn}
+        >
+          <Link2 className="size-4" aria-hidden="true" />
+          Use
+        </button>
+      </span>
+      <p
+        role={uploadError || error ? "alert" : "status"}
+        className={cn(
+          "text-xs",
+          uploadError || error
+            ? "text-sm text-destructive"
+            : "text-muted-foreground",
+        )}
+      >
+        {message ??
+          "A PNG or WebP with a transparent background works best (about 400 px wide). Shown on the brand page and in the menu."}
+      </p>
+    </div>
   );
 }
 

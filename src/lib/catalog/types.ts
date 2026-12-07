@@ -52,4 +52,8 @@ export type CategoryNode = Ref & {
   children: (Ref & { count: number })[];
 };
 
-export type BrandSummary = Ref & { count: number };
+export type BrandSummary = Ref & {
+  count: number;
+  /** Uploaded or linked logo; null shows the brand's initials. */
+  logo: string | null;
+};

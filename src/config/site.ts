@@ -11,27 +11,48 @@ export const siteConfig = {
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
 } as const;
 
-// TODO: replace with the real business details before launch
-export const contact = {
+/** Contact details as used on the site. Edited on /admin/settings (SiteSettings). */
+export type ContactDetails = {
+  /** For tel: links, e.g. "+8801335487308". */
+  phone: string;
+  /** As typed in the settings, e.g. "+880 1335-487308". */
+  phoneDisplay: string;
+  /** Digits only, with the country code: the format wa.me expects. */
+  whatsapp: string;
+  email: string;
+  address: string;
+  hours: string;
+};
+
+/** Used until settings are saved in the back office. */
+export const defaultContact: ContactDetails = {
   phone: "+8801335487308",
   phoneDisplay: "+8801335487308",
-  whatsapp: "8801335487308", // digits only, no "+": the format wa.me expects
+  whatsapp: "8801335487308",
   email: "sales@sirc.com.bd",
   address: "Chittagong, Bangladesh",
   hours: "Sat–Thu, 9:00–18:00",
-} as const;
+};
 
-/**
- * Social profiles shown in the footer.
- * TODO: replace "#" with the real profile URLs before launch. Use "" to hide an icon.
- */
-export const socialLinks = [
-  { label: "Facebook", icon: "facebook", href: "#" },
-  { label: "LinkedIn", icon: "linkedin", href: "#" },
-  { label: "X", icon: "x", href: "#" },
-  { label: "Instagram", icon: "instagram", href: "#" },
-  { label: "YouTube", icon: "youtube", href: "#" },
+/** Social profiles shown in the footer; links are set on /admin/settings. */
+export const socialNetworks = [
+  { key: "facebook", label: "Facebook" },
+  { key: "linkedin", label: "LinkedIn" },
+  { key: "x", label: "X" },
+  { key: "instagram", label: "Instagram" },
+  { key: "youtube", label: "YouTube" },
 ] as const;
+
+export type SocialKey = (typeof socialNetworks)[number]["key"];
+export type SocialLink = { key: SocialKey; label: string; href: string };
+
+/** "+880 1335-487308" -> "+8801335487308" (for tel: links). */
+export const telNumber = (phone: string) =>
+  (phone.trim().startsWith("+") ? "+" : "") + phone.replace(/\D/g, "");
+
+/** A wa.me chat link for a WhatsApp number (digits only), with an optional message. */
+export const whatsappLink = (number: string, message?: string) =>
+  `https://wa.me/${number}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
 
 /** Legal pages: footer bottom bar. */
 export const legalLinks: NavLink[] = [
@@ -39,9 +60,6 @@ export const legalLinks: NavLink[] = [
   { label: "Terms of service", href: "/terms" },
   { label: "Returns & refunds", href: "/returns" },
 ];
-
-export const whatsappUrl = (message?: string) =>
-  `https://wa.me/${contact.whatsapp}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
 
 export const toSlug = (value: string) =>
   value

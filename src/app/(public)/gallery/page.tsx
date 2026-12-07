@@ -7,7 +7,8 @@ import Image from "next/image";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
 import { resourcesMenu } from "@/config/menus/resources-menu";
-import { whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
+import { getSiteSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
   title: "Gallery",
@@ -18,7 +19,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function GalleryPage() {
+export default async function GalleryPage() {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const { albums } = resourcesMenu.gallery;
   return (
     <>

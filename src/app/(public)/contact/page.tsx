@@ -6,8 +6,9 @@ import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
 import { industriesMenu } from "@/config/menus/industries-menu";
-import { contact, whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { company } from "@/content/company";
+import { getSiteSettings } from "@/lib/settings";
 import { QuoteForm } from "../request-quote/quote-form";
 
 export const metadata: Metadata = {
@@ -21,7 +22,10 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default function ContactPage({ searchParams }: Props) {
+export default async function ContactPage({ searchParams }: Props) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   return (
     <>
       <CatalogHero

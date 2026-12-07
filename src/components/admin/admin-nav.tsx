@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   Menu,
   Package,
+  Settings,
   ShoppingBag,
   Tags,
   Users,
@@ -36,6 +37,12 @@ const items = [
   { href: "/admin/brands", label: "Brands", icon: Tags },
   { href: "/admin/featured", label: "Home slider", icon: GalleryHorizontal },
   { href: "/admin/staff", label: "Staff", icon: Users, adminOnly: true },
+  {
+    href: "/admin/settings",
+    label: "Settings",
+    icon: Settings,
+    adminOnly: true,
+  },
 ];
 
 function NavLinks({

@@ -5,7 +5,8 @@ import { CheckCircle2, Loader2, MessageCircle, Send } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useEffectEvent, useRef } from "react";
 import { Field, FormAlert, inputClass } from "@/components/forms/field";
-import { whatsappUrl } from "@/config/site";
+import { useSiteSettings } from "@/components/site-settings";
+import { whatsappLink } from "@/config/site";
 import type { ListItem } from "@/lib/cart/store";
 import { cn } from "@/lib/utils";
 import { submitQuote } from "./actions";
@@ -40,6 +41,9 @@ export function QuoteForm({
   /** Starting text for the message box (e.g. from the contact page's ?industry=). */
   defaultMessage?: string;
 }) {
+  const { contact } = useSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const [state, formAction, pending] = useActionState(
     submitQuote,
     initialQuoteState,

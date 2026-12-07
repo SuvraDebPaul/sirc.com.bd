@@ -13,7 +13,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
-import { contact, whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
+import { getSiteSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 
 /** Card linking to another page: icon, title, text, arrow. */
@@ -183,7 +184,7 @@ export function Section({
 }
 
 /** Sidebar card: primary action plus phone, WhatsApp, email and hours. */
-export function ContactCard({
+export async function ContactCard({
   title = "Talk to an engineer",
   text = "Tell us about the job and we'll reply with a plan and a quotation.",
   action,
@@ -194,6 +195,9 @@ export function ContactCard({
   action: { label: string; href: string };
   whatsappMessage?: string;
 }) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   return (
     <div className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
       <h2 className="font-heading text-lg font-semibold">{title}</h2>

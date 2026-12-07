@@ -226,11 +226,17 @@ export async function getBrands(): Promise<BrandSummary[]> {
     select: {
       name: true,
       slug: true,
+      logoUrl: true,
       _count: { select: { products: { where: ACTIVE } } },
     },
   });
   return brands
-    .map((b) => ({ name: b.name, slug: b.slug, count: b._count.products }))
+    .map((b) => ({
+      name: b.name,
+      slug: b.slug,
+      logo: b.logoUrl,
+      count: b._count.products,
+    }))
     .filter((b) => b.count > 0)
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }

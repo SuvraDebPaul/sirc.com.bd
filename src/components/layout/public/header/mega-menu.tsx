@@ -4,6 +4,7 @@
 import { ArrowRight, ArrowUpRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { BrandLogoMark } from "@/components/catalog/brand-logo";
 import { NavigationMenuLink } from "@/components/ui/navigation-menu";
 import type { MenuFeature } from "@/config/menu-features";
 import type { MegaGroup, MegaMenuConfig } from "@/config/menus/types";
@@ -173,6 +174,7 @@ function ItemList({ group }: { group: MegaGroup }) {
                 className="gap-1 rounded-sm bg-muted px-2 py-0.5 text-xs hover:bg-muted/70"
               >
                 <Link href={chip.href} prefetch={false}>
+                  <BrandLogoMark logo={chip.image} />
                   {chip.label}
                   <ArrowUpRight className="size-3" aria-hidden="true" />
                 </Link>

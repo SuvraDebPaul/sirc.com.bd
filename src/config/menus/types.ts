@@ -2,7 +2,13 @@
 import type { LucideIcon } from "lucide-react";
 import type { CategoryFeatures } from "@/config/menu-features";
 
-export type MegaLink = { label: string; href: string; count?: number };
+export type MegaLink = {
+  label: string;
+  href: string;
+  count?: number;
+  /** Small logo before the label (brand chips). */
+  image?: string | null;
+};
 
 /** One row in column 1, and everything columns 2 and 3 show when it is active. */
 export type MegaGroup = {

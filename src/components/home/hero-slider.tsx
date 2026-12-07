@@ -7,7 +7,8 @@ import { ArrowLeft, ArrowRight, BadgeCheck, MessageCircle } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { whatsappUrl } from "@/config/site";
+import { useSiteSettings } from "@/components/site-settings";
+import { whatsappLink } from "@/config/site";
 import { formatPrice, formatPriceRange } from "@/lib/catalog/format";
 import type { HeroSlide } from "@/lib/catalog/hero";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
@@ -16,6 +17,9 @@ import { SpecIcon } from "./spec-icon";
 const SHOW_INCLUDES = 4;
 
 export function HeroSlider({ slides }: { slides: HeroSlide[] }) {
+  const { contact } = useSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const [emblaRef, embla] = useEmblaCarousel(
     { loop: slides.length > 2, align: "center" },
     [

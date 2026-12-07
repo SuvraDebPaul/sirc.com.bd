@@ -37,7 +37,7 @@ import { ProductTabs } from "@/components/catalog/product-tabs";
 import { StockBadge } from "@/components/catalog/stock-badge";
 import { Container } from "@/components/layout/container";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
-import { contact, siteConfig, whatsappUrl } from "@/config/site";
+import { siteConfig, whatsappLink } from "@/config/site";
 import {
   getPrerenderProductSlugs,
   getProduct,
@@ -46,6 +46,7 @@ import {
 import { discountPercent, formatPrice } from "@/lib/catalog/format";
 import { overviewBullets, specCount } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
+import { getSiteSettings } from "@/lib/settings";
 
 type Props = PageProps<"/product/[slug]">;
 
@@ -294,7 +295,10 @@ function AtAGlance({ product }: { product: ProductDetail }) {
   );
 }
 
-function BuyBox({ product }: { product: ProductDetail }) {
+async function BuyBox({ product }: { product: ProductDetail }) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const priced = product.priceMode === "FIXED" && product.price;
   const off = discountPercent(product.price, product.compareAtPrice);
   const quoteHref = `/request-quote?product=${encodeURIComponent(product.slug)}`;

@@ -2,11 +2,12 @@
 // Checkout settings. Safe to import from server and client code.
 
 /**
- * Delivery zones and fees in taka.
- * TODO: placeholder fees and times, confirm with your courier before launch.
- * `district` limits a zone to one district (checked on the server too).
+ * The delivery areas. Fees, delivery times and the free-delivery threshold are edited on
+ * /admin/settings (SiteSettings); these are the areas themselves and the values used
+ * when nothing has been saved yet.
+ * `district` limits an area to one district (checked on the server too).
  */
-export const deliveryZones = [
+export const deliveryAreas = [
   {
     id: "chattogram-city",
     label: "Chattogram city",
@@ -30,17 +31,43 @@ export const deliveryZones = [
   },
 ] as const;
 
-export type DeliveryZoneId = (typeof deliveryZones)[number]["id"];
+export type DeliveryZoneId = (typeof deliveryAreas)[number]["id"];
 
-export const findZone = (id: string) => deliveryZones.find((z) => z.id === id);
+export type DeliveryZone = {
+  id: DeliveryZoneId;
+  label: string;
+  district: string | null;
+  fee: number;
+  eta: string;
+};
 
-/** Orders at or above this subtotal ship free. TODO: confirm, or set to null to switch off. */
-export const freeDeliveryFrom: number | null = 50_000;
+/** Delivery charges as set on /admin/settings. */
+export type DeliverySettings = {
+  zones: DeliveryZone[];
+  /** Orders at or above this subtotal ship free; null: never free. */
+  freeFrom: number | null;
+};
 
-export const deliveryFeeFor = (zoneId: string, subtotal: number) => {
-  const zone = findZone(zoneId);
+export const defaultDelivery: DeliverySettings = {
+  zones: deliveryAreas.map((z) => ({ ...z })),
+  freeFrom: 50_000,
+};
+
+/** The area's name, for orders (works for any saved area id). */
+export const deliveryAreaLabel = (id: string) =>
+  deliveryAreas.find((z) => z.id === id)?.label ?? id;
+
+export const findZone = (delivery: DeliverySettings, id: string) =>
+  delivery.zones.find((z) => z.id === id);
+
+export const deliveryFeeFor = (
+  delivery: DeliverySettings,
+  zoneId: string,
+  subtotal: number,
+) => {
+  const zone = findZone(delivery, zoneId);
   if (!zone) return null;
-  return freeDeliveryFrom !== null && subtotal >= freeDeliveryFrom
+  return delivery.freeFrom !== null && subtotal >= delivery.freeFrom
     ? 0
     : zone.fee;
 };

@@ -1,0 +1,172 @@
+// src/config/category-icons.ts
+// The icons a category can be given in the back office (Category.icon stores the name).
+// Shared by server and client code; keep it to plain data and functions.
+import type { LucideIcon } from "lucide-react";
+import {
+  Activity,
+  Antenna,
+  Atom,
+  AudioWaveform,
+  BatteryCharging,
+  Bolt,
+  Boxes,
+  Building2,
+  Cable,
+  Camera,
+  Car,
+  CircuitBoard,
+  CloudLightning,
+  CloudRain,
+  Cog,
+  Compass,
+  Construction,
+  Cpu,
+  Crosshair,
+  Droplets,
+  Eye,
+  Factory,
+  Fan,
+  Flame,
+  FlaskConical,
+  Fuel,
+  Gauge,
+  GraduationCap,
+  Layers,
+  Leaf,
+  Lightbulb,
+  Magnet,
+  Microscope,
+  Monitor,
+  Mountain,
+  Network,
+  Pipette,
+  Plug,
+  PlugZap,
+  Radar,
+  Radio,
+  Router,
+  Ruler,
+  Satellite,
+  Scale,
+  ScanSearch,
+  ShieldCheck,
+  Signal,
+  SlidersHorizontal,
+  Snowflake,
+  Sprout,
+  Stethoscope,
+  Sun,
+  TestTubes,
+  Thermometer,
+  Timer,
+  UtilityPole,
+  Vibrate,
+  Volume2,
+  Waves,
+  Weight,
+  Wifi,
+  Wind,
+  Wrench,
+  Zap,
+} from "lucide-react";
+import { catalogMenu } from "./catalog-menu";
+
+/** Name (as stored in the database) -> icon. Order is the order shown in the picker. */
+export const CATEGORY_ICONS = {
+  Zap,
+  PlugZap,
+  Plug,
+  Bolt,
+  BatteryCharging,
+  UtilityPole,
+  CloudLightning,
+  Sun,
+  Thermometer,
+  Flame,
+  Snowflake,
+  Fan,
+  Wind,
+  CloudRain,
+  Droplets,
+  Waves,
+  Gauge,
+  Activity,
+  AudioWaveform,
+  Vibrate,
+  Volume2,
+  SlidersHorizontal,
+  Timer,
+  Scale,
+  Weight,
+  Ruler,
+  Compass,
+  Crosshair,
+  ScanSearch,
+  Eye,
+  Camera,
+  Microscope,
+  FlaskConical,
+  TestTubes,
+  Pipette,
+  Atom,
+  Magnet,
+  Cog,
+  Wrench,
+  Cable,
+  CircuitBoard,
+  Cpu,
+  Monitor,
+  Network,
+  Router,
+  Wifi,
+  Signal,
+  Antenna,
+  Radio,
+  Radar,
+  Satellite,
+  Mountain,
+  Leaf,
+  Sprout,
+  Fuel,
+  Factory,
+  Building2,
+  Construction,
+  Car,
+  ShieldCheck,
+  Stethoscope,
+  Lightbulb,
+  GraduationCap,
+  Layers,
+  Boxes,
+} satisfies Record<string, LucideIcon>;
+
+export type CategoryIconName = keyof typeof CATEGORY_ICONS;
+
+export const categoryIconNames = Object.keys(
+  CATEGORY_ICONS,
+) as CategoryIconName[];
+
+export const isCategoryIconName = (value: unknown): value is CategoryIconName =>
+  typeof value === "string" && Object.hasOwn(CATEGORY_ICONS, value);
+
+/** Icons the original categories shipped with, used until one is picked in the back office. */
+const bySlug = new Map<string, LucideIcon>(
+  catalogMenu.map((c) => [c.slug, c.icon]),
+);
+
+/** The picked icon, else the original one for that slug, else a generic box. */
+export function categoryIcon(slug: string, name?: string | null): LucideIcon {
+  if (isCategoryIconName(name)) return CATEGORY_ICONS[name];
+  return bySlug.get(slug) ?? Boxes;
+}
+
+/** The registry name of a category's current icon (for pre-selecting the picker). */
+export function categoryIconName(
+  slug: string,
+  name?: string | null,
+): CategoryIconName | null {
+  if (isCategoryIconName(name)) return name;
+  const icon = bySlug.get(slug);
+  if (!icon) return null;
+  return categoryIconNames.find((n) => CATEGORY_ICONS[n] === icon) ?? null;
+}

@@ -11,9 +11,10 @@ import { productHref } from "@/components/catalog/product-card";
 import { ProductImage } from "@/components/catalog/product-image";
 import { Container } from "@/components/layout/container";
 import { solutionsMenu } from "@/config/menus/solutions-menu";
-import { contact, whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { getService } from "@/content/services";
 import { getCategoryTree, getProduct } from "@/lib/catalog/data";
+import { getSiteSettings } from "@/lib/settings";
 import { type QuoteContext, QuoteForm } from "./quote-form";
 
 export const metadata: Metadata = {
@@ -42,7 +43,10 @@ const steps = [
   },
 ];
 
-export default function RequestQuotePage({ searchParams }: Props) {
+export default async function RequestQuotePage({ searchParams }: Props) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   return (
     <>
       <CatalogHero

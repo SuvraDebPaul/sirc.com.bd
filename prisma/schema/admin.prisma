@@ -88,3 +88,27 @@ model Activity {
   @@index([subjectType, subjectId, createdAt])
   @@map("activities")
 }
+
+/// Business details and delivery charges edited on /admin/settings. One row only
+/// (id = 1, CHECK site_settings_single_row). The storefront reads it through a cache
+/// that is refreshed when the settings are saved.
+model SiteSettings {
+  id               Int      @id @default(1)
+  /// As shown on the site, e.g. "+880 1335-487308"; the tel: link uses the digits.
+  phone            String
+  /// Digits only with the country code, no "+": the format wa.me expects.
+  whatsapp         String
+  email            String
+  address          String
+  hours            String
+  /// [{ id, fee, eta }] for the zones in config/commerce.ts.
+  deliveryZones    Json
+  /// Orders at or above this subtotal (taka) ship free; null switches it off.
+  freeDeliveryFrom Int?
+  /// { facebook, linkedin, x, instagram, youtube }: profile links, "" hides an icon.
+  socialLinks      Json
+  updatedAt        DateTime @updatedAt
+  updatedById      String?
+
+  @@map("site_settings")
+}

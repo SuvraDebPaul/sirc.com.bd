@@ -1,8 +1,9 @@
 // src/components/layout/public/header/site-header.tsx
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
-import { whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { getCatalogMenu } from "@/lib/catalog/menu";
+import { getSiteSettings } from "@/lib/settings";
 import { Container } from "../../container";
 import { DesktopNav } from "./desktop-nav";
 import { HeaderActions } from "./header-actions";
@@ -11,6 +12,9 @@ import { MobileMenu } from "./mobile-menu";
 import { TopBar } from "./top-bar";
 
 export async function SiteHeader() {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   // Cached; refreshed whenever categories or products change in the back office
   const catalog = await getCatalogMenu();
   return (

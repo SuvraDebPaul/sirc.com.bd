@@ -11,7 +11,7 @@ import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { ProductBrowser } from "@/components/catalog/product-browser";
 import { CategoryStrip } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
-import { whatsappUrl } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { getCategoryTree } from "@/lib/catalog/data";
 import { formatCount, plural } from "@/lib/catalog/format";
 import {
@@ -19,6 +19,7 @@ import {
   MAX_RESULTS,
   searchProducts,
 } from "@/lib/catalog/search";
+import { getSiteSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
   title: "Search",
@@ -40,6 +41,9 @@ export default function SearchPage({ searchParams }: SearchProps) {
 }
 
 async function SearchView({ searchParams }: SearchProps) {
+  const { contact } = await getSiteSettings();
+  const whatsappUrl = (message?: string) =>
+    whatsappLink(contact.whatsapp, message);
   const raw = (await searchParams).q;
   const q = (Array.isArray(raw) ? raw[0] : (raw ?? "")).trim().slice(0, 100);
 

@@ -11,6 +11,8 @@ export type CategoryRow = {
   name: string;
   slug: string;
   description: string | null;
+  /** Icon name picked in the back office (null: built-in or generic). */
+  icon: string | null;
   isActive: boolean;
   parentId: string | null;
   /** Products filed directly under this category. */
@@ -55,6 +57,7 @@ export async function listCategoryTree() {
         name: true,
         slug: true,
         description: true,
+        icon: true,
         isActive: true,
         parentId: true,
       },
@@ -89,6 +92,7 @@ export type BrandRow = {
   id: string;
   name: string;
   slug: string;
+  logoUrl: string | null;
   isActive: boolean;
   products: number;
   slides: number;
@@ -100,7 +104,13 @@ export async function listBrands() {
   const [brands, counts, owners] = await Promise.all([
     prisma.brand.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, slug: true, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logoUrl: true,
+        isActive: true,
+      },
     }),
     prisma.product.groupBy({
       by: ["brandId"],

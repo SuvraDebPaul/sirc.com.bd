@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState, useTransition } from "react";
+import { categoryIcon } from "@/config/category-icons";
 import type { BrandRow, CategoryTreeRow } from "@/lib/admin/taxonomy";
 import { moveCategory } from "@/lib/admin/taxonomy-actions";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,7 @@ import {
   input,
   primary,
 } from "./taxonomy-forms";
+import { thumbUrl } from "./thumb";
 
 const icon =
   "grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
@@ -184,6 +186,7 @@ export function CategoryManager({
       <ul className="space-y-2">
         {tree.map((top, i) => {
           const expanded = open.has(top.id);
+          const TopIcon = categoryIcon(top.slug, top.icon);
           return (
             <li
               key={top.id}
@@ -203,6 +206,9 @@ export function CategoryManager({
                     )}
                     aria-hidden="true"
                   />
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <TopIcon className="size-4" aria-hidden="true" />
+                  </span>
                   <span className="min-w-0">
                     <span className="flex flex-wrap items-center gap-2 font-medium">
                       {top.name}
@@ -292,6 +298,7 @@ export function CategoryManager({
             name: dialog.row.name,
             slug: dialog.row.slug,
             description: dialog.row.description,
+            icon: dialog.row.icon,
             isActive: dialog.row.isActive,
             parentId: dialog.row.parentId,
             hasChildren:
@@ -403,12 +410,31 @@ export function BrandManager({
             {shown.map((b) => (
               <tr key={b.id}>
                 <td>
-                  <span className="flex flex-wrap items-center gap-2 font-medium">
-                    {b.name}
-                    {!b.isActive ? <Hidden /> : null}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    /brand/{b.slug}
+                  <span className="flex items-center gap-3">
+                    <span className="grid h-9 w-14 shrink-0 place-items-center overflow-hidden rounded-md border bg-white p-1">
+                      {b.logoUrl ? (
+                        // biome-ignore lint/performance/noImgElement: admin preview of any image source
+                        <img
+                          src={thumbUrl(b.logoUrl, 112)}
+                          alt=""
+                          loading="lazy"
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      ) : (
+                        <span className="text-[10px] text-muted-foreground">
+                          No logo
+                        </span>
+                      )}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2 font-medium">
+                        {b.name}
+                        {!b.isActive ? <Hidden /> : null}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        /brand/{b.slug}
+                      </span>
+                    </span>
                   </span>
                 </td>
                 <td className="text-right">

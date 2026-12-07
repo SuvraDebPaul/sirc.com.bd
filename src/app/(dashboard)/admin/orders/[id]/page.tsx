@@ -18,7 +18,7 @@ import {
   Panel,
   StatusBadge,
 } from "@/components/admin/ui";
-import { findZone } from "@/config/commerce";
+import { deliveryAreaLabel } from "@/config/commerce";
 import { formatDateTime, formatPhone, whatsappTo } from "@/lib/admin/format";
 import { orderNext, orderStatusName } from "@/lib/admin/labels";
 import { getActivities, getOrder, otherOrdersFor } from "@/lib/admin/queries";
@@ -49,7 +49,7 @@ async function OrderView({ params }: Props) {
     getActivities("ORDER", order.id),
     otherOrdersFor(order.phone, order.id),
   ]);
-  const zone = findZone(order.deliveryZone);
+  const zoneLabel = deliveryAreaLabel(order.deliveryZone);
   const next = orderNext[order.status];
 
   return (
@@ -181,7 +181,7 @@ async function OrderView({ params }: Props) {
                   </tr>
                   <tr>
                     <td colSpan={3} className="px-3 pt-1 text-muted-foreground">
-                      Delivery ({zone?.label ?? order.deliveryZone})
+                      Delivery ({zoneLabel})
                     </td>
                     <td className="px-5 pt-1">
                       {order.deliveryFee
@@ -258,7 +258,7 @@ async function OrderView({ params }: Props) {
                 },
                 { label: "Area", value: order.area },
                 { label: "District", value: order.district },
-                { label: "Zone", value: zone?.label ?? order.deliveryZone },
+                { label: "Zone", value: zoneLabel },
                 { label: "Customer note", value: order.notes },
               ]}
             />

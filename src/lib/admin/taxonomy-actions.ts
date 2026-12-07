@@ -9,13 +9,16 @@
 
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
+import { isCategoryIconName } from "@/config/category-icons";
 import { toSlug } from "@/config/site";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import {
+  createUploadTicket,
   destroyImage,
   destroyImages,
   publicIdFromUrl,
   UPLOAD_FOLDERS,
+  type UploadTicket,
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
 
@@ -77,6 +80,10 @@ const categorySchema = z.object({
     .trim()
     .max(500, "Keep it under 500 characters")
     .optional(),
+  icon: z
+    .string()
+    .optional()
+    .refine((v) => !v || isCategoryIconName(v), "Pick one of the icons"),
 });
 
 export async function saveCategory(
@@ -166,6 +173,8 @@ export async function saveCategory(
     slug,
     parentId,
     description: v.description || null,
+    // Only top-level categories show an icon (menus, category pages)
+    icon: !parentId && v.icon ? v.icon : null,
     isActive: v.isActive,
   };
   let saved: { id: string };
@@ -219,7 +228,52 @@ export async function moveCategory(id: string, direction: "up" | "down") {
 
 /* ---------------------------------------------------------------- brands */
 
-const brandSchema = z.object(base);
+const brandSchema = z.object({
+  ...base,
+  logoUrl: z
+    .string()
+    .trim()
+    .max(500, "This link is too long")
+    .refine(
+      (v) => !v || /^https:\/\/\S+$/.test(v),
+      "Use a secure link starting with https://",
+    )
+    .optional(),
+});
+
+/** Signed ticket for uploading a brand logo straight to Cloudinary (sirc/brands). */
+export async function getBrandLogoTicket(
+  name: string,
+): Promise<UploadTicket | { error: string }> {
+  await requireStaff();
+  return (
+    createUploadTicket({
+      folder: UPLOAD_FOLDERS.brands,
+      name: toSlug(name) || "brand",
+      tags: ["brand-logo"],
+    }) ?? {
+      error:
+        "Uploads aren't set up yet. Add the Cloudinary keys to the environment.",
+    }
+  );
+}
+
+/** Deletes an uploaded logo once no brand uses it. Links to other sites are left alone. */
+async function releaseLogo(url: string | null | undefined) {
+  const publicId = url ? publicIdFromUrl(url, UPLOAD_FOLDERS.brands) : null;
+  if (!publicId) return;
+  if (!(await prisma.brand.count({ where: { logoUrl: url } })))
+    await destroyImage(publicId);
+}
+
+/**
+ * Logos uploaded in a brand dialog that was then cancelled, or replaced before saving.
+ * Staff may delete images; only unused files in the brands folder are touched.
+ */
+export async function discardBrandLogos(urls: string[]) {
+  await requireStaff();
+  for (const url of urls.slice(0, 20)) await releaseLogo(url);
+}
 
 export async function saveBrand(
   _prev: TaxonomyFormState,
@@ -241,11 +295,13 @@ export async function saveBrand(
       fieldErrors: { slug: "Use letters, numbers and dashes, e.g. fluke" },
     };
   }
-  if (
-    id &&
-    !(await prisma.brand.findUnique({ where: { id }, select: { id: true } }))
-  )
-    return { error: "This brand no longer exists." };
+  const before = id
+    ? await prisma.brand.findUnique({
+        where: { id },
+        select: { logoUrl: true },
+      })
+    : null;
+  if (id && !before) return { error: "This brand no longer exists." };
 
   const [nameTaken, slugTaken] = await Promise.all([
     prisma.brand.findFirst({
@@ -266,10 +322,16 @@ export async function saveBrand(
     taken.slug = "This web address is already used by another brand";
   if (Object.keys(taken).length) return { fieldErrors: taken };
 
-  const data = { name: v.name, slug, isActive: v.isActive };
+  const data = {
+    name: v.name,
+    slug,
+    logoUrl: v.logoUrl || null,
+    isActive: v.isActive,
+  };
   const saved = id
     ? await prisma.brand.update({ where: { id }, data, select: { id: true } })
     : await prisma.brand.create({ data, select: { id: true } });
+  if (before?.logoUrl !== data.logoUrl) await releaseLogo(before?.logoUrl);
   refreshCatalog();
   return { ok: true, item: { id: saved.id, name: v.name, parentId: null } };
 }
@@ -385,7 +447,7 @@ export async function deleteBrand(
   await requireAdmin();
   const brand = await prisma.brand.findUnique({
     where: { id },
-    select: { name: true },
+    select: { name: true, logoUrl: true },
   });
   if (!brand) return { error: "This brand no longer exists." };
   if (!confirms(typed, brand.name))
@@ -400,6 +462,7 @@ export async function deleteBrand(
     prisma.brand.delete({ where: { id } }),
   ]);
   await releaseFiles(files.photos, files.slides);
+  await releaseLogo(brand.logoUrl);
   if (files.slides.length) await compactSlides();
   refreshCatalog();
   return { ok: true, products: removed.count };
