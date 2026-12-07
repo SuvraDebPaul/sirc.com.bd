@@ -15,9 +15,11 @@ import {
   Section,
 } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
+import { resolveStory } from "@/config/menu-features";
 import { solutionsMenu } from "@/config/menus/solutions-menu";
 import { getService, serviceHref } from "@/content/services";
 import { solutionCopy } from "@/content/solutions";
+import { getLivePosts } from "@/lib/content/posts";
 
 type Props = { params: Promise<{ group: string }> };
 
@@ -53,7 +55,7 @@ async function SolutionGroupView({ params }: Props) {
   const copy = solutionCopy[group.slug];
   const service = copy?.service ? getService(copy.service) : undefined;
   const Icon = group.icon;
-  const story = group.featured.story;
+  const story = resolveStory(group.featured.story, await getLivePosts());
   const others = solutionsMenu.groups.filter((g) => g.slug !== group.slug);
 
   return (

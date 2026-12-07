@@ -9,6 +9,7 @@ import {
   GalleryHorizontal,
   LayoutDashboard,
   Menu,
+  Newspaper,
   Package,
   Settings,
   ShoppingBag,
@@ -36,6 +37,7 @@ const items = [
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/brands", label: "Brands", icon: Tags },
   { href: "/admin/featured", label: "Home slider", icon: GalleryHorizontal },
+  { href: "/admin/posts", label: "Blog", icon: Newspaper },
   { href: "/admin/staff", label: "Staff", icon: Users, adminOnly: true },
   {
     href: "/admin/settings",

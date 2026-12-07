@@ -4,6 +4,7 @@
 import { ArrowRight, ImageIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useLivePosts } from "@/components/content/live-posts";
 import { NavigationMenuLink } from "@/components/ui/navigation-menu";
 import {
   type GalleryAlbum,
@@ -20,6 +21,11 @@ import { Column, rowLink } from "./mega-menu";
  */
 export function ResourcesMenu() {
   const { blog, activities, gallery } = resourcesMenu;
+  const posts: ResourceItem[] = useLivePosts().latest.map((p) => ({
+    title: p.title,
+    meta: `${p.category} · ${p.readMinutes} min read`,
+    href: `/blog/${p.slug}`,
+  }));
 
   return (
     <div className="grid grid-cols-3 divide-x">
@@ -27,7 +33,13 @@ export function ResourcesMenu() {
         title={blog.title}
         action={<ViewAll href={blog.href} label="All posts" />}
       >
-        <ItemRows items={blog.items} />
+        {posts.length ? (
+          <ItemRows items={posts} />
+        ) : (
+          <p className="px-5 py-4 text-sm text-muted-foreground">
+            Articles are on their way.
+          </p>
+        )}
       </Column>
 
       <Column

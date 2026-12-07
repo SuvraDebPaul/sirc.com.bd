@@ -6,23 +6,27 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
-import { Blocks } from "@/components/content/blocks";
 import { ContentSkeleton } from "@/components/content/content-skeleton";
 import { ContactCard } from "@/components/content/parts";
+import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { siteConfig } from "@/config/site";
-import { getPost, sortedPosts } from "@/content/blog";
-import { postBodies } from "@/content/blog-bodies";
 import { formatPostDate } from "@/lib/content/dates";
+import { getPublishedPost, getPublishedPosts } from "@/lib/content/posts";
+import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export function generateStaticParams() {
-  return sortedPosts().map((p) => ({ slug: p.slug }));
+export async function generateStaticParams() {
+  const posts = await getPublishedPosts();
+  // Cache Components needs at least one path; an unknown slug simply 404s
+  return posts.length
+    ? posts.map((p) => ({ slug: p.slug }))
+    : [{ slug: "coming-soon" }];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const post = getPost((await params).slug);
+  const post = await getPublishedPost((await params).slug);
   if (!post) return { title: "Not found" };
   return {
     title: post.title,
@@ -33,6 +37,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: post.title,
       description: post.excerpt,
       publishedTime: post.publishedAt,
+      ...(post.coverImage ? { images: [post.coverImage] } : {}),
     },
   };
 }
@@ -47,10 +52,9 @@ export default function PostPage({ params }: Props) {
 }
 
 async function PostView({ params }: Props) {
-  const post = getPost((await params).slug);
-  const blocks = post ? postBodies[post.slug] : undefined;
-  if (!post || !blocks) notFound();
-  const more = sortedPosts()
+  const post = await getPublishedPost((await params).slug);
+  if (!post) notFound();
+  const more = (await getPublishedPosts())
     .filter((p) => p.slug !== post.slug)
     .slice(0, 3);
 
@@ -60,6 +64,8 @@ async function PostView({ params }: Props) {
         title={post.title}
         excerpt={post.excerpt}
         date={post.publishedAt}
+        modified={post.updatedAt}
+        image={post.coverImage}
         slug={post.slug}
       />
       <Container className="py-8 lg:py-12">
@@ -89,8 +95,16 @@ async function PostView({ params }: Props) {
                 By {post.author}
               </p>
             </header>
+            {post.coverImage ? (
+              // biome-ignore lint/performance/noImgElement: cover sized by Cloudinary below
+              <img
+                src={coverUrl(post.coverImage)}
+                alt=""
+                className="mt-8 aspect-[16/9] w-full max-w-3xl rounded-2xl border bg-muted/30 object-cover"
+              />
+            ) : null}
             <div className="mt-8 max-w-3xl border-t pt-8">
-              <Blocks blocks={blocks} />
+              <RichText doc={post.body} />
             </div>
             {post.tags.length ? (
               <ul className="mt-10 flex max-w-3xl flex-wrap gap-2 border-t pt-6">
@@ -148,15 +162,25 @@ async function PostView({ params }: Props) {
   );
 }
 
+/** A 1600-px copy from Cloudinary; other links as they are. */
+const coverUrl = (url: string) =>
+  isCloudinaryUrl(url)
+    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
+    : url;
+
 function ArticleJsonLd({
   title,
   excerpt,
   date,
+  modified,
+  image,
   slug,
 }: {
   title: string;
   excerpt: string;
   date: string;
+  modified: string;
+  image: string | null;
   slug: string;
 }) {
   const data = {
@@ -165,6 +189,8 @@ function ArticleJsonLd({
     headline: title,
     description: excerpt,
     datePublished: date,
+    dateModified: modified,
+    ...(image ? { image } : {}),
     url: `${siteConfig.url}/blog/${slug}`,
     author: { "@type": "Organization", name: siteConfig.name },
     publisher: { "@type": "Organization", name: siteConfig.name },

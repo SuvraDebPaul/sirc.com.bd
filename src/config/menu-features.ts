@@ -1,6 +1,4 @@
 // src/config/menu-features.ts
-import { isLiveLink } from "@/content/blog";
-
 export type FeatureKind = "Service" | "Solution" | "Products" | "Guide";
 
 export type MenuFeature = {
@@ -237,11 +235,41 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
   },
 };
 
-/** A guide card only links to a post once it is published; until then the fallback guide shows. */
-export const liveStory = (story: MenuFeature): MenuFeature =>
-  isLiveLink(story.href) ? story : fallbackFeatures.story;
-
-export const featuresFor = (slug: string): CategoryFeatures => {
-  const f = menuFeatures[slug] ?? fallbackFeatures;
-  return { highlight: f.highlight, story: liveStory(f.story) };
+/** The published articles, for menu cards that point at a post. */
+export type LivePosts = {
+  slugs: string[];
+  /** Newest first, a few only. */
+  latest: {
+    slug: string;
+    title: string;
+    category: string;
+    readMinutes: number;
+  }[];
 };
+
+/**
+ * A guide card only links to a published post. If its post isn't published (yet), the
+ * card shows the general calibration guide, or else the newest article, or else the
+ * calibration service.
+ */
+export function resolveStory(
+  story: MenuFeature,
+  posts: LivePosts,
+): MenuFeature {
+  const live = (href: string) =>
+    !href.startsWith("/blog/") || posts.slugs.includes(href.slice(6));
+  if (live(story.href)) return story;
+  if (live(fallbackFeatures.story.href)) return fallbackFeatures.story;
+  const p = posts.latest[0];
+  return p
+    ? {
+        kind: "Guide",
+        title: p.title,
+        description: `${p.category} · ${p.readMinutes} min read`,
+        href: `/blog/${p.slug}`,
+      }
+    : fallbackFeatures.highlight;
+}
+
+export const featuresFor = (slug: string): CategoryFeatures =>
+  menuFeatures[slug] ?? fallbackFeatures;

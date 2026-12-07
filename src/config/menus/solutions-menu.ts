@@ -13,11 +13,7 @@ import {
   ScanLine,
   Zap,
 } from "lucide-react";
-import {
-  fallbackFeatures,
-  liveStory,
-  type MenuFeature,
-} from "@/config/menu-features";
+import { fallbackFeatures, type MenuFeature } from "@/config/menu-features";
 import { anchorsOn, productChips, productHighlight } from "./helpers";
 import type { MegaMenuConfig } from "./types";
 
@@ -359,7 +355,7 @@ export const solutionsMenu: MegaMenuConfig = {
       s.products.length > 0
         ? { title: "Instruments we use", links: productChips(s.products) }
         : undefined,
-    featured: { highlight: s.highlight, story: liveStory(s.story) },
+    featured: { highlight: s.highlight, story: s.story },
     footer: {
       title: "Request a service",
       description: "Tell us the job and we'll quote",

@@ -201,6 +201,26 @@ export async function removeEmptyProductFolders(publicId: string) {
   }
 }
 
+/** Removes sirc/blog/{post} (or sirc/solutions/{slug}) once its last file is gone. */
+export async function removeEmptyContentFolder(publicId: string) {
+  const c = config();
+  const folder = publicId.slice(0, publicId.lastIndexOf("/"));
+  const inContent = [UPLOAD_FOLDERS.blog, UPLOAD_FOLDERS.solutions].some(
+    (base) => folder.startsWith(`${base}/`),
+  );
+  if (!c || !inContent || folder.split("/").length < 3) return;
+  const auth = `Basic ${Buffer.from(`${c.apiKey}:${c.apiSecret}`).toString("base64")}`;
+  try {
+    // Fails harmlessly while other files are still in it
+    await fetch(
+      `https://api.cloudinary.com/v1_1/${c.cloudName}/folders/${folder.split("/").map(encodeURIComponent).join("/")}`,
+      { method: "DELETE", headers: { Authorization: auth } },
+    );
+  } catch {
+    // best effort
+  }
+}
+
 /**
  * Deletes many files at once (100 per request) and clears them from the CDN, then tidies
  * away product folders left empty. Used when a whole category or brand is deleted.

@@ -5,8 +5,9 @@ import { ArrowRight, ArrowUpRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { BrandLogoMark } from "@/components/catalog/brand-logo";
+import { useLivePosts } from "@/components/content/live-posts";
 import { NavigationMenuLink } from "@/components/ui/navigation-menu";
-import type { MenuFeature } from "@/config/menu-features";
+import { type MenuFeature, resolveStory } from "@/config/menu-features";
 import type { MegaGroup, MegaMenuConfig } from "@/config/menus/types";
 import { cn } from "@/lib/utils";
 
@@ -242,7 +243,8 @@ function HighlightCard({ feature }: { feature: MenuFeature }) {
 }
 
 /** Large editorial card: a guide that helps the buyer choose. */
-function StoryCard({ feature }: { feature: MenuFeature }) {
+function StoryCard({ feature: authored }: { feature: MenuFeature }) {
+  const feature = resolveStory(authored, useLivePosts());
   return (
     <NavigationMenuLink
       asChild

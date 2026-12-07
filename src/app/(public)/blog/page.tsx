@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
-import { sortedPosts } from "@/content/blog";
 import { formatPostDate } from "@/lib/content/dates";
+import { getPublishedPosts } from "@/lib/content/posts";
 
 export const metadata: Metadata = {
   title: "Blog",
@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/blog" },
 };
 
-export default function BlogPage() {
-  const posts = sortedPosts();
+export default async function BlogPage() {
+  const posts = await getPublishedPosts();
   return (
     <>
       <CatalogHero
@@ -30,6 +30,11 @@ export default function BlogPage() {
         description="Practical notes from the field and the lab: how to choose, use and keep instruments you can trust."
       />
       <Container className="py-12 lg:py-16">
+        {posts.length === 0 ? (
+          <p className="text-muted-foreground">
+            New articles are on their way. Check back soon.
+          </p>
+        ) : null}
         <ul className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {posts.map((p) => (
             <li key={p.slug}>

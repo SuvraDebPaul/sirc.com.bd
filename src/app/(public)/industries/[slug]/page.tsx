@@ -13,11 +13,13 @@ import {
   Section,
 } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
+import { resolveStory } from "@/config/menu-features";
 import { industriesMenu } from "@/config/menus/industries-menu";
 import { solutionsMenu } from "@/config/menus/solutions-menu";
 import { industryCopy } from "@/content/industries";
 import { getService, serviceHref } from "@/content/services";
 import { solutionCopy } from "@/content/solutions";
+import { getLivePosts } from "@/lib/content/posts";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -59,7 +61,7 @@ async function IndustryView({ params }: Props) {
   const areas = solutionsMenu.groups.filter((g) =>
     industry.chips?.links.some((l) => l.href === g.href),
   );
-  const story = industry.featured.story;
+  const story = resolveStory(industry.featured.story, await getLivePosts());
 
   return (
     <>
