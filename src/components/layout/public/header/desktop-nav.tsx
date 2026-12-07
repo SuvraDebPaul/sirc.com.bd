@@ -3,7 +3,7 @@
 
 import { LayoutGrid, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -14,9 +14,10 @@ import {
   navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu";
 import { industriesMenu } from "@/config/menus/industries-menu";
-import { productsMenu } from "@/config/menus/products-menu";
+import { buildProductsMenu } from "@/config/menus/products-menu";
 import { solutionsMenu } from "@/config/menus/solutions-menu";
 import { primaryLinks } from "@/config/site";
+import type { CatalogMenuItem } from "@/lib/catalog/menu";
 import { cn } from "@/lib/utils";
 import { Container } from "../../container";
 import { MegaMenu } from "./mega-menu";
@@ -44,18 +45,24 @@ const megaPanel = cn(
 );
 
 /** Dropdowns in menu-bar order. Plain links (Contact) come after, from `primaryLinks`. */
-const dropdowns: { label: string; icon?: LucideIcon; content: ReactNode }[] = [
-  {
-    label: "Products",
-    icon: LayoutGrid,
-    content: <MegaMenu menu={productsMenu} />,
-  },
-  { label: "Solutions", content: <MegaMenu menu={solutionsMenu} /> },
-  { label: "Industries", content: <MegaMenu menu={industriesMenu} /> },
-  { label: "Resources", content: <ResourcesMenu /> },
-];
+function dropdownsFor(
+  catalog: CatalogMenuItem[],
+): { label: string; icon?: LucideIcon; content: ReactNode }[] {
+  return [
+    {
+      label: "Products",
+      icon: LayoutGrid,
+      content: <MegaMenu menu={buildProductsMenu(catalog)} />,
+    },
+    { label: "Solutions", content: <MegaMenu menu={solutionsMenu} /> },
+    { label: "Industries", content: <MegaMenu menu={industriesMenu} /> },
+    { label: "Resources", content: <ResourcesMenu /> },
+  ];
+}
 
-export function DesktopNav() {
+/** `catalog`: live categories from the database (lib/catalog/menu.ts). */
+export function DesktopNav({ catalog }: { catalog: CatalogMenuItem[] }) {
+  const dropdowns = useMemo(() => dropdownsFor(catalog), [catalog]);
   return (
     <NavigationMenu
       aria-label="Main"

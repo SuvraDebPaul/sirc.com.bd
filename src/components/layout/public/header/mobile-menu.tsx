@@ -3,6 +3,7 @@
 
 import { ChevronRight, Menu, Phone } from "lucide-react";
 import Link from "next/link";
+import { categoryIcon } from "@/components/catalog/category-icon";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import {
   Accordion,
@@ -19,12 +20,9 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import {
-  catalogMenu,
-  categoryHref,
-  subcategoryHref,
-} from "@/config/catalog-menu";
+import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { contact, siteConfig, whatsappUrl } from "@/config/site";
+import type { CatalogMenuItem } from "@/lib/catalog/menu";
 
 const moreLinks = [
   { label: "Solutions", href: "/solutions" },
@@ -37,7 +35,8 @@ const moreLinks = [
   { label: "Track order", href: "/track" },
 ];
 
-export function MobileMenu() {
+/** `catalog`: live categories from the database (lib/catalog/menu.ts). */
+export function MobileMenu({ catalog }: { catalog: CatalogMenuItem[] }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -61,8 +60,8 @@ export function MobileMenu() {
             Shop by category
           </p>
           <Accordion type="single" collapsible>
-            {catalogMenu.map((category) => {
-              const Icon = category.icon;
+            {catalog.map((category) => {
+              const Icon = categoryIcon(category.slug);
               return (
                 <AccordionItem key={category.slug} value={category.slug}>
                   <AccordionTrigger className="py-3">

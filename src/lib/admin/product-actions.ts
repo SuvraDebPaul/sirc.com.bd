@@ -15,6 +15,8 @@ import {
   createUploadTicket,
   destroyImage,
   isOwnCloudinaryUrl,
+  productFolder,
+  removeEmptyProductFolders,
   UPLOAD_FOLDERS,
   type UploadTicket,
 } from "@/lib/images/cloudinary";
@@ -527,10 +529,13 @@ export async function deleteProduct(id: string) {
   await prisma.activity.deleteMany({
     where: { subjectType: "PRODUCT", subjectId: id },
   });
-  for (const img of p.images) {
+  const uploaded = p.images.filter((img) => img.publicId);
+  for (const img of uploaded) {
     if (img.publicId && !(await sharedFile(img.publicId)))
       await destroyImage(img.publicId);
   }
+  if (uploaded[0]?.publicId)
+    await removeEmptyProductFolders(uploaded[0].publicId);
   await refreshStorefront(
     [],
     {
@@ -545,12 +550,25 @@ export async function deleteProduct(id: string) {
 
 /* --------------------------------------------------------------- images */
 
-export async function getUploadTicket(): Promise<
-  UploadTicket | { error: string }
-> {
+/** One upload into sirc/products/{brand}/{product}/. */
+export async function getUploadTicket(
+  productId: string,
+): Promise<UploadTicket | { error: string }> {
   await requireStaff();
+  const product = await prisma.product.findUnique({
+    where: { id: productId },
+    select: { slug: true, brand: { select: { slug: true } } },
+  });
+  if (!product) return { error: "This product no longer exists." };
   return (
-    createUploadTicket(UPLOAD_FOLDERS.products) ?? {
+    createUploadTicket({
+      folder: productFolder(product.brand?.slug ?? null, product.slug),
+      name: product.slug,
+      tags: [
+        "product",
+        ...(product.brand ? [`brand-${product.brand.slug}`] : []),
+      ],
+    }) ?? {
       error:
         "Uploads aren't set up yet. Add the Cloudinary keys to the environment.",
     }
@@ -617,8 +635,14 @@ export async function deleteProductImage(imageId: string) {
   });
   if (!img) return { ok: true };
   await prisma.productImage.delete({ where: { id: imageId } });
-  if (img.publicId && !(await sharedFile(img.publicId)))
+  if (img.publicId && !(await sharedFile(img.publicId))) {
     await destroyImage(img.publicId);
+    // That was the product's last uploaded photo: tidy away its empty folder
+    const left = await prisma.productImage.count({
+      where: { productId: img.productId, publicId: { not: null } },
+    });
+    if (!left) await removeEmptyProductFolders(img.publicId);
+  }
 
   // Close the gap in the order
   const rest = await prisma.productImage.findMany({

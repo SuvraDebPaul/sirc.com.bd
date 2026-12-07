@@ -5,11 +5,13 @@
 import {
   ExternalLink,
   FileText,
+  FolderTree,
   GalleryHorizontal,
   LayoutDashboard,
   Menu,
   Package,
   ShoppingBag,
+  Tags,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -30,6 +32,8 @@ const items = [
   { href: "/admin/orders", label: "Orders", icon: ShoppingBag },
   { href: "/admin/leads", label: "Quote requests", icon: FileText },
   { href: "/admin/products", label: "Products", icon: Package },
+  { href: "/admin/categories", label: "Categories", icon: FolderTree },
+  { href: "/admin/brands", label: "Brands", icon: Tags },
   { href: "/admin/featured", label: "Home slider", icon: GalleryHorizontal },
   { href: "/admin/staff", label: "Staff", icon: Users, adminOnly: true },
 ];

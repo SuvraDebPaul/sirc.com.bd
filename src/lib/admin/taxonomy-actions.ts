@@ -1,0 +1,406 @@
+// src/lib/admin/taxonomy-actions.ts
+// Add, edit, reorder and delete categories, sub-categories and brands.
+//
+// Staff can add and edit. Only admins delete, and deleting takes the products with it:
+// a category (and its sub-categories) or a brand is removed together with every product
+// filed under it, their photos and slider slides. Orders and quotation requests keep
+// their copy of the product name, so sales history is unaffected.
+"use server";
+
+import { refresh, updateTag } from "next/cache";
+import { z } from "zod";
+import { toSlug } from "@/config/site";
+import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import {
+  destroyImage,
+  destroyImages,
+  publicIdFromUrl,
+  UPLOAD_FOLDERS,
+} from "@/lib/images/cloudinary";
+import { prisma } from "@/lib/prisma";
+
+export type TaxonomyItem = {
+  id: string;
+  name: string;
+  parentId: string | null;
+};
+
+export type TaxonomyFormState = {
+  ok?: boolean;
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  /** The saved item, so a product form can select it straight away. */
+  item?: TaxonomyItem;
+};
+
+export type DeleteResult = { ok?: boolean; error?: string; products?: number };
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const base = {
+  id: z.string().optional(),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Enter a name")
+    .max(80, "Keep it under 80 characters"),
+  slug: z.string().trim().toLowerCase().max(80).optional(),
+  isActive: z.preprocess((v) => v === "on" || v === "true", z.boolean()),
+};
+
+function fieldErrorsOf(error: z.ZodError) {
+  const out: Record<string, string> = {};
+  for (const issue of error.issues)
+    out[String(issue.path[0] ?? "form")] ??= issue.message;
+  return out;
+}
+
+/** The web address part: typed, or made from the name. */
+function slugFor(slug: string | undefined, name: string) {
+  const value = slug ? toSlug(slug) : toSlug(name);
+  return SLUG.test(value) ? value : null;
+}
+
+/** Everything on the storefront that lists categories, brands or products. */
+function refreshCatalog() {
+  updateTag("catalog");
+  refresh();
+}
+
+/* ------------------------------------------------------------ categories */
+
+const categorySchema = z.object({
+  ...base,
+  parentId: z.string().optional(),
+  description: z
+    .string()
+    .trim()
+    .max(500, "Keep it under 500 characters")
+    .optional(),
+});
+
+export async function saveCategory(
+  _prev: TaxonomyFormState,
+  formData: FormData,
+): Promise<TaxonomyFormState> {
+  await requireStaff();
+  const parsed = categorySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return {
+      error: "Please fix the highlighted fields.",
+      fieldErrors: fieldErrorsOf(parsed.error),
+    };
+  }
+  const v = parsed.data;
+  const id = v.id || undefined;
+  const parentId = v.parentId || null;
+  const slug = slugFor(v.slug, v.name);
+  if (!slug) {
+    return {
+      fieldErrors: {
+        slug: "Use letters, numbers and dashes, e.g. clamp-meters",
+      },
+    };
+  }
+
+  const before = id
+    ? await prisma.category.findUnique({
+        where: { id },
+        select: { _count: { select: { children: true } } },
+      })
+    : null;
+  if (id && !before) return { error: "This category no longer exists." };
+
+  if (parentId) {
+    if (parentId === id)
+      return {
+        fieldErrors: { parentId: "A category can't sit inside itself." },
+      };
+    const parent = await prisma.category.findUnique({
+      where: { id: parentId },
+      select: { parentId: true },
+    });
+    if (!parent) return { fieldErrors: { parentId: "Choose a category." } };
+    if (parent.parentId) {
+      return {
+        fieldErrors: {
+          parentId: "Sub-categories can only go inside a top-level category.",
+        },
+      };
+    }
+    if (before?._count.children) {
+      return {
+        fieldErrors: {
+          parentId:
+            "This category has sub-categories, so it has to stay top-level.",
+        },
+      };
+    }
+  }
+
+  const [slugTaken, nameTaken] = await Promise.all([
+    prisma.category.findFirst({
+      where: { slug, ...(id ? { NOT: { id } } : {}) },
+      select: { id: true },
+    }),
+    prisma.category.findFirst({
+      where: {
+        parentId,
+        name: { equals: v.name, mode: "insensitive" },
+        ...(id ? { NOT: { id } } : {}),
+      },
+      select: { id: true },
+    }),
+  ]);
+  const taken: Record<string, string> = {};
+  if (nameTaken)
+    taken.name = parentId
+      ? "There is already a sub-category with this name here"
+      : "There is already a category with this name";
+  if (slugTaken)
+    taken.slug = "This web address is already used by another category";
+  if (Object.keys(taken).length) return { fieldErrors: taken };
+
+  const data = {
+    name: v.name,
+    slug,
+    parentId,
+    description: v.description || null,
+    isActive: v.isActive,
+  };
+  let saved: { id: string };
+  if (id) {
+    saved = await prisma.category.update({
+      where: { id },
+      data,
+      select: { id: true },
+    });
+  } else {
+    // New categories go to the end of their list
+    const last = await prisma.category.aggregate({
+      where: { parentId },
+      _max: { sortOrder: true },
+    });
+    saved = await prisma.category.create({
+      data: { ...data, sortOrder: (last._max.sortOrder ?? -1) + 1 },
+      select: { id: true },
+    });
+  }
+  refreshCatalog();
+  return { ok: true, item: { id: saved.id, name: v.name, parentId } };
+}
+
+/** Moves a category up or down among its siblings (the order used in every menu). */
+export async function moveCategory(id: string, direction: "up" | "down") {
+  await requireStaff();
+  const current = await prisma.category.findUnique({
+    where: { id },
+    select: { parentId: true },
+  });
+  if (!current) return { error: "This category no longer exists." };
+  const siblings = await prisma.category.findMany({
+    where: { parentId: current.parentId },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true },
+  });
+  const i = siblings.findIndex((s) => s.id === id);
+  const j = direction === "up" ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= siblings.length) return { ok: true };
+  [siblings[i], siblings[j]] = [siblings[j], siblings[i]];
+  // Renumber the whole list so equal sort orders can't get stuck
+  await prisma.$transaction(
+    siblings.map((s, n) =>
+      prisma.category.update({ where: { id: s.id }, data: { sortOrder: n } }),
+    ),
+  );
+  refreshCatalog();
+  return { ok: true };
+}
+
+/* ---------------------------------------------------------------- brands */
+
+const brandSchema = z.object(base);
+
+export async function saveBrand(
+  _prev: TaxonomyFormState,
+  formData: FormData,
+): Promise<TaxonomyFormState> {
+  await requireStaff();
+  const parsed = brandSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return {
+      error: "Please fix the highlighted fields.",
+      fieldErrors: fieldErrorsOf(parsed.error),
+    };
+  }
+  const v = parsed.data;
+  const id = v.id || undefined;
+  const slug = slugFor(v.slug, v.name);
+  if (!slug) {
+    return {
+      fieldErrors: { slug: "Use letters, numbers and dashes, e.g. fluke" },
+    };
+  }
+  if (
+    id &&
+    !(await prisma.brand.findUnique({ where: { id }, select: { id: true } }))
+  )
+    return { error: "This brand no longer exists." };
+
+  const [nameTaken, slugTaken] = await Promise.all([
+    prisma.brand.findFirst({
+      where: {
+        name: { equals: v.name, mode: "insensitive" },
+        ...(id ? { NOT: { id } } : {}),
+      },
+      select: { id: true },
+    }),
+    prisma.brand.findFirst({
+      where: { slug, ...(id ? { NOT: { id } } : {}) },
+      select: { id: true },
+    }),
+  ]);
+  const taken: Record<string, string> = {};
+  if (nameTaken) taken.name = "There is already a brand with this name";
+  if (slugTaken)
+    taken.slug = "This web address is already used by another brand";
+  if (Object.keys(taken).length) return { fieldErrors: taken };
+
+  const data = { name: v.name, slug, isActive: v.isActive };
+  const saved = id
+    ? await prisma.brand.update({ where: { id }, data, select: { id: true } })
+    : await prisma.brand.create({ data, select: { id: true } });
+  refreshCatalog();
+  return { ok: true, item: { id: saved.id, name: v.name, parentId: null } };
+}
+
+/* ---------------------------------------------------------------- delete */
+
+/** The typed confirmation must match the name (case and spaces don't matter). */
+const confirms = (typed: string, name: string) =>
+  typed.trim().replace(/\s+/g, " ").toLowerCase() ===
+  name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** What to clean up in Cloudinary once the products are gone. */
+async function filesOf(productWhere: {
+  categoryId?: { in: string[] };
+  brandId?: string;
+}) {
+  const products = await prisma.product.findMany({
+    where: productWhere,
+    select: {
+      id: true,
+      images: {
+        where: { publicId: { not: null } },
+        select: { publicId: true },
+      },
+      featuredProduct: { select: { heroImage: true } },
+    },
+  });
+  return {
+    ids: products.map((p) => p.id),
+    photos: products.flatMap((p) =>
+      p.images.map((i) => i.publicId).filter((x): x is string => Boolean(x)),
+    ),
+    slides: products
+      .map((p) => p.featuredProduct?.heroImage)
+      .filter((x): x is string => Boolean(x)),
+  };
+}
+
+/** Deletes uploaded files that nothing else uses any more (e.g. a duplicated product). */
+async function releaseFiles(photos: string[], slides: string[]) {
+  const unused: string[] = [];
+  for (let i = 0; i < photos.length; i += 100) {
+    const chunk = photos.slice(i, i + 100);
+    const still = await prisma.productImage.findMany({
+      where: { OR: chunk.map((id) => ({ url: { contains: `/${id}.` } })) },
+      select: { url: true },
+    });
+    for (const id of chunk)
+      if (!still.some((s) => s.url.includes(`/${id}.`))) unused.push(id);
+  }
+  await destroyImages(unused);
+
+  for (const url of new Set(slides)) {
+    const publicId = publicIdFromUrl(url, UPLOAD_FOLDERS.hero);
+    if (
+      publicId &&
+      !(await prisma.featuredProduct.count({ where: { heroImage: url } }))
+    )
+      await destroyImage(publicId);
+  }
+}
+
+/** Closes gaps in the slider order (1, 3, 4 -> 1, 2, 3) after slides were removed. */
+async function compactSlides() {
+  const slides = await prisma.featuredProduct.findMany({
+    orderBy: { position: "asc" },
+    select: { id: true, position: true },
+  });
+  // Ascending, each slide moves into a slot that is already free
+  for (const [i, slide] of slides.entries()) {
+    if (slide.position !== i + 1)
+      await prisma.featuredProduct.update({
+        where: { id: slide.id },
+        data: { position: i + 1 },
+      });
+  }
+}
+
+export async function deleteCategory(
+  id: string,
+  typed: string,
+): Promise<DeleteResult> {
+  await requireAdmin();
+  const category = await prisma.category.findUnique({
+    where: { id },
+    select: { name: true, children: { select: { id: true } } },
+  });
+  if (!category) return { error: "This category no longer exists." };
+  if (!confirms(typed, category.name))
+    return { error: `Type “${category.name}” to confirm.` };
+
+  const categoryIds = [id, ...category.children.map((c) => c.id)];
+  const files = await filesOf({ categoryId: { in: categoryIds } });
+  const [, removed] = await prisma.$transaction([
+    prisma.activity.deleteMany({
+      where: { subjectType: "PRODUCT", subjectId: { in: files.ids } },
+    }),
+    // Photos and slider slides go with their product (cascade); orders keep their copy
+    prisma.product.deleteMany({ where: { categoryId: { in: categoryIds } } }),
+    prisma.category.deleteMany({ where: { parentId: id } }),
+    prisma.category.delete({ where: { id } }),
+  ]);
+  await releaseFiles(files.photos, files.slides);
+  if (files.slides.length) await compactSlides();
+  refreshCatalog();
+  return { ok: true, products: removed.count };
+}
+
+export async function deleteBrand(
+  id: string,
+  typed: string,
+): Promise<DeleteResult> {
+  await requireAdmin();
+  const brand = await prisma.brand.findUnique({
+    where: { id },
+    select: { name: true },
+  });
+  if (!brand) return { error: "This brand no longer exists." };
+  if (!confirms(typed, brand.name))
+    return { error: `Type “${brand.name}” to confirm.` };
+
+  const files = await filesOf({ brandId: id });
+  const [, removed] = await prisma.$transaction([
+    prisma.activity.deleteMany({
+      where: { subjectType: "PRODUCT", subjectId: { in: files.ids } },
+    }),
+    prisma.product.deleteMany({ where: { brandId: id } }),
+    prisma.brand.delete({ where: { id } }),
+  ]);
+  await releaseFiles(files.photos, files.slides);
+  if (files.slides.length) await compactSlides();
+  refreshCatalog();
+  return { ok: true, products: removed.count };
+}

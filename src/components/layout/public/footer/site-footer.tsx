@@ -24,7 +24,7 @@ import {
 } from "@/components/icons/social-icons";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
-import { catalogMenu, categoryHref } from "@/config/catalog-menu";
+import { categoryHref } from "@/config/catalog-menu";
 import { resourcesMenu } from "@/config/menus/resources-menu";
 import { solutionsMenu } from "@/config/menus/solutions-menu";
 import {
@@ -35,13 +35,15 @@ import {
   socialLinks,
   whatsappUrl,
 } from "@/config/site";
+import { type CatalogMenuItem, getCatalogMenu } from "@/lib/catalog/menu";
 import { cn } from "@/lib/utils";
 import { Container } from "../../container";
 
 /* ---------- data (derived from the same configs as the header) ---------- */
 
-const productLinks: NavLink[] = [
-  ...catalogMenu
+/** The first six categories (in menu order), from the database. */
+const productLinksFor = (catalog: CatalogMenuItem[]): NavLink[] => [
+  ...catalog
     .slice(0, 6)
     .map((c) => ({ label: c.name, href: categoryHref(c.slug) })),
   { label: "All products", href: "/products" },
@@ -136,7 +138,8 @@ const socialIconClass =
 
 /* ---------- footer ---------- */
 
-export function SiteFooter() {
+export async function SiteFooter() {
+  const productLinks = productLinksFor(await getCatalogMenu());
   return (
     <footer>
       <CtaBand />

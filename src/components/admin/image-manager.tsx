@@ -84,7 +84,7 @@ export function ImageManager({
           throw new Error(`${file.name} isn't an image.`);
         if (file.size > MAX_BYTES)
           throw new Error(`${file.name} is over 10 MB.`);
-        const ticket = await getUploadTicket();
+        const ticket = await getUploadTicket(productId);
         if ("error" in ticket) throw new Error(ticket.error);
         const label =
           queue.length > 1

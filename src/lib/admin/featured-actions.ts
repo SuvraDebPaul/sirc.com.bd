@@ -350,12 +350,23 @@ export async function deleteFeatured(id: string) {
 
 /* --------------------------------------------------------------- helpers */
 
-export async function getHeroUploadTicket(): Promise<
-  UploadTicket | { error: string }
-> {
+/** One upload into sirc/hero/, named after the slide's product when one is picked. */
+export async function getHeroUploadTicket(
+  productId?: string,
+): Promise<UploadTicket | { error: string }> {
   await requireStaff();
+  const product = productId
+    ? await prisma.product.findUnique({
+        where: { id: productId },
+        select: { slug: true },
+      })
+    : null;
   return (
-    createUploadTicket(UPLOAD_FOLDERS.hero) ?? {
+    createUploadTicket({
+      folder: UPLOAD_FOLDERS.hero,
+      name: product?.slug ?? "slide",
+      tags: ["hero"],
+    }) ?? {
       error:
         "Uploads aren't set up yet. Add the Cloudinary keys to the environment.",
     }

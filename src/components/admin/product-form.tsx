@@ -34,7 +34,9 @@ import {
   type ProductFormState,
   saveProduct,
 } from "@/lib/admin/product-actions";
+import type { TaxonomyItem } from "@/lib/admin/taxonomy-actions";
 import { cn } from "@/lib/utils";
+import { BrandDialog, CategoryDialog } from "./taxonomy-forms";
 
 type Option = { id: string; name: string };
 
@@ -103,7 +105,43 @@ export function ProductForm({
   const [name, setName] = useState(product?.name ?? "");
   const [slug, setSlug] = useState(product?.slug ?? "");
   const slugTouched = useRef(Boolean(product));
+  // Category and brand lists grow when one is added from here ("New category")
+  const [opts, setOpts] = useState(options);
+  const [categoryId, setCategoryId] = useState(product?.categoryId ?? "");
+  const [brandId, setBrandId] = useState(product?.brandId ?? "");
+  const [adding, setAdding] = useState<"category" | "brand" | null>(null);
   const errors = state.fieldErrors ?? {};
+
+  const categoryAdded = (item: TaxonomyItem) => {
+    setOpts((o) => ({
+      ...o,
+      categories: item.parentId
+        ? o.categories.map((c) =>
+            c.id === item.parentId
+              ? {
+                  ...c,
+                  children: [...c.children, { id: item.id, name: item.name }],
+                }
+              : c,
+          )
+        : [...o.categories, { id: item.id, name: item.name, children: [] }],
+    }));
+    setCategoryId(item.id);
+    setDirty(true);
+    setAdding(null);
+  };
+
+  const brandAdded = (item: TaxonomyItem) => {
+    setOpts((o) => ({
+      ...o,
+      brands: [...o.brands, { id: item.id, name: item.name }].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    }));
+    setBrandId(item.id);
+    setDirty(true);
+    setAdding(null);
+  };
   const uid = useId();
   const fid = (name: string) => `${uid}-${name}`;
 
@@ -497,14 +535,15 @@ export function ProductForm({
               <select
                 id={fid("categoryId")}
                 name="categoryId"
-                defaultValue={product?.categoryId ?? ""}
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
                 aria-invalid={Boolean(errors.categoryId)}
                 className={input}
               >
                 <option value="" disabled>
                   Choose…
                 </option>
-                {options.categories.map((c) =>
+                {opts.categories.map((c) =>
                   c.children.length ? (
                     <optgroup key={c.id} label={c.name}>
                       <option value={c.id}>{c.name} (general)</option>
@@ -521,23 +560,64 @@ export function ProductForm({
                   ),
                 )}
               </select>
+              <button
+                type="button"
+                onClick={() => setAdding("category")}
+                className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                New category
+              </button>
             </Field>
             <Field label="Brand" name="brandId" error={errors.brandId}>
               <select
                 id={fid("brandId")}
                 name="brandId"
-                defaultValue={product?.brandId ?? ""}
+                value={brandId}
+                onChange={(e) => setBrandId(e.target.value)}
                 aria-invalid={Boolean(errors.brandId)}
                 className={input}
               >
                 <option value="">No brand</option>
-                {options.brands.map((b) => (
+                {opts.brands.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={() => setAdding("brand")}
+                className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                New brand
+              </button>
             </Field>
+            {adding === "category" ? (
+              <CategoryDialog
+                parents={opts.categories.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                }))}
+                parentId={
+                  // Suggest the top-level category already chosen
+                  opts.categories.find(
+                    (c) =>
+                      c.id === categoryId ||
+                      c.children.some((s) => s.id === categoryId),
+                  )?.id ?? null
+                }
+                onClose={() => setAdding(null)}
+                onSaved={categoryAdded}
+              />
+            ) : null}
+            {adding === "brand" ? (
+              <BrandDialog
+                onClose={() => setAdding(null)}
+                onSaved={brandAdded}
+              />
+            ) : null}
           </Section>
         </div>
 

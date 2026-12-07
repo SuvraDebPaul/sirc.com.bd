@@ -32,7 +32,12 @@ export const categoryHref = (slug: string) => `/category/${slug}`;
 export const subcategoryHref = (parent: string, slug: string) =>
   `/category/${parent}/${slug}`;
 
-/** Order here = order in every menu. Counts are a snapshot; the DB will supply them later. */
+/**
+ * Icons per category slug, and the names used by the curated Solutions / Industries
+ * shortcuts. The Products mega menu, mobile menu and footer no longer use this list:
+ * they read live categories from the database (lib/catalog/menu.ts), so categories
+ * are managed in the back office. New categories without an icon here get a generic one.
+ */
 export const catalogMenu: MenuCategory[] = [
   {
     name: "Electrical",

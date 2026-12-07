@@ -111,11 +111,22 @@ async function ProductsView({ searchParams }: Props) {
               className="h-10 rounded-lg border bg-background px-2 text-sm"
             >
               <option value="">All categories</option>
-              {options.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              {options.categories.map((c) =>
+                c.children.length ? (
+                  <optgroup key={c.id} label={c.name}>
+                    <option value={c.id}>All {c.name}</option>
+                    {c.children.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ),
+              )}
             </select>
             <select
               name="brand"

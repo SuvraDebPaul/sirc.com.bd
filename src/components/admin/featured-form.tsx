@@ -534,7 +534,13 @@ function HeroImageField({
           throw new Error("Choose an image file.");
         if (file.size > MAX_UPLOAD_BYTES)
           throw new Error("The image is over 10 MB.");
-        const ticket = await getHeroUploadTicket();
+        // Name the file after the slide's product, if one is picked
+        const picked = fileRef.current?.form?.elements.namedItem("productId");
+        const ticket = await getHeroUploadTicket(
+          picked instanceof HTMLInputElement && picked.value
+            ? picked.value
+            : undefined,
+        );
         if ("error" in ticket) throw new Error(ticket.error);
         const res = await uploadToCloudinary(file, ticket, (p) =>
           setStatus(`Uploading… ${p}%`),

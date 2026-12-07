@@ -2,6 +2,7 @@
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { whatsappUrl } from "@/config/site";
+import { getCatalogMenu } from "@/lib/catalog/menu";
 import { Container } from "../../container";
 import { DesktopNav } from "./desktop-nav";
 import { HeaderActions } from "./header-actions";
@@ -9,7 +10,9 @@ import { Logo } from "./logo";
 import { MobileMenu } from "./mobile-menu";
 import { TopBar } from "./top-bar";
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  // Cached; refreshed whenever categories or products change in the back office
+  const catalog = await getCatalogMenu();
   return (
     <>
       <a
@@ -30,9 +33,9 @@ export function SiteHeader() {
 
         {/* Row 2: logo · menu · actions. No `relative` here, so dropdowns anchor to the header above */}
         <Container className="flex h-14 items-center gap-3 lg:h-16 lg:gap-4 xl:gap-6">
-          <MobileMenu />
+          <MobileMenu catalog={catalog} />
           <Logo />
-          <DesktopNav />
+          <DesktopNav catalog={catalog} />
           <div className="ml-auto flex items-center">
             <Button
               asChild
