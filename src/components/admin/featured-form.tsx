@@ -37,6 +37,7 @@ import {
   uploadToCloudinary,
 } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
+import { btn, input, primary } from "./styles";
 import { thumbUrl } from "./thumb";
 
 type Row = { label: string; value: string };
@@ -61,11 +62,6 @@ export type FeaturedFormValues = {
   /** What the slide shows when no highlights are picked. */
   autoHighlights: Row[];
 };
-
-const input =
-  "h-10 w-full rounded-lg border bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
-const btn =
-  "inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-60";
 
 export function FeaturedForm({
   slide,
@@ -290,11 +286,7 @@ export function FeaturedForm({
             : (state.error ??
               (dirty ? "Unsaved changes" : state.ok ? "Saved" : ""))}
         </p>
-        <button
-          type="submit"
-          disabled={pending}
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
-        >
+        <button type="submit" disabled={pending} className={primary}>
           {pending ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
@@ -312,7 +304,7 @@ export function FeaturedForm({
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-2xl border bg-background shadow-xs">
-      <h2 className="border-b px-5 py-3.5 font-heading text-base font-semibold">
+      <h2 className="rounded-t-2xl border-b bg-muted/20 px-5 py-3.5 font-heading text-base font-semibold">
         {title}
       </h2>
       <div className="space-y-4 p-5">{children}</div>

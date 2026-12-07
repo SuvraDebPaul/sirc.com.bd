@@ -13,6 +13,7 @@ export default function NewActivityPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/activities/new"
         back={{ href: "/admin/activities", label: "Activities" }}
         title="New activity"
       />

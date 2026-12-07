@@ -15,6 +15,7 @@ export default function EditLegalPage(props: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/legal/x"
         back={{ href: "/admin/legal", label: "Policies" }}
         title="Edit policy"
       />

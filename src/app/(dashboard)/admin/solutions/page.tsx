@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ContentList } from "@/components/admin/content-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { primary } from "@/components/admin/styles";
 import { PageHeader } from "@/components/admin/ui";
 import { solutionIcon } from "@/config/menus/solutions-menu";
 import { POST_STATUSES } from "@/lib/admin/posts";
@@ -18,15 +19,13 @@ type Props = {
 
 export default function SolutionsAdminPage(props: Props) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/solutions"
         title="Solutions"
         description="Solution areas on /solutions and in the Solutions menu, in menu order. Drafts stay hidden until you publish them."
         actions={
-          <Link
-            href="/admin/solutions/new"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Link href="/admin/solutions/new" className={primary}>
             <Plus className="size-4" aria-hidden="true" />
             New solution area
           </Link>

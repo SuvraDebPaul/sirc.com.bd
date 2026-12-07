@@ -1,6 +1,7 @@
 // src/app/(dashboard)/admin/account/page.tsx
 // Your own account: change your password and sign out other devices. Anyone signed in on
 // a temporary password is sent here first.
+import { IdCard, KeyRound, MonitorSmartphone } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
@@ -15,8 +16,8 @@ export const metadata: Metadata = { title: "Your account" };
 
 export default function AccountPage() {
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title="Your account" />
+    <div className="mx-auto max-w-6xl">
+      <PageHeader section="/admin/account" title="Your account" />
       {/* The session is read inside <Suspense> so navigation stays instant */}
       <Suspense fallback={<AdminPageSkeleton />}>
         <AccountView />
@@ -38,32 +39,38 @@ async function AccountView() {
           continue.
         </p>
       ) : null}
-      <Panel title={forced ? "Choose your password" : "Change password"}>
-        <ChangePasswordForm forced={forced} />
-      </Panel>
-      {forced ? null : (
-        <>
-          <Panel title="Signed-in devices">
-            <SignOutOtherDevicesButton count={otherSessions} />
-          </Panel>
-          <Panel title="Details">
-            <DetailList
-              items={[
-                { label: "Name", value: me.name },
-                { label: "Username", value: me.username ?? "None" },
-                { label: "Email", value: me.email ?? "None" },
-                {
-                  label: "Role",
-                  value: me.role === "ADMIN" ? "Admin" : "Staff",
-                },
-              ]}
-            />
-            <p className="mt-4 text-xs text-muted-foreground">
-              To change your name, username, email or role, ask an admin.
-            </p>
-          </Panel>
-        </>
-      )}
+      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+        <Panel
+          title={forced ? "Choose your password" : "Change password"}
+          icon={KeyRound}
+          className="lg:col-span-2"
+        >
+          <ChangePasswordForm forced={forced} />
+        </Panel>
+        {forced ? null : (
+          <div className="space-y-6 lg:sticky lg:top-6">
+            <Panel title="Signed-in devices" icon={MonitorSmartphone}>
+              <SignOutOtherDevicesButton count={otherSessions} />
+            </Panel>
+            <Panel title="Details" icon={IdCard}>
+              <DetailList
+                items={[
+                  { label: "Name", value: me.name },
+                  { label: "Username", value: me.username ?? "None" },
+                  { label: "Email", value: me.email ?? "None" },
+                  {
+                    label: "Role",
+                    value: me.role === "ADMIN" ? "Admin" : "Staff",
+                  },
+                ]}
+              />
+              <p className="mt-4 text-xs text-muted-foreground">
+                To change your name, username, email or role, ask an admin.
+              </p>
+            </Panel>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ export default function NewProductPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/products/new"
         back={{ href: "/admin/products", label: "Products" }}
         title="Add product"
         description="Saved as a draft unless you choose Published. Add photos after the first save."

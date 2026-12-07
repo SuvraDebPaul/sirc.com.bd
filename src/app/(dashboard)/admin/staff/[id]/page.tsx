@@ -42,8 +42,9 @@ async function StaffMemberView({ params }: Props) {
   const now = Date.now();
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
+        section="/admin/staff/x"
         back={{ href: "/admin/staff", label: "Staff" }}
         title={
           <span className="flex flex-wrap items-center gap-3">
@@ -61,101 +62,108 @@ async function StaffMemberView({ params }: Props) {
         description={`Added ${formatDateTime(staff.createdAt)} · last sign-in ${staff.lastLoginAt ? formatAgo(staff.lastLoginAt, now) : "never"}`}
       />
 
-      {self ? (
-        <p className="rounded-lg border bg-background px-4 py-3 text-sm">
-          This is your own account. Change your password on{" "}
-          <Link
-            href="/admin/account"
-            className="font-medium text-primary hover:underline"
-          >
-            Your account
-          </Link>
-          . Another admin has to change your role or switch the account off.
-        </p>
-      ) : null}
-
-      <Panel title="Details">
-        <StaffDetailsForm
-          key={staff.updatedAt.toISOString()}
-          staff={{
-            id: staff.id,
-            name: staff.name,
-            username: staff.username,
-            email: staff.email,
-            role: staff.role,
-          }}
-          self={self}
-        />
-      </Panel>
-
-      {self ? null : (
-        <>
-          <Panel title="Password and devices">
-            <div className="space-y-4">
-              {staff.sessions.length ? (
-                <ul className="divide-y rounded-lg border text-sm">
-                  {staff.sessions.map((s) => (
-                    <li
-                      key={s.id}
-                      className="flex flex-wrap justify-between gap-2 px-3 py-2"
-                    >
-                      <span>{describeDevice(s.userAgent)}</span>
-                      <span className="text-muted-foreground">
-                        signed in{" "}
-                        <time
-                          dateTime={s.createdAt.toISOString()}
-                          title={formatDateTime(s.createdAt)}
-                        >
-                          {formatAgo(s.createdAt, now)}
-                        </time>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  Not signed in on any device.
-                </p>
-              )}
-              <StaffSecurityTools
-                id={staff.id}
-                name={staff.name}
-                signIn={signInName(staff)}
-                sessions={staff.sessions.length}
-              />
-            </div>
+      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+        <div className="space-y-6 lg:col-span-2">
+          <Panel title="Details">
+            <StaffDetailsForm
+              key={staff.updatedAt.toISOString()}
+              staff={{
+                id: staff.id,
+                name: staff.name,
+                username: staff.username,
+                email: staff.email,
+                role: staff.role,
+              }}
+              self={self}
+            />
           </Panel>
 
-          <Panel title="Access">
-            <div className="space-y-3">
+          <Panel title="History">
+            {activities.length ? (
+              <Timeline entries={activities} />
+            ) : (
               <p className="text-sm text-muted-foreground">
-                {staff.isActive
-                  ? "Deactivating signs them out at once and stops them signing in. Their name stays on everything they did."
-                  : "This account can't sign in. Reactivate it to let them back in (with their old password)."}
-                {staff._count.activities
-                  ? ""
-                  : " This account has no recorded work yet, so it can also be deleted."}
+                No changes recorded yet.
               </p>
-              <StaffAccessTools
-                id={staff.id}
-                name={staff.name}
-                active={staff.isActive}
-                canDelete={staff._count.activities === 0}
-              />
-            </div>
+            )}
           </Panel>
-        </>
-      )}
+        </div>
 
-      <Panel title="History">
-        {activities.length ? (
-          <Timeline entries={activities} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            No changes recorded yet.
-          </p>
-        )}
-      </Panel>
+        <div className="space-y-6 lg:sticky lg:top-6">
+          {self ? (
+            <Panel title="Your own account">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Change your password on{" "}
+                <Link
+                  href="/admin/account"
+                  className="font-medium text-primary hover:underline"
+                >
+                  Your account
+                </Link>
+                . Another admin has to change your role or switch the account
+                off.
+              </p>
+            </Panel>
+          ) : (
+            <>
+              <Panel title="Password and devices">
+                <div className="space-y-4">
+                  {staff.sessions.length ? (
+                    <ul className="divide-y rounded-lg border text-sm">
+                      {staff.sessions.map((s) => (
+                        <li
+                          key={s.id}
+                          className="flex flex-wrap justify-between gap-2 px-3 py-2"
+                        >
+                          <span>{describeDevice(s.userAgent)}</span>
+                          <span className="text-muted-foreground">
+                            signed in{" "}
+                            <time
+                              dateTime={s.createdAt.toISOString()}
+                              title={formatDateTime(s.createdAt)}
+                            >
+                              {formatAgo(s.createdAt, now)}
+                            </time>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Not signed in on any device.
+                    </p>
+                  )}
+                  <StaffSecurityTools
+                    id={staff.id}
+                    name={staff.name}
+                    signIn={signInName(staff)}
+                    sessions={staff.sessions.length}
+                  />
+                </div>
+              </Panel>
+
+              <Panel title="Access">
+                <div className="space-y-3">
+                  <p className="text-sm text-muted-foreground">
+                    {staff.isActive
+                      ? "Deactivating signs them out at once and stops them signing in. Their name stays on everything they did."
+                      : "This account can't sign in. Reactivate it to let them back in (with their old password)."}
+                    {staff._count.activities
+                      ? ""
+                      : " This account has no recorded work yet, so it can also be deleted."}
+                  </p>
+                  <StaffAccessTools
+                    id={staff.id}
+                    name={staff.name}
+                    active={staff.isActive}
+                    canDelete={staff._count.activities === 0}
+                  />
+                </div>
+              </Panel>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

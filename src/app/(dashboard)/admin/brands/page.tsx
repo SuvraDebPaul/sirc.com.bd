@@ -10,8 +10,9 @@ export const metadata: Metadata = { title: "Brands" };
 
 export default function BrandsPage() {
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/brands"
         title="Brands"
         description="Manufacturers. Each has its own page on the website."
       />

@@ -1,49 +1,100 @@
 // src/components/admin/ui.tsx
-// Small server components shared by the back-office pages.
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+// Small server components shared by the back-office pages: page header, cards, status
+// badges and tabs, search, tables, pagination and empty states.
+import {
+  ChevronLeft,
+  ChevronRight,
+  Inbox,
+  type LucideIcon,
+  Search,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { adminSection } from "@/config/admin-nav";
 import { statusTone, toneClass } from "@/lib/admin/labels";
 import { cn } from "@/lib/utils";
+import { card, cardHeader, input } from "./styles";
 
+/**
+ * Page title with the section's icon (from the menu) and, on list pages, the menu group
+ * as an eyebrow. `section` is the page's URL; detail pages can rely on `back` instead.
+ */
 export function PageHeader({
   title,
   description,
   back,
   actions,
+  section,
+  media,
 }: {
   title: ReactNode;
   description?: ReactNode;
   back?: { href: string; label: string };
   actions?: ReactNode;
+  section?: string;
+  /** Replaces the section icon, e.g. a product photo. */
+  media?: ReactNode;
 }) {
+  const sec = adminSection(section ?? back?.href ?? "");
+  const Icon = sec?.icon;
   return (
     <div className="mb-6">
       {back ? (
         <Link
           href={back.href}
-          className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="group mb-4 inline-flex h-8 items-center gap-1 rounded-full border bg-background pr-3 pl-2 text-xs font-medium text-muted-foreground shadow-xs transition-colors hover:border-foreground/20 hover:text-foreground"
         >
-          <ChevronLeft className="size-4" aria-hidden="true" />
+          <ChevronLeft
+            className="size-3.5 transition-transform group-hover:-translate-x-0.5"
+            aria-hidden="true"
+          />
           {back.label}
         </Link>
       ) : null}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-heading text-2xl font-semibold tracking-tight">
-            {title}
-          </h1>
-          {description ? (
-            <div className="mt-1 text-sm text-muted-foreground">
-              {description}
-            </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3.5">
+          {media ? (
+            media
+          ) : Icon ? (
+            <span
+              aria-hidden="true"
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-linear-to-br from-primary/12 to-primary/4 text-primary ring-1 ring-primary/15 ring-inset"
+            >
+              <Icon className="size-5" />
+            </span>
           ) : null}
+          <div className="min-w-0">
+            {sec?.group && !back ? (
+              <p className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
+                {sec.group}
+              </p>
+            ) : null}
+            <h1 className="font-heading text-2xl leading-tight font-semibold tracking-tight">
+              {title}
+            </h1>
+            {description ? (
+              <div className="mt-0.5 text-sm text-muted-foreground">
+                {description}
+              </div>
+            ) : null}
+          </div>
         </div>
-        {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        {actions ? (
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        ) : null}
       </div>
     </div>
   );
 }
+
+const badge =
+  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset";
+const dot = (
+  <span
+    aria-hidden="true"
+    className="size-1.5 shrink-0 rounded-full bg-current opacity-70"
+  />
+);
 
 export function StatusBadge({
   status,
@@ -53,12 +104,8 @@ export function StatusBadge({
   label: string;
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset",
-        toneClass[statusTone[status]],
-      )}
-    >
+    <span className={cn(badge, toneClass[statusTone[status]])}>
+      {dot}
       {label}
     </span>
   );
@@ -71,37 +118,45 @@ export const Pill = ({
 }: {
   tone: keyof typeof toneClass;
   children: ReactNode;
-}) => (
-  <span
-    className={cn(
-      "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset",
-      toneClass[tone],
-    )}
-  >
-    {children}
-  </span>
-);
+}) => <span className={cn(badge, toneClass[tone])}>{children}</span>;
 
 export function Panel({
   title,
+  description,
+  icon: Icon,
   actions,
   children,
   className,
   bodyClassName,
 }: {
   title?: ReactNode;
+  description?: ReactNode;
+  icon?: LucideIcon;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
   bodyClassName?: string;
 }) {
   return (
-    <section
-      className={cn("rounded-2xl border bg-background shadow-xs", className)}
-    >
+    <section className={cn(card, "overflow-hidden", className)}>
       {title ? (
-        <div className="flex items-center justify-between gap-3 border-b px-5 py-3.5">
-          <h2 className="font-heading text-base font-semibold">{title}</h2>
+        <div className={cn(cardHeader, "rounded-t-2xl")}>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {Icon ? (
+              <span
+                aria-hidden="true"
+                className="grid size-7 shrink-0 place-items-center rounded-lg bg-background text-muted-foreground ring-1 ring-border"
+              >
+                <Icon className="size-4" />
+              </span>
+            ) : null}
+            <div className="min-w-0">
+              <h2 className="font-heading text-base font-semibold">{title}</h2>
+              {description ? (
+                <p className="text-xs text-muted-foreground">{description}</p>
+              ) : null}
+            </div>
+          </div>
           {actions}
         </div>
       ) : null}
@@ -141,7 +196,7 @@ export const hrefWith = (base: string, query: Query) => {
   return qs ? `${base}?${qs}` : base;
 };
 
-/** Status filter as tabs, keeping the search term. */
+/** Status filter as a segmented control, keeping the search term. */
 export function StatusTabs<S extends string>({
   base,
   statuses,
@@ -174,7 +229,7 @@ export function StatusTabs<S extends string>({
       aria-label="Filter by status"
       className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
     >
-      <ul className="flex w-max gap-1 rounded-xl border bg-background p-1">
+      <ul className="flex w-max gap-1 rounded-xl border bg-background p-1 shadow-xs">
         {tabs.map((t) => {
           const active = t.key === current;
           return (
@@ -183,9 +238,9 @@ export function StatusTabs<S extends string>({
                 href={hrefWith(base, { status: t.key, q })}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground",
+                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
                   active &&
-                    "bg-primary text-primary-foreground hover:text-primary-foreground",
+                    "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
                 )}
               >
                 {t.label}
@@ -197,7 +252,7 @@ export function StatusTabs<S extends string>({
                       : "text-muted-foreground/70",
                   )}
                 >
-                  {t.count}
+                  {t.count.toLocaleString("en-US")}
                 </span>
               </Link>
             </li>
@@ -234,11 +289,26 @@ export function SearchBox({
           defaultValue={q}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="h-10 w-full rounded-lg border bg-background pr-3 pl-9 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={cn(input, "pl-9")}
         />
       </form>
     </search>
   );
+}
+
+/** Page numbers to show: first, last, and a window around the current page. */
+function pageWindow(page: number, pages: number) {
+  const set = new Set([1, pages, page - 1, page, page + 1]);
+  const list = [...set]
+    .filter((p) => p >= 1 && p <= pages)
+    .sort((a, b) => a - b);
+  const out: (number | "gap")[] = [];
+  for (const p of list) {
+    const prev = out.at(-1);
+    if (typeof prev === "number" && p - prev > 1) out.push("gap");
+    out.push(p);
+  }
+  return out;
 }
 
 export function Pagination({
@@ -257,27 +327,63 @@ export function Pagination({
   if (pages <= 1) return null;
   const link = (p: number) =>
     hrefWith(base, { ...query, page: p > 1 ? String(p) : undefined });
-  const btn =
-    "inline-flex h-9 items-center gap-1 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted aria-disabled:pointer-events-none aria-disabled:opacity-40";
+  const square =
+    "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-medium transition-colors";
+  const idle = "border bg-background shadow-xs hover:bg-muted/60";
+  const off = "aria-disabled:pointer-events-none aria-disabled:opacity-40";
   return (
     <nav
       aria-label="Pages"
-      className="mt-4 flex items-center justify-between gap-3 text-sm text-muted-foreground"
+      className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"
     >
       <span>
-        Page {page} of {pages} · {total} total
+        Page <span className="font-medium text-foreground">{page}</span> of{" "}
+        {pages} · {total.toLocaleString("en-US")} results
       </span>
-      <span className="flex gap-2">
-        <Link href={link(page - 1)} aria-disabled={page <= 1} className={btn}>
+      <span className="flex items-center gap-1">
+        <Link
+          href={link(page - 1)}
+          aria-disabled={page <= 1}
+          aria-label="Previous page"
+          className={cn(square, idle, off)}
+        >
           <ChevronLeft className="size-4" aria-hidden="true" />
-          Previous
         </Link>
+        {pageWindow(page, pages).map((p, i) =>
+          p === "gap" ? (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: gaps have no identity
+              key={`gap-${i}`}
+              aria-hidden="true"
+              className="px-1 text-muted-foreground/70"
+            >
+              …
+            </span>
+          ) : (
+            <Link
+              key={p}
+              href={link(p)}
+              aria-current={p === page ? "page" : undefined}
+              aria-label={`Page ${p}`}
+              className={cn(
+                square,
+                "max-sm:hidden",
+                p === page
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : cn(idle, "text-foreground"),
+                (p === page || p === 1 || p === pages) && "max-sm:inline-flex",
+              )}
+            >
+              {p}
+            </Link>
+          ),
+        )}
         <Link
           href={link(page + 1)}
           aria-disabled={page >= pages}
-          className={btn}
+          aria-label="Next page"
+          className={cn(square, idle, off)}
         >
-          Next
           <ChevronRight className="size-4" aria-hidden="true" />
         </Link>
       </span>
@@ -285,13 +391,30 @@ export function Pagination({
   );
 }
 
-export function EmptyState({ title, text }: { title: string; text?: string }) {
+export function EmptyState({
+  title,
+  text,
+  icon: Icon = Inbox,
+  action,
+}: {
+  title: string;
+  text?: string;
+  icon?: LucideIcon;
+  action?: ReactNode;
+}) {
   return (
-    <div className="rounded-2xl border border-dashed bg-background px-6 py-14 text-center">
-      <p className="font-medium">{title}</p>
+    <div className="flex flex-col items-center rounded-2xl border border-dashed bg-background/60 px-6 py-14 text-center">
+      <span
+        aria-hidden="true"
+        className="mb-4 grid size-14 place-items-center rounded-2xl bg-linear-to-br from-muted to-muted/40 text-muted-foreground ring-1 ring-border ring-inset"
+      >
+        <Icon className="size-6" />
+      </span>
+      <p className="font-heading font-semibold">{title}</p>
       {text ? (
-        <p className="mt-1 text-sm text-muted-foreground">{text}</p>
+        <p className="mt-1 max-w-sm text-sm text-muted-foreground">{text}</p>
       ) : null}
+      {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );
 }
@@ -299,8 +422,8 @@ export function EmptyState({ title, text }: { title: string; text?: string }) {
 /** Table wrapper that scrolls sideways on small screens. */
 export function TableFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border bg-background shadow-xs">
-      <table className="w-full min-w-[44rem] text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase [&_thead]:border-b [&_thead]:bg-muted/40 [&_tbody_tr]:border-b [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-muted/30">
+    <div className={cn(card, "overflow-x-auto")}>
+      <table className="w-full min-w-[44rem] text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_tbody_tr]:border-b [&_tbody_tr]:transition-colors [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-primary/[0.025] [&_th]:px-4 [&_th]:py-3 [&_th]:text-[11px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-muted-foreground [&_th]:uppercase [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_thead]:border-b [&_thead]:bg-muted/40">
         {children}
       </table>
     </div>

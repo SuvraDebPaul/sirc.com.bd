@@ -47,6 +47,7 @@ async function LeadsView({ searchParams }: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/leads"
         title="Quote requests"
         description="Quotation and contact requests from the website."
       />

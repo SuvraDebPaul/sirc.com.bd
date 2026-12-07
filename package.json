@@ -11,7 +11,8 @@
     "format": "biome format --write",
     "typecheck": "next typegen && tsc --noEmit",
     "staff:create": "tsx prisma/create-staff.ts",
-    "images:setup": "tsx --conditions=react-server prisma/cloudinary-setup.ts"
+    "images:setup": "tsx --conditions=react-server prisma/cloudinary-setup.ts",
+    "images:copy": "tsx --conditions=react-server prisma/copy-product-photos.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

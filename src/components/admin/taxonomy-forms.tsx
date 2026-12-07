@@ -41,16 +41,8 @@ import {
 import { cn } from "@/lib/utils";
 import { Dialog } from "./dialog";
 import { IconPicker } from "./icon-picker";
+import { btn, danger, input, primary } from "./styles";
 import { thumbUrl } from "./thumb";
-
-export const input =
-  "h-10 w-full rounded-lg border bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:bg-muted disabled:text-muted-foreground";
-export const btn =
-  "inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-60";
-export const primary =
-  "inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60";
-const danger =
-  "inline-flex h-10 items-center gap-2 rounded-lg bg-destructive px-5 text-sm font-medium text-white hover:bg-destructive/90 disabled:opacity-50";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;

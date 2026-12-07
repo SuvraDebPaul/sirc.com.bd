@@ -13,6 +13,7 @@ export default function NewIndustryPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/industries/new"
         back={{ href: "/admin/industries", label: "Industries" }}
         title="New industry"
       />

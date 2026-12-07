@@ -13,6 +13,7 @@ export default function NewPostPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/posts/new"
         back={{ href: "/admin/posts", label: "Blog" }}
         title="New article"
       />

@@ -21,6 +21,7 @@ export default function EditSolutionPage(props: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/solutions/x"
         back={{ href: "/admin/solutions", label: "Solutions" }}
         title="Edit solution area"
       />

@@ -10,6 +10,7 @@ import {
   setFeaturedActive,
 } from "@/lib/admin/featured-actions";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "./confirm-dialog";
 
 const iconBtn =
   "grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30";
@@ -31,6 +32,7 @@ export function SlideControls({
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   const run = (fn: () => Promise<unknown>) =>
     start(async () => {
@@ -83,11 +85,22 @@ export function SlideControls({
             "hover:bg-destructive/10 hover:text-destructive",
           )}
           disabled={pending}
-          onClick={() => {
+          onClick={async () => {
             if (
-              window.confirm(
-                `Remove “${name}” from the slider? The product itself stays in the catalogue.\n\nTo keep the slide for later, hide it instead.`,
-              )
+              await confirm({
+                title: "Remove slide",
+                message: (
+                  <>
+                    This removes <strong>{name}</strong> from the home-page
+                    slider.
+                  </>
+                ),
+                details: ["The product itself stays in the catalogue."],
+                tip: "To keep the slide for later, hide it with the eye button instead.",
+                irreversible: true,
+                confirmLabel: "Remove slide",
+                tone: "danger",
+              })
             ) {
               run(() => deleteFeatured(id));
             }
@@ -105,6 +118,7 @@ export function SlideControls({
           {error}
         </p>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }

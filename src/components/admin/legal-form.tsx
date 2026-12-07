@@ -16,7 +16,7 @@ import { type LegalFormState, saveLegalPage } from "@/lib/admin/legal-actions";
 import { cn } from "@/lib/utils";
 import { Field, useLeaveWarning } from "./content-form-parts";
 import { RichTextEditor } from "./rich-text-editor";
-import { input, primary } from "./taxonomy-forms";
+import { input, primary } from "./styles";
 
 export function LegalForm({ doc }: { doc: LegalForEdit }) {
   const uid = useId();
@@ -101,7 +101,9 @@ export function LegalForm({ doc }: { doc: LegalForEdit }) {
 
       <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
         <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
-          <h2 className="text-sm font-semibold">Save</h2>
+          <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
+            Save
+          </h2>
           <label className="flex cursor-pointer items-start gap-2 text-sm">
             <input
               type="checkbox"

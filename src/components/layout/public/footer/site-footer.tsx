@@ -78,7 +78,7 @@ const trustPoints = [
   {
     icon: BadgeCheck,
     title: "Original brands",
-    text: "Fluke, Hioki, FLIR, Megger and more",
+    text: "Fluke, Hioki, Megger, Testo and more",
   },
   {
     icon: Award,

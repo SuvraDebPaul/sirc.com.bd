@@ -13,6 +13,7 @@ export default function NewSolutionPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/solutions/new"
         back={{ href: "/admin/solutions", label: "Solutions" }}
         title="New solution area"
       />

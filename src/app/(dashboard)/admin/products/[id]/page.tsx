@@ -1,4 +1,5 @@
 // src/app/(dashboard)/admin/products/[id]/page.tsx
+import { ImageOff } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -9,8 +10,10 @@ import {
   ProductForm,
   type ProductFormValues,
 } from "@/components/admin/product-form";
+import { successNotice } from "@/components/admin/styles";
+import { Thumb } from "@/components/admin/thumb";
 import { Timeline } from "@/components/admin/timeline";
-import { PageHeader, Panel, StatusBadge } from "@/components/admin/ui";
+import { PageHeader, Panel, Pill, StatusBadge } from "@/components/admin/ui";
 import { formatDateTime } from "@/lib/admin/format";
 import { productStatusName } from "@/lib/admin/labels";
 import {
@@ -97,11 +100,43 @@ async function EditProductView({ params, searchParams }: Props) {
 
   const usedIn = product._count.orderItems + product._count.quoteItems;
   const loggedCreate = activities.some((a) => a.action === "created");
+  const brand = options.brands.find((b) => b.id === product.brandId)?.name;
+  const category = options.categories
+    .flatMap((c) => [
+      { id: c.id, name: c.name },
+      ...c.children.map((s) => ({ id: s.id, name: `${c.name} › ${s.name}` })),
+    ])
+    .find((c) => c.id === product.categoryId)?.name;
+  const cover = product.images[0];
+  const meta = [
+    brand,
+    category,
+    product.model ? `Model ${product.model}` : null,
+    product.sku ? `SKU ${product.sku}` : null,
+  ].filter(Boolean);
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/products/x"
         back={{ href: "/admin/products", label: "Products" }}
+        media={
+          <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border bg-white shadow-xs">
+            {cover ? (
+              <Thumb
+                src={cover.url}
+                alt=""
+                width={128}
+                className="size-full object-contain p-1.5"
+              />
+            ) : (
+              <ImageOff
+                className="size-6 text-muted-foreground/60"
+                aria-hidden="true"
+              />
+            )}
+          </span>
+        }
         title={
           <span className="flex flex-wrap items-center gap-3">
             <span className="min-w-0 break-words">{product.name}</span>
@@ -109,9 +144,24 @@ async function EditProductView({ params, searchParams }: Props) {
               status={product.status}
               label={productStatusName[product.status]}
             />
+            {product.isFeatured ? <Pill tone="violet">Recommended</Pill> : null}
           </span>
         }
-        description={`Last saved ${formatDateTime(product.updatedAt)}${usedIn ? ` · in ${usedIn} order${usedIn === 1 ? "" : "s"} or quotation${usedIn === 1 ? "" : "s"}` : ""}`}
+        description={
+          <>
+            {meta.length ? (
+              <span className="block truncate font-medium text-foreground/80">
+                {meta.join(" · ")}
+              </span>
+            ) : null}
+            <span className="block text-xs">
+              Last saved {formatDateTime(product.updatedAt)}
+              {usedIn
+                ? ` · in ${usedIn} order${usedIn === 1 ? "" : "s"} or quotation${usedIn === 1 ? "" : "s"}`
+                : ""}
+            </span>
+          </>
+        }
         actions={
           <ProductActions
             id={product.id}
@@ -121,12 +171,13 @@ async function EditProductView({ params, searchParams }: Props) {
             }
             canDelete={staff?.role === "ADMIN"}
             usedIn={usedIn}
+            photos={product.images.length}
           />
         }
       />
 
       {sp.saved === "1" ? (
-        <p className="mb-4 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+        <p className={successNotice}>
           Product saved.
           {product.images.length ? "" : " Now add some photos."}
         </p>
@@ -137,6 +188,7 @@ async function EditProductView({ params, searchParams }: Props) {
         key={product.id}
         product={toFormValues(product)}
         options={options}
+        photoCount={product.images.length}
         photos={
           <ImageManager
             key={product.images.map((i) => `${i.id}:${i.alt ?? ""}`).join("|")}

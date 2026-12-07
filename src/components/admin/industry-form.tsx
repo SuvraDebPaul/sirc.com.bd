@@ -38,7 +38,7 @@ import {
 } from "./content-form-parts";
 import { IconPicker } from "./icon-picker";
 import { RichTextEditor } from "./rich-text-editor";
-import { input } from "./taxonomy-forms";
+import { input } from "./styles";
 
 const savedText: Record<SavedKind, string> = {
   draft: "Draft saved. It isn't on the website yet.",
@@ -262,7 +262,9 @@ export function IndustryForm({
         />
 
         <section className="space-y-4 rounded-2xl border bg-background p-5 shadow-xs">
-          <h2 className="text-sm font-semibold">Menu</h2>
+          <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
+            Menu
+          </h2>
           <IconPicker
             label={id("icon")}
             initial={industry?.icon ?? null}
@@ -343,7 +345,9 @@ export function IndustryForm({
         </section>
 
         <section className="space-y-4 rounded-2xl border bg-background p-5 shadow-xs">
-          <h2 className="text-sm font-semibold">Links</h2>
+          <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
+            Links
+          </h2>
           <CheckboxList
             name="solutions"
             legend="Solution areas"

@@ -15,7 +15,7 @@ import {
   getCategoryTree,
 } from "@/lib/catalog/data";
 
-// All 15 categories are prerendered at build
+// Every category with products is prerendered at build
 export async function generateStaticParams() {
   const tree = await getCategoryTree();
   return tree.map((c) => ({ slug: c.slug }));

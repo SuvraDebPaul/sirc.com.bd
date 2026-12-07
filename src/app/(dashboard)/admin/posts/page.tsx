@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { primary, successNotice } from "@/components/admin/styles";
 import {
   EmptyState,
   PageHeader,
@@ -23,15 +24,13 @@ type Props = {
 
 export default function PostsPage(props: Props) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/posts"
         title="Blog"
         description="Articles on /blog. Drafts stay hidden until you publish them."
         actions={
-          <Link
-            href="/admin/posts/new"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Link href="/admin/posts/new" className={primary}>
             <Plus className="size-4" aria-hidden="true" />
             New article
           </Link>
@@ -55,9 +54,7 @@ async function PostsView({ searchParams }: Props) {
   return (
     <>
       {sp.deleted === "1" ? (
-        <p className="mb-4 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          Article deleted.
-        </p>
+        <p className={successNotice}>Article deleted.</p>
       ) : null}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <StatusTabs

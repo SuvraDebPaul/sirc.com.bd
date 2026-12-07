@@ -48,6 +48,7 @@ async function OrdersView({ searchParams }: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/orders"
         title="Orders"
         description="Cash-on-delivery orders placed on the website."
       />

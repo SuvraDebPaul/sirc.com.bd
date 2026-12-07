@@ -21,6 +21,7 @@ export default function EditServicePage(props: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/services/x"
         back={{ href: "/admin/services", label: "Services" }}
         title="Edit service"
       />

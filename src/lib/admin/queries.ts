@@ -2,7 +2,9 @@
 // Reads for the back office. Every function checks the session itself, so a page that
 // forgets requireStaff() still can't leak data.
 import "server-only";
-import { requireStaff } from "@/lib/auth/session";
+import { io } from "next/cache";
+import { cache } from "react";
+import { getStaffBadge, requireStaff } from "@/lib/auth/session";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
 import type {
@@ -227,6 +229,78 @@ function dhakaStarts() {
   return { today: new Date(today - offset), month: new Date(month - offset) };
 }
 
+/** Days shown in the overview's activity chart, today included. */
+const ACTIVITY_DAYS = 14;
+
+/**
+ * Orders and quote requests per Bangladesh calendar day for the last ACTIVITY_DAYS days,
+ * oldest first, with empty days filled in.
+ */
+async function getDailyActivity(today: Date) {
+  const from = new Date(today.getTime() - (ACTIVITY_DAYS - 1) * 86_400_000);
+  const rows = await prisma.$queryRaw<
+    { day: string; orders: number; leads: number }[]
+  >`
+    with o as (
+      select to_char("createdAt" at time zone 'UTC' at time zone 'Asia/Dhaka', 'YYYY-MM-DD') as day, count(*)::int as n
+      from orders where "createdAt" >= ${from} group by 1
+    ), l as (
+      select to_char("createdAt" at time zone 'UTC' at time zone 'Asia/Dhaka', 'YYYY-MM-DD') as day, count(*)::int as n
+      from quote_requests where "createdAt" >= ${from} group by 1
+    )
+    select coalesce(o.day, l.day) as day, coalesce(o.n, 0) as orders, coalesce(l.n, 0) as leads
+    from o full join l on o.day = l.day`;
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  return Array.from({ length: ACTIVITY_DAYS }, (_, i) => {
+    // `from` is midnight in Dhaka; shift by 6 h so the UTC date is the Dhaka date
+    const day = new Date(from.getTime() + i * 86_400_000 + 6 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    const r = byDay.get(day);
+    return { day, orders: r?.orders ?? 0, leads: r?.leads ?? 0 };
+  });
+}
+
+/** Catalogue numbers that need attention, for the overview. */
+async function getCatalogueHealth() {
+  const [byStatus, noPhoto, outOfStock, noBrand, onRequest] = await Promise.all(
+    [
+      prisma.product.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.product.count({ where: { images: { none: {} } } }),
+      prisma.product.count({ where: { stockStatus: "OUT_OF_STOCK" } }),
+      prisma.product.count({ where: { brandId: null } }),
+      prisma.product.count({ where: { priceMode: "QUOTE" } }),
+    ],
+  );
+  const count = (s: string) =>
+    byStatus.find((g) => g.status === s)?._count._all ?? 0;
+  return {
+    total: byStatus.reduce((n, g) => n + g._count._all, 0),
+    published: count("ACTIVE"),
+    drafts: count("DRAFT"),
+    noPhoto,
+    outOfStock,
+    noBrand,
+    onRequest,
+  };
+}
+
+/**
+ * Badges for the sidebar: orders waiting to be confirmed and quote requests with no reply.
+ * Zeros when signed out. Cached per request, so the desktop and mobile menus share one read.
+ */
+export const getNavCounts = cache(async () => {
+  await io();
+  if (!(await getStaffBadge())) return { pendingOrders: 0, newLeads: 0 };
+  const [pendingOrders, newLeads] = await Promise.all([
+    prisma.order.count({ where: { status: "PENDING" } }),
+    prisma.quoteRequest.count({ where: { status: "NEW" } }),
+  ]);
+  return { pendingOrders, newLeads };
+});
+
+export type NavCounts = Awaited<ReturnType<typeof getNavCounts>>;
+
 export async function getOverview() {
   const staff = await requireStaff();
   const { today, month } = dhakaStarts();
@@ -280,8 +354,27 @@ export async function getOverview() {
       : null,
   ]);
 
+  const [daily, orderGroups, leadGroups, catalogue] = await Promise.all([
+    getDailyActivity(today),
+    prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.quoteRequest.groupBy({ by: ["status"], _count: { _all: true } }),
+    getCatalogueHealth(),
+  ]);
+  const orderCount = new Map(orderGroups.map((g) => [g.status, g._count._all]));
+  const leadCount = new Map(leadGroups.map((g) => [g.status, g._count._all]));
+
   return {
     staff,
+    daily,
+    ordersByStatus: orderStatuses.map((status) => ({
+      status,
+      count: orderCount.get(status) ?? 0,
+    })),
+    leadsByStatus: leadStatuses.map((status) => ({
+      status,
+      count: leadCount.get(status) ?? 0,
+    })),
+    catalogue,
     newLeads,
     pendingOrders,
     toShip,

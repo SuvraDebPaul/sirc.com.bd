@@ -21,6 +21,7 @@ export default function EditPostPage(props: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/posts/x"
         back={{ href: "/admin/posts", label: "Blog" }}
         title="Edit article"
       />

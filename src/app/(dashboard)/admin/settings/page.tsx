@@ -10,8 +10,9 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default function SettingsPage() {
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/settings"
         title="Settings"
         description="Business details and delivery charges used across the website."
       />

@@ -18,7 +18,7 @@ import {
 } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
 import type { GetTicket } from "./content-form-parts";
-import { btn, input } from "./taxonomy-forms";
+import { btn, input } from "./styles";
 import { thumbUrl } from "./thumb";
 
 export type PhotoItem = { url: string; caption: string };

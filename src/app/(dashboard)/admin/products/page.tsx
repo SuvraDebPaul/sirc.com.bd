@@ -1,9 +1,10 @@
 // src/app/(dashboard)/admin/products/page.tsx
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { btn, input, primary, successNotice } from "@/components/admin/styles";
 import { Thumb } from "@/components/admin/thumb";
 import {
   EmptyState,
@@ -19,8 +20,13 @@ import {
   productStatusName,
   stockStatusName,
 } from "@/lib/admin/labels";
-import { getProductOptions, listProducts } from "@/lib/admin/products";
+import {
+  getProductOptions,
+  listProducts,
+  PRODUCT_NEEDS,
+} from "@/lib/admin/products";
 import { formatPrice } from "@/lib/catalog/format";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Products" };
 
@@ -34,13 +40,11 @@ export default function ProductsPage(props: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/products"
         title="Products"
         description="Everything in the catalogue, including drafts."
         actions={
-          <Link
-            href="/admin/products/new"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Link href="/admin/products/new" className={primary}>
             <Plus className="size-4" aria-hidden="true" />
             Add product
           </Link>
@@ -65,21 +69,18 @@ async function ProductsView({ searchParams }: Props) {
       q,
       category,
       brand,
+      need: one(sp.need),
       page: one(sp.page),
     }),
     getProductOptions(),
   ]);
   const now = Date.now();
-  const filtered = Boolean(q || category || brand || data.status);
+  const filtered = Boolean(q || category || brand || data.status || data.need);
   const deleted = one(sp.deleted) === "1";
 
   return (
     <>
-      {deleted ? (
-        <p className="mb-4 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          Product deleted.
-        </p>
-      ) : null}
+      {deleted ? <p className={successNotice}>Product deleted.</p> : null}
 
       <div className="mb-4 space-y-3">
         <StatusTabs
@@ -92,23 +93,32 @@ async function ProductsView({ searchParams }: Props) {
         />
         {/* Plain GET form: filters live in the URL, so a filtered list can be shared */}
         <search>
-          <form action="/admin/products" className="flex flex-wrap gap-2">
+          <form
+            action="/admin/products"
+            className="flex flex-wrap items-center gap-2 rounded-2xl border bg-background p-2 shadow-xs"
+          >
             {data.status ? (
               <input type="hidden" name="status" value={data.status} />
             ) : null}
-            <input
-              type="search"
-              name="q"
-              defaultValue={q}
-              placeholder="Name, model or SKU"
-              aria-label="Search products"
-              className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-xs"
-            />
+            <span className="relative flex min-w-48 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                type="search"
+                name="q"
+                defaultValue={q}
+                placeholder="Name, model or SKU"
+                aria-label="Search products"
+                className={cn(input, "pl-9")}
+              />
+            </span>
             <select
               name="category"
               defaultValue={category ?? ""}
               aria-label="Category"
-              className="h-10 rounded-lg border bg-background px-2 text-sm"
+              className={cn(input, "w-auto max-w-52 px-2")}
             >
               <option value="">All categories</option>
               {options.categories.map((c) =>
@@ -132,7 +142,7 @@ async function ProductsView({ searchParams }: Props) {
               name="brand"
               defaultValue={brand ?? ""}
               aria-label="Brand"
-              className="h-10 max-w-48 rounded-lg border bg-background px-2 text-sm"
+              className={cn(input, "w-auto max-w-48 px-2")}
             >
               <option value="">All brands</option>
               {options.brands.map((b) => (
@@ -141,10 +151,20 @@ async function ProductsView({ searchParams }: Props) {
                 </option>
               ))}
             </select>
-            <button
-              type="submit"
-              className="h-10 rounded-lg border bg-background px-4 text-sm font-medium hover:bg-muted"
+            <select
+              name="need"
+              defaultValue={data.need ?? ""}
+              aria-label="Needs attention"
+              className={cn(input, "w-auto px-2")}
             >
+              <option value="">Any condition</option>
+              {Object.entries(PRODUCT_NEEDS).map(([value, n]) => (
+                <option key={value} value={value}>
+                  {n.label}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className={cn(btn, "h-10 px-4")}>
               Filter
             </button>
             {filtered ? (
@@ -202,7 +222,7 @@ async function ProductsView({ searchParams }: Props) {
                     {p.category.parent ? `${p.category.parent.name} › ` : ""}
                     {p.category.name}
                   </td>
-                  <td className="text-right tabular-nums">
+                  <td className="text-right whitespace-nowrap tabular-nums">
                     {p.priceMode === "FIXED" && p.price ? (
                       formatPrice(p.price)
                     ) : (
@@ -247,7 +267,7 @@ async function ProductsView({ searchParams }: Props) {
         page={data.page}
         pages={data.pages}
         total={data.total}
-        query={{ status: data.status, q, category, brand }}
+        query={{ status: data.status, q, category, brand, need: data.need }}
       />
     </>
   );

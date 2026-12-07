@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { primary, successNotice } from "@/components/admin/styles";
 import { PageHeader, Pill, TableFrame } from "@/components/admin/ui";
 import { formatAgo, formatDateTime } from "@/lib/admin/format";
 import { listStaff } from "@/lib/admin/staff";
@@ -17,15 +18,13 @@ type Props = {
 
 export default function StaffPage(props: Props) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/staff"
         title="Staff"
         description="Who can sign in to the back office, and what they can do."
         actions={
-          <Link
-            href="/admin/staff/new"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Link href="/admin/staff/new" className={primary}>
             <Plus className="size-4" aria-hidden="true" />
             Add staff
           </Link>
@@ -46,9 +45,7 @@ async function StaffView({ searchParams }: Props) {
   return (
     <>
       {sp.deleted === "1" ? (
-        <p className="mb-4 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          Account deleted.
-        </p>
+        <p className={successNotice}>Account deleted.</p>
       ) : null}
       <TableFrame>
         <thead>

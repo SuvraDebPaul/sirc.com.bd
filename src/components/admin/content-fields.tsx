@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import type { Pair } from "@/lib/content/pairs";
 import { cn } from "@/lib/utils";
-import { btn, input } from "./taxonomy-forms";
+import { btn, input } from "./styles";
 
 type Row = Pair & { key: number };
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { SlideControls } from "@/components/admin/slide-controls";
+import { primary, successNotice } from "@/components/admin/styles";
 import { Thumb } from "@/components/admin/thumb";
 import { EmptyState, PageHeader } from "@/components/admin/ui";
 import { listFeatured, MAX_SLIDES } from "@/lib/admin/featured";
@@ -21,8 +22,9 @@ type Props = {
 
 export default function FeaturedPage(props: Props) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/featured"
         title="Home slider"
         description={`The products in the large slider at the top of the home page, in order. Up to ${MAX_SLIDES}.`}
       />
@@ -48,7 +50,7 @@ async function FeaturedView({ searchParams }: Props) {
   return (
     <>
       {sp.removed === "1" ? (
-        <p className="mb-4 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+        <p className={successNotice}>
           Slide removed. The product is still in the catalogue.
         </p>
       ) : null}
@@ -63,10 +65,7 @@ async function FeaturedView({ searchParams }: Props) {
             The slider is full. Replace or remove a slide to add another.
           </span>
         ) : (
-          <Link
-            href="/admin/featured/new"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Link href="/admin/featured/new" className={primary}>
             <Plus className="size-4" aria-hidden="true" />
             Add slide
           </Link>

@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ImagePlus,
+  Images,
   Link2,
   Loader2,
   Star,
@@ -21,6 +22,8 @@ import {
 } from "@/lib/admin/product-actions";
 import { uploadToCloudinary } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "./confirm-dialog";
+import { btn, primary } from "./styles";
 import { Thumb } from "./thumb";
 
 export type ManagedImage = {
@@ -32,8 +35,6 @@ export type ManagedImage = {
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGES = 12;
 
-const btn =
-  "inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-60";
 const iconBtn =
   "grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30";
 
@@ -56,6 +57,7 @@ export function ImageManager({
   const [link, setLink] = useState("");
   const [pending, start] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const full = list.length >= MAX_IMAGES;
 
   const run = (fn: () => Promise<void>) =>
@@ -125,13 +127,27 @@ export function ImageManager({
       className="rounded-2xl border bg-background shadow-xs"
       onChange={(e) => e.stopPropagation()}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5">
-        <h2 className="font-heading text-base font-semibold">
-          Photos{" "}
-          <span className="text-sm font-normal text-muted-foreground">
-            {list.length}/{MAX_IMAGES}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b bg-muted/20 px-5 py-3.5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="grid size-8 shrink-0 place-items-center rounded-lg bg-linear-to-br from-primary/15 to-primary/5 text-primary ring-1 ring-primary/15"
+          >
+            <Images className="size-4" />
           </span>
-        </h2>
+          <div className="min-w-0">
+            <h2 className="font-heading text-sm font-semibold">
+              Photos{" "}
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {list.length}/{MAX_IMAGES}
+              </span>
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              The first photo is the main one. Saved straight away, apart from
+              order and descriptions.
+            </p>
+          </div>
+        </div>
         {dirty ? (
           <button
             type="button"
@@ -147,7 +163,7 @@ export function ImageManager({
                 setDirty(false);
               })
             }
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+            className={primary}
           >
             Save photo order
           </button>
@@ -228,11 +244,24 @@ export function ImageManager({
                         "ml-auto hover:bg-destructive/10 hover:text-destructive",
                       )}
                       disabled={pending}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          window.confirm(
-                            "Delete this photo? This can't be undone.",
-                          )
+                          await confirm({
+                            title: "Delete photo",
+                            message: i
+                              ? `This permanently deletes photo ${i + 1} of ${list.length}.`
+                              : "This permanently deletes the main photo.",
+                            details: i
+                              ? undefined
+                              : [
+                                  list.length > 1
+                                    ? "The next photo becomes the main one."
+                                    : "The product will have no photo until you add one.",
+                                ],
+                            irreversible: true,
+                            confirmLabel: "Delete photo",
+                            tone: "danger",
+                          })
                         ) {
                           run(async () =>
                             check(await deleteProductImage(img.id)),
@@ -328,6 +357,7 @@ export function ImageManager({
           </p>
         ) : null}
       </div>
+      {confirmDialog}
     </section>
   );
 }

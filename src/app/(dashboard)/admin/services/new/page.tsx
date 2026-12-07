@@ -13,6 +13,7 @@ export default function NewServicePage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/services/new"
         back={{ href: "/admin/services", label: "Services" }}
         title="New service"
       />

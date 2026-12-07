@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ContentList } from "@/components/admin/content-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { primary } from "@/components/admin/styles";
 import { PageHeader } from "@/components/admin/ui";
 import { industryIcon } from "@/config/menus/industries-menu";
 import { listIndustries } from "@/lib/admin/industries";
@@ -18,15 +19,13 @@ type Props = {
 
 export default function IndustriesAdminPage(props: Props) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/industries"
         title="Industries"
         description="Industries on /industries and in the Industries menu, in menu order. Drafts stay hidden until you publish them."
         actions={
-          <Link
-            href="/admin/industries/new"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Link href="/admin/industries/new" className={primary}>
             <Plus className="size-4" aria-hidden="true" />
             New industry
           </Link>

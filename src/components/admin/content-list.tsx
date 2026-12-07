@@ -18,6 +18,7 @@ import {
 import { formatDateTime } from "@/lib/admin/format";
 import { POST_STATUSES, postStatusName } from "@/lib/admin/posts";
 import type { ContentStatus } from "../../../generated/prisma/client";
+import { successNotice } from "./styles";
 
 export type ContentListRow = {
   id: string;
@@ -56,11 +57,7 @@ export function ContentList({
 
   return (
     <>
-      {deleted ? (
-        <p className="mb-4 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {Noun} deleted.
-        </p>
-      ) : null}
+      {deleted ? <p className={successNotice}>{Noun} deleted.</p> : null}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <StatusTabs
           base={base}

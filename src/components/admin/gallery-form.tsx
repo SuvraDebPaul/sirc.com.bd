@@ -31,7 +31,7 @@ import {
   useLeaveWarning,
 } from "./content-form-parts";
 import { PhotosField } from "./photos-field";
-import { input } from "./taxonomy-forms";
+import { input } from "./styles";
 
 const savedText: Record<SavedKind, string> = {
   draft: "Draft saved. It isn't on the website yet.",

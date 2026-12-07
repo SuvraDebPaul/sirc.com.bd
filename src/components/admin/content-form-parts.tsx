@@ -27,7 +27,7 @@ import {
 } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
 import { Dialog } from "./dialog";
-import { btn, input, primary } from "./taxonomy-forms";
+import { btn, input, primary } from "./styles";
 import { thumbUrl } from "./thumb";
 
 export type GetTicket = () => Promise<UploadTicketFields | { error: string }>;
@@ -96,7 +96,7 @@ export function StatusCard({
   );
   return (
     <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
-      <div className="flex items-center justify-between gap-2">
+      <div className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Status</h2>
         <span
           className={cn(
@@ -207,7 +207,9 @@ export function CoverField({
 
   return (
     <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
-      <h2 className="text-sm font-semibold">Cover photo (optional)</h2>
+      <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
+        Cover photo (optional)
+      </h2>
       <input type="hidden" name="coverImage" value={value} />
       <div className="grid aspect-[16/9] place-items-center overflow-hidden rounded-lg border bg-muted/30">
         {value && !broken ? (

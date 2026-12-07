@@ -10,8 +10,9 @@ export const metadata: Metadata = { title: "Categories" };
 
 export default function CategoriesPage() {
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/categories"
         title="Categories"
         description="Categories and their sub-categories. Every product sits in one of them."
       />

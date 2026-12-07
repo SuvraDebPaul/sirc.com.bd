@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FeaturedForm } from "@/components/admin/featured-form";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { btn, successNotice } from "@/components/admin/styles";
 import { PageHeader } from "@/components/admin/ui";
 import { getFeaturedForEdit } from "@/lib/admin/featured";
 import { cloudinaryConfigured } from "@/lib/images/cloudinary";
@@ -18,9 +19,6 @@ type Props = {
 export const metadata: Metadata = { title: "Edit slide" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const btn =
-  "inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted";
 
 export default function EditSlidePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -40,6 +38,7 @@ async function EditSlideView({ params, searchParams }: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/featured/x"
         back={{ href: "/admin/featured", label: "Home slider" }}
         title={`Slide ${slide.position}: ${slide.product.name}`}
         actions={
@@ -60,7 +59,7 @@ async function EditSlideView({ params, searchParams }: Props) {
         }
       />
       {sp.saved === "1" ? (
-        <p className="mb-4 rounded-lg border border-emerald-600/20 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
+        <p className={successNotice}>
           Slide added to the home page{slide.active ? "" : " (hidden)"}.
         </p>
       ) : null}

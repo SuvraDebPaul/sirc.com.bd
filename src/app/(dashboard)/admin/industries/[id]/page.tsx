@@ -24,6 +24,7 @@ export default function EditIndustryPage(props: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/industries/x"
         back={{ href: "/admin/industries", label: "Industries" }}
         title="Edit industry"
       />

@@ -12,12 +12,27 @@ type ListParams = {
   q?: string;
   category?: string;
   brand?: string;
+  /** One of PRODUCT_NEEDS: products that are missing something. */
+  need?: string;
   page?: string;
 };
+
+/** "Needs attention" filters for the products list (linked from the overview). */
+export const PRODUCT_NEEDS = {
+  photos: { label: "Without photos", where: { images: { none: {} } } },
+  stock: { label: "Out of stock", where: { stockStatus: "OUT_OF_STOCK" } },
+  brand: { label: "Without a brand", where: { brandId: null } },
+} satisfies Record<string, { label: string; where: Prisma.ProductWhereInput }>;
+
+export type ProductNeed = keyof typeof PRODUCT_NEEDS;
+
+const isProductNeed = (v: string | undefined): v is ProductNeed =>
+  Boolean(v && Object.hasOwn(PRODUCT_NEEDS, v));
 
 export async function listProducts(params: ListParams) {
   await requireStaff();
   const status = productStatuses.find((s) => s === params.status);
+  const need = isProductNeed(params.need) ? params.need : undefined;
   const page = Math.max(1, Math.min(1000, Number(params.page) || 1));
   const term = params.q?.trim().slice(0, 100);
 
@@ -32,6 +47,7 @@ export async function listProducts(params: ListParams) {
         }
       : {}),
     ...(params.brand ? { brandId: params.brand } : {}),
+    ...(need ? PRODUCT_NEEDS[need].where : {}),
     ...(term
       ? {
           AND: [
@@ -86,6 +102,7 @@ export async function listProducts(params: ListParams) {
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     status,
+    need,
     counts: Object.fromEntries(
       counts.map((c) => [c.status, c._count]),
     ) as Partial<Record<ProductStatus, number>>,

@@ -18,14 +18,8 @@ import { categoryIcon } from "@/config/category-icons";
 import type { BrandRow, CategoryTreeRow } from "@/lib/admin/taxonomy";
 import { moveCategory } from "@/lib/admin/taxonomy-actions";
 import { cn } from "@/lib/utils";
-import {
-  BrandDialog,
-  btn,
-  CategoryDialog,
-  DeleteDialog,
-  input,
-  primary,
-} from "./taxonomy-forms";
+import { btn, input, primary } from "./styles";
+import { BrandDialog, CategoryDialog, DeleteDialog } from "./taxonomy-forms";
 import { thumbUrl } from "./thumb";
 
 const icon =

@@ -9,8 +9,10 @@ import {
   AdminMobileNav,
   AdminSidebarNav,
   AdminSidebarNavShell,
+  ViewStoreButton,
 } from "@/components/admin/admin-nav";
 import { StaffMenu, StaffMenuSkeleton } from "@/components/admin/staff-menu";
+import { getNavCounts } from "@/lib/admin/queries";
 import { getStaffBadge } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
@@ -20,7 +22,10 @@ export const metadata: Metadata = {
 
 function Brand() {
   return (
-    <Link href="/admin" className="flex items-center gap-2.5">
+    <Link
+      href="/admin"
+      className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+    >
       <Image
         src="/logo.png"
         alt=""
@@ -30,10 +35,16 @@ function Brand() {
         loading="eager"
       />
       <span className="leading-tight">
-        <span className="block font-heading text-sm font-bold tracking-wide uppercase">
-          SIRC
+        <span className="block font-heading text-sm font-bold whitespace-nowrap">
+          SIRC Engineering
         </span>
-        <span className="block text-xs text-muted-foreground">Back office</span>
+        <span className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+          <span
+            aria-hidden="true"
+            className="size-1.5 rounded-full bg-emerald-500"
+          />
+          Back office
+        </span>
       </span>
     </Link>
   );
@@ -41,13 +52,19 @@ function Brand() {
 
 /** The nav lists admin-only pages for admins (display only; each page checks the role). */
 async function SidebarNav() {
-  const staff = await getStaffBadge();
-  return <AdminSidebarNav admin={staff?.role === "ADMIN"} />;
+  const [staff, counts] = await Promise.all([getStaffBadge(), getNavCounts()]);
+  return <AdminSidebarNav admin={staff?.role === "ADMIN"} counts={counts} />;
 }
 
 async function MobileNav({ footer }: { footer: ReactNode }) {
-  const staff = await getStaffBadge();
-  return <AdminMobileNav footer={footer} admin={staff?.role === "ADMIN"} />;
+  const [staff, counts] = await Promise.all([getStaffBadge(), getNavCounts()]);
+  return (
+    <AdminMobileNav
+      footer={footer}
+      admin={staff?.role === "ADMIN"}
+      counts={counts}
+    />
+  );
 }
 
 const staffMenu = (
@@ -59,16 +76,19 @@ const staffMenu = (
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-1 bg-muted/30">
-      <aside className="sticky top-0 hidden print:hidden! h-dvh w-60 shrink-0 flex-col border-r bg-background lg:flex">
-        <div className="flex h-16 items-center border-b px-5">
+      <aside className="sticky top-0 hidden print:hidden! h-dvh w-64 shrink-0 flex-col border-r bg-background lg:flex">
+        <div className="flex h-16 shrink-0 items-center justify-between gap-2 pr-3 pl-5">
           <Brand />
+          <ViewStoreButton />
         </div>
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="flex-1 overflow-y-auto px-3 pt-2 pb-4 [scrollbar-width:thin]">
           <Suspense fallback={<AdminSidebarNavShell />}>
             <SidebarNav />
           </Suspense>
         </div>
-        <div className="border-t p-3">{staffMenu}</div>
+        <div className="shrink-0 p-3">
+          <div className="rounded-xl border bg-muted/40 p-2">{staffMenu}</div>
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

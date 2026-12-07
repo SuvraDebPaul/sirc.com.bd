@@ -238,7 +238,7 @@ const products = source.flatMap((p) => {
       includes: p.includes,
       accessories: cleanList(p.accessories),
       documents: toDocuments(p.documents),
-      // DEVELOPMENT ONLY: links to tools.com.bd photos. Replace before launch.
+      // Links to the tools.com.bd photos; run `pnpm images:copy` afterwards to move them to Cloudinary.
       images: images.map((url, sortOrder) => ({ url, alt: p.name, sortOrder })),
     },
   ];

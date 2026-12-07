@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ContentList } from "@/components/admin/content-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { primary } from "@/components/admin/styles";
 import { PageHeader } from "@/components/admin/ui";
 import { listAlbums } from "@/lib/admin/gallery";
 import { POST_STATUSES } from "@/lib/admin/posts";
@@ -17,15 +18,13 @@ type Props = {
 
 export default function GalleryAdminPage(props: Props) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/gallery"
         title="Gallery"
         description="Photo albums on /gallery and in the Resources menu, in display order. An album needs at least one photo to be published."
         actions={
-          <Link
-            href="/admin/gallery/new"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
+          <Link href="/admin/gallery/new" className={primary}>
             <Plus className="size-4" aria-hidden="true" />
             New album
           </Link>

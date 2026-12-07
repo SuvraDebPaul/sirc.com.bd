@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "All products",
   description:
-    "Browse test and measurement instruments from Fluke, Hioki, Megger, FLIR, Testo and more. Prices, specifications and quotations from SIRC Engineering, Bangladesh.",
+    "Browse test and measurement instruments from Fluke, Hioki, Megger, Testo, Extech and more. Prices, specifications and quotations from SIRC Engineering, Bangladesh.",
   alternates: { canonical: "/products" },
 };
 
@@ -114,7 +114,7 @@ export default async function ProductsPage() {
           id="categories"
           eyebrow="Shop by category"
           title="Find the right instrument"
-          text="Fifteen categories, from multimeters and thermal cameras to relay test sets."
+          text={`${tree.length} categories, from multimeters and thermal cameras to relay test sets.`}
         />
         <ul className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {tree.map((category) => (

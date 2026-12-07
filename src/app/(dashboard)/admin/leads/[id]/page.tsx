@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { NoteForm, StatusButtons } from "@/components/admin/record-forms";
+import { btn } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import {
   DetailList,
@@ -45,9 +46,6 @@ async function serviceName(slug: string) {
   return solution?.name ?? slug;
 }
 
-const btn =
-  "inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted";
-
 export default function LeadPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
@@ -72,6 +70,7 @@ async function LeadView({ params }: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/leads/x"
         back={{ href: "/admin/leads", label: "Quote requests" }}
         title={
           <span className="flex flex-wrap items-center gap-3">

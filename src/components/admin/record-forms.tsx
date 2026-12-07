@@ -3,7 +3,7 @@
 "use client";
 
 import { Loader2, Printer } from "lucide-react";
-import { useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef } from "react";
 import {
   type AdminActionState,
   addNote,
@@ -11,6 +11,7 @@ import {
   setOrderStatus,
 } from "@/lib/admin/actions";
 import { cn } from "@/lib/utils";
+import { type ConfirmOptions, useConfirm } from "./confirm-dialog";
 
 type StatusOption = { value: string; label: string; danger?: boolean };
 
@@ -30,6 +31,26 @@ export function StatusButtons({
     kind === "order" ? setOrderStatus : setLeadStatus,
     {},
   );
+  const [confirm, confirmDialog] = useConfirm();
+
+  /** Statuses that ask first (cancelling an order, marking a lead as spam). */
+  const confirmFor = (o: StatusOption): ConfirmOptions =>
+    kind === "order"
+      ? {
+          title: "Cancel order",
+          message: `Mark this order as ${o.label.toLowerCase()}?`,
+          tip: "You can reopen a cancelled order later if the customer changes their mind.",
+          confirmLabel: "Cancel order",
+          cancelLabel: "Keep order",
+          tone: "danger",
+        }
+      : {
+          title: `Mark as ${o.label.toLowerCase()}`,
+          message: `Mark this quote request as ${o.label.toLowerCase()}?`,
+          tip: "You can change its status again at any time.",
+          confirmLabel: `Mark as ${o.label.toLowerCase()}`,
+          tone: "danger",
+        };
 
   if (!options.length) {
     return <p className="text-sm text-muted-foreground">No further changes.</p>;
@@ -41,12 +62,16 @@ export function StatusButtons({
       onSubmit={(e) => {
         const submitter = (e.nativeEvent as SubmitEvent)
           .submitter as HTMLButtonElement | null;
-        if (
-          submitter?.dataset.confirm &&
-          !window.confirm(submitter.dataset.confirm)
-        ) {
-          e.preventDefault();
-        }
+        const option = options.find(
+          (o) => o.danger && o.value === submitter?.value,
+        );
+        if (!option) return;
+        // Ask first; submit the same data (with the clicked status) only after a yes
+        e.preventDefault();
+        const data = new FormData(e.currentTarget, submitter);
+        confirm(confirmFor(option)).then((ok) => {
+          if (ok) startTransition(() => action(data));
+        });
       }}
     >
       <input type="hidden" name="id" value={id} />
@@ -61,11 +86,6 @@ export function StatusButtons({
               value={o.value}
               disabled={pending || isCurrent}
               aria-pressed={current ? isCurrent : undefined}
-              data-confirm={
-                o.danger
-                  ? `Mark this ${kind} as ${o.label.toLowerCase()}?`
-                  : undefined
-              }
               className={cn(
                 "inline-flex h-9 items-center rounded-lg border px-3.5 text-sm font-medium transition-colors disabled:cursor-default",
                 isCurrent
@@ -92,6 +112,7 @@ export function StatusButtons({
           {state.error}
         </p>
       ) : null}
+      {confirmDialog}
     </form>
   );
 }

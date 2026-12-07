@@ -14,6 +14,7 @@ export default function NewSlidePage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/featured/new"
         back={{ href: "/admin/featured", label: "Home slider" }}
         title="Add slide"
         description="The new slide goes at the end; reorder it from the slider list."

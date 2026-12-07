@@ -36,7 +36,7 @@ import {
   useLeaveWarning,
 } from "./content-form-parts";
 import { RichTextEditor } from "./rich-text-editor";
-import { input } from "./taxonomy-forms";
+import { input } from "./styles";
 
 const savedText: Record<SavedKind, string> = {
   draft: "Draft saved. It isn't on the website yet.",
@@ -226,7 +226,9 @@ export function ActivityForm({
         />
 
         <section className="space-y-4 rounded-2xl border bg-background p-5 shadow-xs">
-          <h2 className="text-sm font-semibold">Details</h2>
+          <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
+            Details
+          </h2>
           <Field
             id={id("kind")}
             label="Label"

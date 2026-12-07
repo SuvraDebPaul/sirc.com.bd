@@ -12,6 +12,7 @@ export default function NewAlbumPage() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/gallery/new"
         back={{ href: "/admin/gallery", label: "Gallery" }}
         title="New album"
       />

@@ -34,13 +34,8 @@ import {
 } from "@/lib/admin/staff-actions";
 import { USERNAME_HINT } from "@/lib/auth/identity";
 import { cn } from "@/lib/utils";
-
-const input =
-  "h-10 w-full rounded-lg border bg-background px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive disabled:bg-muted disabled:text-muted-foreground";
-const btn =
-  "inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-60";
-const primary =
-  "inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60";
+import { useConfirm } from "./confirm-dialog";
+import { btn, input, primary } from "./styles";
 
 function Field({
   id,
@@ -358,6 +353,7 @@ export function StaffSecurityTools({
 }) {
   const { pending, error, run } = useAction();
   const [temp, setTemp] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   return (
     <div className="space-y-3">
@@ -368,11 +364,22 @@ export function StaffSecurityTools({
         <button
           type="button"
           disabled={pending}
-          onClick={() => {
+          onClick={async () => {
             if (
-              window.confirm(
-                `Reset ${name}'s password? Their current password stops working and they're signed out everywhere. You'll get a temporary password to give them.`,
-              )
+              await confirm({
+                title: "Reset password",
+                message: (
+                  <>
+                    Reset <strong>{name}</strong>'s password?
+                  </>
+                ),
+                details: [
+                  "Their current password stops working.",
+                  "They're signed out on every device.",
+                  "You'll get a temporary password to give them. They choose their own at the next sign-in.",
+                ],
+                confirmLabel: "Reset password",
+              })
             ) {
               run(
                 () => resetStaffPassword(id),
@@ -388,8 +395,25 @@ export function StaffSecurityTools({
         <button
           type="button"
           disabled={pending || sessions === 0}
-          onClick={() => {
-            if (window.confirm(`Sign ${name} out of all devices?`)) {
+          onClick={async () => {
+            if (
+              await confirm({
+                title: "Sign out everywhere",
+                message: (
+                  <>
+                    Sign <strong>{name}</strong> out of{" "}
+                    {sessions === 1
+                      ? "their device"
+                      : `all ${sessions} devices`}
+                    ?
+                  </>
+                ),
+                details: [
+                  "Their password stays the same; they can sign in again.",
+                ],
+                confirmLabel: "Sign out everywhere",
+              })
+            ) {
               run(() => signOutStaffEverywhere(id));
             }
           }}
@@ -410,6 +434,7 @@ export function StaffSecurityTools({
           {error}
         </p>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }
@@ -427,6 +452,7 @@ export function StaffAccessTools({
   canDelete: boolean;
 }) {
   const { pending, error, run } = useAction();
+  const [confirm, confirmDialog] = useConfirm();
 
   return (
     <div className="space-y-3">
@@ -435,11 +461,23 @@ export function StaffAccessTools({
           <button
             type="button"
             disabled={pending}
-            onClick={() => {
+            onClick={async () => {
               if (
-                window.confirm(
-                  `Deactivate ${name}? They're signed out at once and can't sign in until reactivated. Their name stays on their past work.`,
-                )
+                await confirm({
+                  title: "Deactivate account",
+                  message: (
+                    <>
+                      Deactivate <strong>{name}</strong>'s account?
+                    </>
+                  ),
+                  details: [
+                    "They're signed out at once and can't sign in until reactivated.",
+                    "Their name stays on everything they did.",
+                  ],
+                  tip: "You can reactivate the account later; their old password works again.",
+                  confirmLabel: "Deactivate account",
+                  tone: "danger",
+                })
               ) {
                 run(() => setStaffActive(id, false));
               }
@@ -467,11 +505,21 @@ export function StaffAccessTools({
           <button
             type="button"
             disabled={pending}
-            onClick={() => {
+            onClick={async () => {
               if (
-                window.confirm(
-                  `Delete ${name}'s account permanently? This can't be undone.`,
-                )
+                await confirm({
+                  title: "Delete account",
+                  message: (
+                    <>
+                      This permanently deletes <strong>{name}</strong>'s
+                      account.
+                    </>
+                  ),
+                  tip: "To only stop them signing in, deactivate the account instead.",
+                  irreversible: true,
+                  confirmLabel: "Delete account",
+                  tone: "danger",
+                })
               ) {
                 run(() => deleteStaff(id));
               }
@@ -491,6 +539,7 @@ export function StaffAccessTools({
           {error}
         </p>
       ) : null}
+      {confirmDialog}
     </div>
   );
 }
@@ -511,51 +560,55 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
     <form
       noValidate
       onSubmit={submitKeepingValues(action)}
-      className="max-w-md space-y-4"
+      className="space-y-4"
     >
-      <Field
-        id={`${uid}-current`}
-        label={forced ? "Temporary password" : "Current password"}
-        error={errors.current}
-      >
-        <input
-          id={`${uid}-current`}
-          name="current"
-          type={type}
-          autoComplete="current-password"
-          aria-invalid={Boolean(errors.current)}
-          className={input}
-        />
-      </Field>
-      <Field
-        id={`${uid}-next`}
-        label="New password"
-        error={errors.next}
-        hint="At least 10 characters. A short sentence is easy to remember and hard to guess."
-      >
-        <input
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <Field
+            id={`${uid}-current`}
+            label={forced ? "Temporary password" : "Current password"}
+            error={errors.current}
+          >
+            <input
+              id={`${uid}-current`}
+              name="current"
+              type={type}
+              autoComplete="current-password"
+              aria-invalid={Boolean(errors.current)}
+              className={input}
+            />
+          </Field>
+        </div>
+        <Field
           id={`${uid}-next`}
-          name="next"
-          type={type}
-          autoComplete="new-password"
-          aria-invalid={Boolean(errors.next)}
-          className={input}
-        />
-      </Field>
-      <Field
-        id={`${uid}-confirm`}
-        label="New password again"
-        error={errors.confirm}
-      >
-        <input
+          label="New password"
+          error={errors.next}
+          hint="At least 10 characters. A short sentence is easy to remember and hard to guess."
+        >
+          <input
+            id={`${uid}-next`}
+            name="next"
+            type={type}
+            autoComplete="new-password"
+            aria-invalid={Boolean(errors.next)}
+            className={input}
+          />
+        </Field>
+        <Field
           id={`${uid}-confirm`}
-          name="confirm"
-          type={type}
-          autoComplete="new-password"
-          aria-invalid={Boolean(errors.confirm)}
-          className={input}
-        />
-      </Field>
+          label="New password again"
+          error={errors.confirm}
+        >
+          <input
+            id={`${uid}-confirm`}
+            name="confirm"
+            type={type}
+            autoComplete="new-password"
+            aria-invalid={Boolean(errors.confirm)}
+            className={input}
+          />
+        </Field>
+      </div>
       <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
         <input
           type="checkbox"

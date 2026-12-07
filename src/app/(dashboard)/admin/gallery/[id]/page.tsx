@@ -21,6 +21,7 @@ export default function EditAlbumPage(props: Props) {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
+        section="/admin/gallery/x"
         back={{ href: "/admin/gallery", label: "Gallery" }}
         title="Edit album"
       />
