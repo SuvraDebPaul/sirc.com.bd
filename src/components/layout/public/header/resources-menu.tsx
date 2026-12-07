@@ -2,15 +2,21 @@
 "use client";
 
 import { ArrowRight, ImageIcon } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useLivePosts } from "@/components/content/live-posts";
 import { NavigationMenuLink } from "@/components/ui/navigation-menu";
 import {
-  type GalleryAlbum,
+  type GalleryAlbumLink,
   type ResourceItem,
   resourcesMenu,
 } from "@/config/menus/resources-menu";
+
+/** Built on the server (site-header.tsx) from published activities and albums. */
+export type ResourcesMenuData = {
+  activities: ResourceItem[];
+  albums: GalleryAlbumLink[];
+};
+
 import { cn } from "@/lib/utils";
 import { Column, rowLink } from "./mega-menu";
 
@@ -19,7 +25,10 @@ import { Column, rowLink } from "./mega-menu";
  * Same Column / row styles as the other mega menus, but three independent lists
  * instead of "pick a group on the left".
  */
-export function ResourcesMenu() {
+export function ResourcesMenu({
+  activities: items,
+  albums,
+}: ResourcesMenuData) {
   const { blog, activities, gallery } = resourcesMenu;
   const posts: ResourceItem[] = useLivePosts().latest.map((p) => ({
     title: p.title,
@@ -46,18 +55,30 @@ export function ResourcesMenu() {
         title={activities.title}
         action={<ViewAll href={activities.href} label="All activities" />}
       >
-        <ItemRows items={activities.items} />
+        {items.length ? (
+          <ItemRows items={items} />
+        ) : (
+          <p className="px-5 py-4 text-sm text-muted-foreground">
+            Write-ups are on their way.
+          </p>
+        )}
       </Column>
 
       <Column
         title={gallery.title}
         action={<ViewAll href={gallery.href} label="Open gallery" />}
       >
-        <div className="grid grid-cols-2 gap-3 p-5">
-          {gallery.albums.map((album) => (
-            <AlbumTile key={album.href} album={album} />
-          ))}
-        </div>
+        {albums.length ? (
+          <div className="grid grid-cols-2 gap-3 p-5">
+            {albums.map((album) => (
+              <AlbumTile key={album.href} album={album} />
+            ))}
+          </div>
+        ) : (
+          <p className="px-5 py-4 text-sm text-muted-foreground">
+            Photos coming soon.
+          </p>
+        )}
       </Column>
     </div>
   );
@@ -99,7 +120,7 @@ function ItemRows({ items }: { items: ResourceItem[] }) {
 }
 
 /** Photo tile, or a neutral placeholder until a real photo is added. */
-function AlbumTile({ album }: { album: GalleryAlbum }) {
+function AlbumTile({ album }: { album: GalleryAlbumLink }) {
   return (
     <NavigationMenuLink
       asChild
@@ -108,12 +129,12 @@ function AlbumTile({ album }: { album: GalleryAlbum }) {
       <Link href={album.href} prefetch={false}>
         <span className="relative block aspect-4/3 bg-muted">
           {album.image ? (
-            <Image
+            // biome-ignore lint/performance/noImgElement: already sized by Cloudinary on the server
+            <img
               src={album.image}
               alt=""
-              fill
-              sizes="200px"
-              className="object-cover transition-transform group-hover:scale-105"
+              loading="lazy"
+              className="absolute inset-0 size-full object-cover transition-transform group-hover:scale-105"
             />
           ) : (
             <ImageIcon

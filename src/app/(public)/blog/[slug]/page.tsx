@@ -10,7 +10,8 @@ import { ContentSkeleton } from "@/components/content/content-skeleton";
 import { ContactCard } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { siteConfig } from "@/config/site";
+import { JsonLd } from "@/components/seo/json-ld";
+import { absoluteUrl, siteConfig } from "@/config/site";
 import { formatPostDate } from "@/lib/content/dates";
 import { getPublishedPost, getPublishedPosts } from "@/lib/content/posts";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
@@ -183,24 +184,26 @@ function ArticleJsonLd({
   image: string | null;
   slug: string;
 }) {
-  const data = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: title,
-    description: excerpt,
-    datePublished: date,
-    dateModified: modified,
-    ...(image ? { image } : {}),
-    url: `${siteConfig.url}/blog/${slug}`,
-    author: { "@type": "Organization", name: siteConfig.name },
-    publisher: { "@type": "Organization", name: siteConfig.name },
+  const url = absoluteUrl(`/blog/${slug}`);
+  const organization = {
+    "@type": "Organization",
+    "@id": absoluteUrl("/#organization"),
+    name: siteConfig.name,
+    logo: { "@type": "ImageObject", url: absoluteUrl("/logo.png") },
   };
   return (
-    <script
-      type="application/ld+json"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD must be inline; "<" is escaped
-      dangerouslySetInnerHTML={{
-        __html: JSON.stringify(data).replace(/</g, "\\u003c"),
+    <JsonLd
+      data={{
+        "@type": "BlogPosting",
+        headline: title,
+        description: excerpt,
+        datePublished: date,
+        dateModified: modified,
+        image: image ?? undefined,
+        url,
+        mainEntityOfPage: url,
+        author: organization,
+        publisher: organization,
       }}
     />
   );

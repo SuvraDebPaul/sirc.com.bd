@@ -3,25 +3,14 @@
 // /blog; "Unpublish" takes it down again. Only admins see Delete.
 "use client";
 
+import { Trash2 } from "lucide-react";
 import {
-  Check,
-  ExternalLink,
-  ImagePlus,
-  Link2,
-  Loader2,
-  Trash2,
-  X,
-} from "lucide-react";
-import Link from "next/link";
-import {
-  type ReactNode,
   startTransition,
   useActionState,
   useEffect,
   useId,
   useRef,
   useState,
-  useTransition,
 } from "react";
 import { toSlug } from "@/config/site";
 import {
@@ -33,45 +22,19 @@ import {
 } from "@/lib/admin/post-actions";
 import type { PostForEdit } from "@/lib/admin/posts";
 import { emptyDoc, imagesOf } from "@/lib/content/rich-text";
-import {
-  MAX_UPLOAD_BYTES,
-  uploadToCloudinary,
-} from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
-import { Dialog } from "./dialog";
+import {
+  CoverField,
+  DeleteDialog,
+  Field,
+  type SavedKind,
+  StatusCard,
+  useLeaveWarning,
+} from "./content-form-parts";
 import { RichTextEditor } from "./rich-text-editor";
-import { btn, input, primary } from "./taxonomy-forms";
-import { thumbUrl } from "./thumb";
+import { input } from "./taxonomy-forms";
 
-function Field({
-  id,
-  label,
-  error,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      {children}
-      {error ? (
-        <p className="text-sm text-destructive">{error}</p>
-      ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-    </div>
-  );
-}
-
-const savedText: Record<NonNullable<PostFormState["saved"]>, string> = {
+const savedText: Record<SavedKind, string> = {
   draft: "Draft saved. It isn't on the website yet.",
   published: "Published. It's on the blog now.",
   unpublished: "Unpublished. It's no longer on the website.",
@@ -115,6 +78,7 @@ export function PostForm({
   useEffect(() => {
     if (!state.ok || !formRef.current) return;
     setDirty(false);
+    if (state.slug) setSlug(state.slug);
     const body = formRef.current.elements.namedItem("body");
     let kept: string[] = [];
     try {
@@ -132,13 +96,7 @@ export function PostForm({
     if (unused.length) void discardPostImages(unused);
   }, [state, cover]);
 
-  // Warn before leaving with unsaved changes
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useLeaveWarning(dirty);
 
   const getTicket = () => getPostImageTicket(slug || title || "draft");
   const touch = () => setDirty(true);
@@ -229,6 +187,7 @@ export function PostForm({
           <RichTextEditor
             id={id("body")}
             name="body"
+            label="Article text"
             initial={post?.body ?? emptyDoc()}
             invalid={Boolean(errors.body)}
             getTicket={getTicket}
@@ -247,97 +206,16 @@ export function PostForm({
       </div>
 
       <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-        <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">Status</h2>
-            <span
-              className={cn(
-                "rounded-full px-2.5 py-0.5 text-xs font-medium",
-                published
-                  ? "bg-emerald-50 text-emerald-700"
-                  : "bg-amber-50 text-amber-700",
-              )}
-            >
-              {published ? "Published" : "Draft"}
-            </span>
-          </div>
-          {published ? (
-            <>
-              <button
-                type="submit"
-                name="intent"
-                value="save"
-                disabled={pending}
-                className={cn(primary, "w-full justify-center")}
-              >
-                {pending ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : null}
-                Save changes
-              </button>
-              <button
-                type="submit"
-                name="intent"
-                value="unpublish"
-                disabled={pending}
-                className={cn(btn, "h-10 w-full justify-center")}
-              >
-                Unpublish
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="submit"
-                name="intent"
-                value="publish"
-                disabled={pending}
-                className={cn(primary, "w-full justify-center")}
-              >
-                {pending ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : null}
-                Publish
-              </button>
-              <button
-                type="submit"
-                name="intent"
-                value="save"
-                disabled={pending}
-                className={cn(btn, "h-10 w-full justify-center")}
-              >
-                Save draft
-              </button>
-            </>
-          )}
-          {state.error && !pending ? (
-            <p role="alert" className="text-sm text-destructive">
-              {state.error}
-            </p>
-          ) : state.saved && !pending ? (
-            <output className="flex items-start gap-1.5 text-sm text-emerald-700">
-              <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {savedText[state.saved]}
-            </output>
-          ) : created && !dirty ? (
-            <output className="flex items-start gap-1.5 text-sm text-emerald-700">
-              <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {published ? savedText.published : savedText.draft}
-            </output>
-          ) : dirty ? (
-            <p className="text-xs text-amber-700">Unsaved changes</p>
-          ) : null}
-          {published && post ? (
-            <Link
-              href={`/blog/${post.slug}`}
-              target="_blank"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-            >
-              <ExternalLink className="size-4" aria-hidden="true" />
-              View on the website
-            </Link>
-          ) : null}
-        </section>
+        <StatusCard
+          published={published}
+          pending={pending}
+          error={state.error}
+          saved={state.saved}
+          savedText={savedText}
+          created={created}
+          dirty={dirty}
+          viewHref={post ? `/blog/${post.slug}` : undefined}
+        />
 
         <section className="space-y-4 rounded-2xl border bg-background p-5 shadow-xs">
           <h2 className="text-sm font-semibold">Details</h2>
@@ -412,6 +290,7 @@ export function PostForm({
         <CoverField
           value={cover}
           error={errors.coverImage}
+          hint="Shown at the top of the article and in link previews. Landscape, about 1600 × 900."
           getTicket={getTicket}
           onChange={(url) => {
             setCover(url);
@@ -439,146 +318,6 @@ export function PostForm({
   );
 }
 
-function CoverField({
-  value,
-  error,
-  getTicket,
-  onChange,
-  onUploaded,
-}: {
-  value: string;
-  error?: string;
-  getTicket: () => ReturnType<typeof getPostImageTicket>;
-  onChange: (url: string) => void;
-  onUploaded: (url: string) => void;
-}) {
-  const [link, setLink] = useState("");
-  const [status, setStatus] = useState<string | null>(null);
-  const [broken, setBroken] = useState(false);
-  const [busy, start] = useTransition();
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const use = (url: string) => {
-    setBroken(false);
-    onChange(url);
-  };
-  const upload = (file: File) =>
-    start(async () => {
-      setStatus(null);
-      try {
-        if (!file.type.startsWith("image/"))
-          throw new Error("Choose an image file.");
-        if (file.size > MAX_UPLOAD_BYTES)
-          throw new Error("The image is over 10 MB.");
-        const ticket = await getTicket();
-        if ("error" in ticket) throw new Error(ticket.error);
-        const res = await uploadToCloudinary(file, ticket, (p) =>
-          setStatus(`Uploading… ${p}%`),
-        );
-        onUploaded(res.secure_url);
-        use(res.secure_url);
-        setStatus(null);
-      } catch (e) {
-        setStatus(e instanceof Error ? e.message : "Upload failed.");
-      }
-    });
-  const applyLink = () => {
-    if (!link.trim()) return;
-    use(link.trim());
-    setLink("");
-  };
-
-  return (
-    <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
-      <h2 className="text-sm font-semibold">Cover photo (optional)</h2>
-      <input type="hidden" name="coverImage" value={value} />
-      <div className="grid aspect-[16/9] place-items-center overflow-hidden rounded-lg border bg-muted/30">
-        {value && !broken ? (
-          // biome-ignore lint/performance/noImgElement: admin preview of any image source
-          <img
-            src={thumbUrl(value, 640)}
-            alt="Cover preview"
-            onError={() => setBroken(true)}
-            className="size-full object-cover"
-          />
-        ) : (
-          <span className="px-4 text-center text-xs text-muted-foreground">
-            {broken ? "This image can't be loaded." : "No cover photo"}
-          </span>
-        )}
-      </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/png,image/webp,image/avif,image/jpeg"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) upload(file);
-        }}
-      />
-      <span className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => fileRef.current?.click()}
-          className={cn(btn, "flex-1 justify-center")}
-        >
-          {busy ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <ImagePlus className="size-4" aria-hidden="true" />
-          )}
-          {value ? "Replace" : "Upload"}
-        </button>
-        {value ? (
-          <button type="button" onClick={() => use("")} className={btn}>
-            <X className="size-4" aria-hidden="true" />
-            Remove
-          </button>
-        ) : null}
-      </span>
-      <span className="flex gap-2">
-        <input
-          type="url"
-          aria-label="Cover photo link"
-          placeholder="…or paste a link (https://)"
-          value={link}
-          onChange={(e) => setLink(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              applyLink();
-            }
-          }}
-          className={cn(input, "h-9 min-w-0 flex-1")}
-        />
-        <button
-          type="button"
-          disabled={!link.trim()}
-          onClick={applyLink}
-          className={btn}
-          aria-label="Use this link"
-        >
-          <Link2 className="size-4" aria-hidden="true" />
-        </button>
-      </span>
-      <p
-        role={error ? "alert" : "status"}
-        className={cn(
-          "text-xs",
-          error ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {error ??
-          status ??
-          "Shown at the top of the article and in link previews. Landscape, about 1600 × 900."}
-      </p>
-    </section>
-  );
-}
-
 function DeletePostDialog({
   post,
   onClose,
@@ -586,51 +325,23 @@ function DeletePostDialog({
   post: PostForEdit;
   onClose: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
   return (
-    <Dialog title="Delete article" onClose={onClose}>
-      <div className="space-y-4">
-        <p className="text-sm">
-          This permanently deletes <strong>{post.title}</strong> and the photos
-          uploaded into it.
-          {post.status === "PUBLISHED"
-            ? " It disappears from the blog straight away."
-            : null}{" "}
-          This can't be undone.
-        </p>
-        <p className="text-sm text-muted-foreground">
-          To take it off the website but keep it, use Unpublish instead.
-        </p>
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
-        <div className="flex justify-end gap-3 border-t pt-4">
-          <button type="button" onClick={onClose} className={btn}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              start(async () => {
-                const res = await deletePost(post.id);
-                if (res?.error) setError(res.error);
-              })
-            }
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-destructive px-5 text-sm font-medium text-white hover:bg-destructive/90 disabled:opacity-50"
-          >
-            {pending ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="size-4" aria-hidden="true" />
-            )}
-            Delete article
-          </button>
-        </div>
-      </div>
-    </Dialog>
+    <DeleteDialog
+      title="Delete article"
+      onDelete={() => deletePost(post.id)}
+      onClose={onClose}
+    >
+      <p className="text-sm">
+        This permanently deletes <strong>{post.title}</strong> and the photos
+        uploaded into it.
+        {post.status === "PUBLISHED"
+          ? " It disappears from the blog straight away."
+          : null}{" "}
+        This can&apos;t be undone.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        To take it off the website but keep it, use Unpublish instead.
+      </p>
+    </DeleteDialog>
   );
 }

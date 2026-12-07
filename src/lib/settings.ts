@@ -9,18 +9,22 @@ import {
   deliveryAreas,
 } from "@/config/commerce";
 import {
+  type CompanyDetails,
   type ContactDetails,
+  defaultCompany,
   defaultContact,
   type SocialKey,
   type SocialLink,
   socialNetworks,
   telNumber,
 } from "@/config/site";
+import { sanitizePairs } from "@/lib/content/pairs";
 import { prisma } from "@/lib/prisma";
 import type { SiteSettings as SettingsRow } from "../../generated/prisma/client";
 
 export type SiteSettings = {
   contact: ContactDetails;
+  company: CompanyDetails;
   delivery: DeliverySettings;
   /** Only the networks with a link. */
   social: SocialLink[];
@@ -52,6 +56,20 @@ export function deliveryFromRow(row: SettingsRow): DeliverySettings {
   };
 }
 
+/** Company facts as saved (empty values stay empty: they hide that detail). */
+export function companyFromRow(row: SettingsRow): CompanyDetails {
+  return {
+    legalName: row.legalName,
+    foundedYear: row.foundedYear,
+    mapUrl: row.mapUrl,
+    tradeLicence: row.tradeLicence,
+    stats: sanitizePairs(row.aboutStats, { max: 6, title: 20, body: 60 }).map(
+      (s) => ({ value: s.title, label: s.body }),
+    ),
+    values: sanitizePairs(row.aboutValues, { max: 8, title: 80, body: 300 }),
+  };
+}
+
 /** Every network's link ("" when not set). */
 export function socialFromRow(row: SettingsRow | null) {
   const saved = asRecord(row?.socialLinks);
@@ -70,7 +88,12 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 
   const row = await prisma.siteSettings.findUnique({ where: { id: 1 } });
   if (!row)
-    return { contact: defaultContact, delivery: defaultDelivery, social: [] };
+    return {
+      contact: defaultContact,
+      company: defaultCompany,
+      delivery: defaultDelivery,
+      social: [],
+    };
 
   const social = socialFromRow(row);
   return {
@@ -82,6 +105,7 @@ export async function getSiteSettings(): Promise<SiteSettings> {
       address: row.address,
       hours: row.hours,
     },
+    company: companyFromRow(row),
     delivery: deliveryFromRow(row),
     social: socialNetworks.flatMap((n) =>
       social[n.key] ? [{ ...n, href: social[n.key] }] : [],

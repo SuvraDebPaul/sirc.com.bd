@@ -13,15 +13,21 @@ import {
   NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu";
-import { industriesMenu } from "@/config/menus/industries-menu";
+import {
+  buildIndustriesMenu,
+  type IndustrySummary,
+} from "@/config/menus/industries-menu";
 import { buildProductsMenu } from "@/config/menus/products-menu";
-import { solutionsMenu } from "@/config/menus/solutions-menu";
+import {
+  buildSolutionsMenu,
+  type SolutionSummary,
+} from "@/config/menus/solutions-menu";
 import { primaryLinks } from "@/config/site";
 import type { CatalogMenuItem } from "@/lib/catalog/menu";
 import { cn } from "@/lib/utils";
 import { Container } from "../../container";
 import { MegaMenu } from "./mega-menu";
-import { ResourcesMenu } from "./resources-menu";
+import { ResourcesMenu, type ResourcesMenuData } from "./resources-menu";
 
 /**
  * Full-width "attached" panel: spans the whole screen (positioned against the sticky
@@ -47,6 +53,9 @@ const megaPanel = cn(
 /** Dropdowns in menu-bar order. Plain links (Contact) come after, from `primaryLinks`. */
 function dropdownsFor(
   catalog: CatalogMenuItem[],
+  solutions: SolutionSummary[],
+  industries: IndustrySummary[],
+  resources: ResourcesMenuData,
 ): { label: string; icon?: LucideIcon; content: ReactNode }[] {
   return [
     {
@@ -54,15 +63,40 @@ function dropdownsFor(
       icon: LayoutGrid,
       content: <MegaMenu menu={buildProductsMenu(catalog)} />,
     },
-    { label: "Solutions", content: <MegaMenu menu={solutionsMenu} /> },
-    { label: "Industries", content: <MegaMenu menu={industriesMenu} /> },
-    { label: "Resources", content: <ResourcesMenu /> },
+    {
+      label: "Solutions",
+      content: <MegaMenu menu={buildSolutionsMenu(solutions, catalog)} />,
+    },
+    {
+      label: "Industries",
+      content: (
+        <MegaMenu menu={buildIndustriesMenu(industries, catalog, solutions)} />
+      ),
+    },
+    { label: "Resources", content: <ResourcesMenu {...resources} /> },
   ];
 }
 
-/** `catalog`: live categories from the database (lib/catalog/menu.ts). */
-export function DesktopNav({ catalog }: { catalog: CatalogMenuItem[] }) {
-  const dropdowns = useMemo(() => dropdownsFor(catalog), [catalog]);
+/**
+ * Live data from the database: `catalog` (lib/catalog/menu.ts), `solutions`
+ * (lib/content/solutions.ts), `industries` (lib/content/industries.ts) and `resources`
+ * (activities and gallery albums, built in site-header.tsx).
+ */
+export function DesktopNav({
+  catalog,
+  solutions,
+  industries,
+  resources,
+}: {
+  catalog: CatalogMenuItem[];
+  solutions: SolutionSummary[];
+  industries: IndustrySummary[];
+  resources: ResourcesMenuData;
+}) {
+  const dropdowns = useMemo(
+    () => dropdownsFor(catalog, solutions, industries, resources),
+    [catalog, solutions, industries, resources],
+  );
   return (
     <NavigationMenu
       aria-label="Main"

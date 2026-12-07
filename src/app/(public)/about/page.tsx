@@ -1,23 +1,27 @@
 // src/app/(public)/about/page.tsx
 // Company page. Figures come from the live catalogue; anything else about the business
-// (founding year, headline numbers) is in content/company.ts and hidden while empty.
+// (name, founding year, headline figures, values) is edited on /admin/settings and hidden
+// while empty.
 import {
   BadgeCheck,
   Building2,
   FileCheck2,
   HardHat,
   LifeBuoy,
+  Wrench,
 } from "lucide-react";
 import type { Metadata } from "next";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { ContactCard, LinkCard, PillLinks } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
-import { industriesMenu } from "@/config/menus/industries-menu";
+import { iconByName } from "@/config/category-icons";
+import { industryHref } from "@/config/menus/industries-menu";
 import { brandHref, siteConfig } from "@/config/site";
-import { company, companyStats, values } from "@/content/company";
-import { serviceHref, services } from "@/content/services";
 import { getBrands, getCatalogStats } from "@/lib/catalog/data";
+import { getPublishedIndustries } from "@/lib/content/industries";
+import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { getSiteSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
   title: "About us",
@@ -29,7 +33,14 @@ export const metadata: Metadata = {
 const valueIcons = [BadgeCheck, HardHat, FileCheck2, LifeBuoy];
 
 export default async function AboutPage() {
-  const [stats, brands] = await Promise.all([getCatalogStats(), getBrands()]);
+  const [stats, brands, services, industries, { company }] = await Promise.all([
+    getCatalogStats(),
+    getBrands(),
+    getPublishedServices(),
+    getPublishedIndustries(),
+    getSiteSettings(),
+  ]);
+  const values = company.values;
   const topBrands = [...brands].sort((a, b) => b.count - a.count).slice(0, 16);
 
   return (
@@ -42,7 +53,7 @@ export default async function AboutPage() {
           </HeroIconBadge>
         }
         eyebrow="About us"
-        title={`About ${company.legalName}`}
+        title={`About ${company.legalName || siteConfig.name}`}
         description={siteConfig.description}
         stats={[
           ...(company.foundedYear
@@ -50,7 +61,7 @@ export default async function AboutPage() {
             : []),
           { value: stats.products, label: "Instruments" },
           { value: stats.brands, label: "Brands" },
-          ...companyStats,
+          ...company.stats,
         ]}
       />
 
@@ -76,30 +87,34 @@ export default async function AboutPage() {
           />
         </aside>
 
-        <section aria-labelledby="values" className="min-w-0">
-          <h2
-            id="values"
-            className="font-heading text-xl font-semibold tracking-tight sm:text-2xl"
-          >
-            What you can expect from us
-          </h2>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-            {values.map((v, i) => {
-              const Icon = valueIcons[i % valueIcons.length];
-              return (
-                <li key={v.title} className="rounded-2xl border bg-card p-5">
-                  <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                    <Icon className="size-5" aria-hidden="true" />
-                  </span>
-                  <h3 className="mt-4 font-heading font-semibold">{v.title}</h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                    {v.body}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        {values.length ? (
+          <section aria-labelledby="values" className="min-w-0">
+            <h2
+              id="values"
+              className="font-heading text-xl font-semibold tracking-tight sm:text-2xl"
+            >
+              What you can expect from us
+            </h2>
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+              {values.map((v, i) => {
+                const Icon = valueIcons[i % valueIcons.length];
+                return (
+                  <li key={v.title} className="rounded-2xl border bg-card p-5">
+                    <span className="grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+                      <Icon className="size-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-4 font-heading font-semibold">
+                      {v.title}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                      {v.body}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
       </Container>
 
       <section
@@ -118,7 +133,7 @@ export default async function AboutPage() {
               <li key={s.slug}>
                 <LinkCard
                   href={serviceHref(s.slug)}
-                  icon={s.icon}
+                  icon={iconByName(s.icon, Wrench)}
                   title={s.title}
                   text={s.summary}
                 />
@@ -138,9 +153,9 @@ export default async function AboutPage() {
           />
           <div className="mt-6">
             <PillLinks
-              links={industriesMenu.groups.map((g) => ({
-                label: g.name,
-                href: g.href,
+              links={industries.map((i) => ({
+                label: i.name,
+                href: industryHref(i.slug),
               }))}
             />
           </div>

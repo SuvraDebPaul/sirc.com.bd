@@ -36,8 +36,9 @@ import {
 import { ProductTabs } from "@/components/catalog/product-tabs";
 import { StockBadge } from "@/components/catalog/stock-badge";
 import { Container } from "@/components/layout/container";
+import { JsonLd } from "@/components/seo/json-ld";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
-import { siteConfig, whatsappLink } from "@/config/site";
+import { absoluteUrl, siteConfig, whatsappLink } from "@/config/site";
 import {
   getPrerenderProductSlugs,
   getProduct,
@@ -402,38 +403,40 @@ function Assurances() {
   );
 }
 
-/** Structured data so search engines can show price and availability. */
+/** Structured data so search engines can show photos, price and availability. */
 function ProductJsonLd({ product }: { product: ProductDetail }) {
-  const data = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.name,
-    sku: product.sku ?? undefined,
-    model: product.model ?? undefined,
-    brand: product.brand
-      ? { "@type": "Brand", name: product.brand.name }
-      : undefined,
-    category: product.category.name,
-    url: `${siteConfig.url}/product/${product.slug}`,
-    offers:
-      product.priceMode === "FIXED" && product.price
-        ? {
-            "@type": "Offer",
-            priceCurrency: "BDT",
-            price: product.price,
-            availability:
-              product.stockStatus === "IN_STOCK"
-                ? "https://schema.org/InStock"
-                : "https://schema.org/BackOrder",
-          }
-        : undefined,
-  };
+  const url = absoluteUrl(`/product/${product.slug}`);
   return (
-    <script
-      type="application/ld+json"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD must be inline; "<" is escaped
-      dangerouslySetInnerHTML={{
-        __html: JSON.stringify(data).replace(/</g, "\\u003c"),
+    <JsonLd
+      data={{
+        "@type": "Product",
+        name: product.name,
+        description: product.summary ?? undefined,
+        image: product.images.map((i) => i.url),
+        sku: product.sku ?? undefined,
+        mpn: product.model ?? undefined,
+        model: product.model ?? undefined,
+        brand: product.brand
+          ? { "@type": "Brand", name: product.brand.name }
+          : undefined,
+        category: product.trail.map((t) => t.name).join(" > "),
+        url,
+        // A price only when it's shown; "price on request" products have no offer
+        offers:
+          product.priceMode === "FIXED" && product.price
+            ? {
+                "@type": "Offer",
+                url,
+                priceCurrency: "BDT",
+                price: product.price,
+                itemCondition: "https://schema.org/NewCondition",
+                availability:
+                  product.stockStatus === "IN_STOCK"
+                    ? "https://schema.org/InStock"
+                    : "https://schema.org/BackOrder",
+                seller: { "@id": absoluteUrl("/#organization") },
+              }
+            : undefined,
       }}
     />
   );

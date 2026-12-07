@@ -14,8 +14,6 @@ import {
   Panel,
   StatusBadge,
 } from "@/components/admin/ui";
-import { solutionsMenu } from "@/config/menus/solutions-menu";
-import { getService } from "@/content/services";
 import { formatDateTime, formatPhone, whatsappTo } from "@/lib/admin/format";
 import {
   contactPreferenceName,
@@ -25,6 +23,7 @@ import {
 } from "@/lib/admin/labels";
 import { getActivities, getLead, otherLeadsFor } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
+import { prisma } from "@/lib/prisma";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -32,10 +31,19 @@ export const metadata: Metadata = { title: "Quote request" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const serviceName = (slug: string) =>
-  getService(slug)?.title ??
-  solutionsMenu.groups.find((g) => g.slug === slug)?.name ??
-  slug;
+/** A core service or solution area (drafts included), else the raw value. */
+async function serviceName(slug: string) {
+  const service = await prisma.service.findUnique({
+    where: { slug },
+    select: { title: true },
+  });
+  if (service) return service.title;
+  const solution = await prisma.solution.findUnique({
+    where: { slug },
+    select: { name: true },
+  });
+  return solution?.name ?? slug;
+}
 
 const btn =
   "inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted";
@@ -55,9 +63,10 @@ async function LeadView({ params }: Props) {
   const lead = await getLead(id);
   if (!lead) notFound();
 
-  const [activities, others] = await Promise.all([
+  const [activities, others, service] = await Promise.all([
     getActivities("LEAD", lead.id),
     otherLeadsFor(lead.phone, lead.id),
+    lead.service ? serviceName(lead.service) : null,
   ]);
 
   return (
@@ -172,7 +181,7 @@ async function LeadView({ params }: Props) {
                 items={[
                   {
                     label: "Service",
-                    value: lead.service ? serviceName(lead.service) : null,
+                    value: service,
                   },
                   {
                     label: "Category",

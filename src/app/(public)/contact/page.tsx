@@ -5,9 +5,8 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
-import { industriesMenu } from "@/config/menus/industries-menu";
 import { whatsappLink } from "@/config/site";
-import { company } from "@/content/company";
+import { getPublishedIndustries } from "@/lib/content/industries";
 import { getSiteSettings } from "@/lib/settings";
 import { QuoteForm } from "../request-quote/quote-form";
 
@@ -23,7 +22,7 @@ type Props = {
 };
 
 export default async function ContactPage({ searchParams }: Props) {
-  const { contact } = await getSiteSettings();
+  const { contact, company } = await getSiteSettings();
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
   return (
@@ -63,7 +62,7 @@ export default async function ContactPage({ searchParams }: Props) {
           <Channel
             icon={<MapPin />}
             title="Address"
-            text={company.addressLines.join(", ")}
+            text={contact.address}
             href={company.mapUrl || undefined}
             external
           />
@@ -86,7 +85,9 @@ export default async function ContactPage({ searchParams }: Props) {
 async function ContactForm({ searchParams }: Props) {
   const { industry } = await searchParams;
   const slug = Array.isArray(industry) ? industry[0] : industry;
-  const name = industriesMenu.groups.find((g) => g.slug === slug)?.name;
+  const name = slug
+    ? (await getPublishedIndustries()).find((i) => i.slug === slug)?.name
+    : undefined;
   return (
     <QuoteForm
       defaultMessage={

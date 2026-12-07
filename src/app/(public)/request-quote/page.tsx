@@ -10,10 +10,10 @@ import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { productHref } from "@/components/catalog/product-card";
 import { ProductImage } from "@/components/catalog/product-image";
 import { Container } from "@/components/layout/container";
-import { solutionsMenu } from "@/config/menus/solutions-menu";
 import { whatsappLink } from "@/config/site";
-import { getService } from "@/content/services";
 import { getCategoryTree, getProduct } from "@/lib/catalog/data";
+import { getPublishedServices } from "@/lib/content/services";
+import { getPublishedSolutions } from "@/lib/content/solutions";
 import { getSiteSettings } from "@/lib/settings";
 import { type QuoteContext, QuoteForm } from "./quote-form";
 
@@ -149,9 +149,11 @@ async function QuoteArea({ searchParams }: Props) {
   const categorySlug = first(params.category);
   const serviceSlug = first(params.service);
 
-  const [product, tree] = await Promise.all([
+  const [product, tree, solutions, services] = await Promise.all([
     productSlug ? getProduct(productSlug) : null,
     categorySlug ? getCategoryTree() : null,
+    serviceSlug ? getPublishedSolutions() : null,
+    serviceSlug ? getPublishedServices() : null,
   ]);
 
   // Only keep context we can actually name; unknown slugs fall back to a general request
@@ -161,8 +163,8 @@ async function QuoteArea({ searchParams }: Props) {
         .find((c) => c.slug === categorySlug)
     : undefined;
   const serviceName = serviceSlug
-    ? (getService(serviceSlug)?.title ??
-      solutionsMenu.groups.find((g) => g.slug === serviceSlug)?.name)
+    ? (services?.find((s) => s.slug === serviceSlug)?.title ??
+      solutions?.find((s) => s.slug === serviceSlug)?.name)
     : undefined;
 
   const context: QuoteContext = product

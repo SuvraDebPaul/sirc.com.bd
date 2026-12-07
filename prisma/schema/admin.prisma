@@ -9,21 +9,21 @@ enum StaffRole {
 }
 
 model Staff {
-  id           String    @id @default(uuid(7))
-  name         String
+  id                 String    @id @default(uuid(7))
+  name               String
   /// Sign in with either the username or the email; an account needs at least one
   /// (CHECK staff_username_or_email). Both stored lower-case.
-  username     String?   @unique
-  email        String?   @unique
+  username           String?   @unique
+  email              String?   @unique
   /// scrypt$N$r$p$salt$hash (see src/lib/auth/password.ts).
-  passwordHash String
-  role         StaffRole @default(STAFF)
+  passwordHash       String
+  role               StaffRole @default(STAFF)
   /// Inactive accounts cannot sign in and their sessions stop working.
-  isActive     Boolean   @default(true)
+  isActive           Boolean   @default(true)
   /// Set when an admin creates the account or resets its password: the person must choose
   /// their own password before using the back office.
-  mustChangePassword Boolean @default(false)
-  lastLoginAt  DateTime?
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
 
   sessions   StaffSession[]
   activities Activity[]
@@ -107,6 +107,18 @@ model SiteSettings {
   freeDeliveryFrom Int?
   /// { facebook, linkedin, x, instagram, youtube }: profile links, "" hides an icon.
   socialLinks      Json
+  /// Registered company name, used in page titles, policies and search results.
+  legalName        String   @default("")
+  /// e.g. "2015"; empty hides the "Since" figure on the About page.
+  foundedYear      String   @default("")
+  /// Google Maps link for "Get directions"; empty hides the button.
+  mapUrl           String   @default("")
+  /// Trade licence / BIN, shown under the policies and in the footer when set.
+  tradeLicence     String   @default("")
+  /// [{ title: value, body: label }] headline figures on the About page, e.g. "500+" / "Instruments calibrated a year".
+  aboutStats       Json     @default("[]")
+  /// [{ title, body }] the "Why SIRC" cards on the About page.
+  aboutValues      Json     @default("[]")
   updatedAt        DateTime @updatedAt
   updatedById      String?
 

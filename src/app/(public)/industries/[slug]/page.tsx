@@ -1,5 +1,8 @@
 // src/app/(public)/industries/[slug]/page.tsx
+// One industry, written in the back office (/admin/industries). Static; refreshed when the
+// industry (or a solution, service or article it links to) is saved.
 
+import { Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,31 +15,49 @@ import {
   PillLinks,
   Section,
 } from "@/components/content/parts";
+import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { resolveStory } from "@/config/menu-features";
-import { industriesMenu } from "@/config/menus/industries-menu";
-import { solutionsMenu } from "@/config/menus/solutions-menu";
-import { industryCopy } from "@/content/industries";
-import { getService, serviceHref } from "@/content/services";
-import { solutionCopy } from "@/content/solutions";
+import { iconByName } from "@/config/category-icons";
+import { fallbackFeatures, resolveStory } from "@/config/menu-features";
+import {
+  industryHref,
+  industryIcon,
+  productRefLinks,
+} from "@/config/menus/industries-menu";
+import { solutionHref, solutionIcon } from "@/config/menus/solutions-menu";
+import { getCatalogMenu } from "@/lib/catalog/menu";
+import {
+  getPublishedIndustries,
+  getPublishedIndustry,
+} from "@/lib/content/industries";
 import { getLivePosts } from "@/lib/content/posts";
+import { isEmptyDoc } from "@/lib/content/rich-text";
+import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { getPublishedSolutions } from "@/lib/content/solutions";
+import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 
 type Props = { params: Promise<{ slug: string }> };
 
-const findIndustry = (slug: string) =>
-  industriesMenu.groups.find((g) => g.slug === slug);
-
-export function generateStaticParams() {
-  return industriesMenu.groups.map((g) => ({ slug: g.slug }));
+export async function generateStaticParams() {
+  const industries = await getPublishedIndustries();
+  // At least one entry is required; an unknown slug renders the not-found page
+  return industries.length
+    ? industries.map((i) => ({ slug: i.slug }))
+    : [{ slug: "coming-soon" }];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const industry = findIndustry((await params).slug);
-  if (!industry) return { title: "Not found" };
+  const industry = await getPublishedIndustry((await params).slug);
+  if (!industry) return { title: "Not found", robots: { index: false } };
   return {
     title: `${industry.name}: instruments and services`,
-    description: industryCopy[industry.slug]?.summary,
-    alternates: { canonical: industry.href },
+    description: industry.summary,
+    alternates: { canonical: industryHref(industry.slug) },
+    openGraph: {
+      title: industry.name,
+      description: industry.summary,
+      ...(industry.coverImage ? { images: [industry.coverImage] } : {}),
+    },
   };
 }
 
@@ -49,19 +70,32 @@ export default function IndustryPage({ params }: Props) {
   );
 }
 
-async function IndustryView({ params }: Props) {
-  const industry = findIndustry((await params).slug);
-  if (!industry) notFound();
-  const copy = industryCopy[industry.slug];
-  const Icon = industry.icon;
-  const serviceCards = (copy?.services ?? []).flatMap((slug) => {
-    const s = getService(slug);
-    return s ? [s] : [];
+/** Orders `items` like `slugs`, skipping slugs that aren't there. */
+const pick = <T extends { slug: string }>(slugs: string[], items: T[]) =>
+  slugs.flatMap((slug) => {
+    const item = items.find((x) => x.slug === slug);
+    return item ? [item] : [];
   });
-  const areas = solutionsMenu.groups.filter((g) =>
-    industry.chips?.links.some((l) => l.href === g.href),
-  );
-  const story = resolveStory(industry.featured.story, await getLivePosts());
+
+const coverUrl = (url: string) =>
+  isCloudinaryUrl(url)
+    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
+    : url;
+
+async function IndustryView({ params }: Props) {
+  const industry = await getPublishedIndustry((await params).slug);
+  if (!industry) notFound();
+  const [catalog, solutions, services, posts] = await Promise.all([
+    getCatalogMenu(),
+    getPublishedSolutions(),
+    getPublishedServices(),
+    getLivePosts(),
+  ]);
+  const Icon = industryIcon(industry.icon);
+  const instruments = productRefLinks(industry.products, catalog);
+  const serviceCards = pick(industry.services, services);
+  const areas = pick(industry.solutions, solutions);
+  const story = resolveStory(industry.story ?? fallbackFeatures.story, posts);
 
   return (
     <>
@@ -77,23 +111,31 @@ async function IndustryView({ params }: Props) {
         }
         eyebrow="Industry"
         title={industry.name}
-        description={copy?.summary}
+        description={industry.summary}
       />
 
       <Container className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14 lg:py-14">
         <div className="min-w-0 space-y-12">
-          {copy ? (
-            <div className="max-w-3xl space-y-4 text-[17px] leading-relaxed text-pretty text-foreground/85">
-              {copy.intro.map((p) => (
-                <p key={p.slice(0, 40)}>{p}</p>
-              ))}
+          {industry.coverImage || !isEmptyDoc(industry.intro) ? (
+            <div className="max-w-3xl space-y-8">
+              {industry.coverImage ? (
+                // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
+                <img
+                  src={coverUrl(industry.coverImage)}
+                  alt=""
+                  className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover"
+                />
+              ) : null}
+              {isEmptyDoc(industry.intro) ? null : (
+                <RichText doc={industry.intro} />
+              )}
             </div>
           ) : null}
 
-          {copy?.needs.length ? (
+          {industry.needs.length ? (
             <Section id="needs" title="Where we help">
               <ul className="grid gap-4 sm:grid-cols-2">
-                {copy.needs.map((n) => (
+                {industry.needs.map((n) => (
                   <li key={n.title} className="rounded-2xl border bg-card p-5">
                     <h3 className="font-semibold text-foreground">{n.title}</h3>
                     <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -105,9 +147,9 @@ async function IndustryView({ params }: Props) {
             </Section>
           ) : null}
 
-          {industry.items.length ? (
+          {instruments.length ? (
             <Section id="instruments" title="Instruments for this industry">
-              <PillLinks links={industry.items} />
+              <PillLinks links={instruments} />
             </Section>
           ) : null}
 
@@ -118,7 +160,7 @@ async function IndustryView({ params }: Props) {
                   <li key={s.slug}>
                     <LinkCard
                       href={serviceHref(s.slug)}
-                      icon={s.icon}
+                      icon={iconByName(s.icon, Wrench)}
                       title={s.title}
                       text={s.summary}
                     />
@@ -131,13 +173,13 @@ async function IndustryView({ params }: Props) {
           {areas.length ? (
             <Section id="solutions" title="Related solution areas">
               <ul className="grid gap-4 sm:grid-cols-2">
-                {areas.map((g) => (
-                  <li key={g.slug}>
+                {areas.map((a) => (
+                  <li key={a.slug}>
                     <LinkCard
-                      href={g.href}
-                      icon={g.icon}
-                      title={g.name}
-                      text={solutionCopy[g.slug]?.summary}
+                      href={solutionHref(a.slug)}
+                      icon={solutionIcon(a.icon)}
+                      title={a.name}
+                      text={a.summary}
                     />
                   </li>
                 ))}

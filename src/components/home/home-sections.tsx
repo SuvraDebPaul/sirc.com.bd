@@ -9,7 +9,11 @@ import { ProductGrid } from "@/components/catalog/product-card";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { Container } from "@/components/layout/container";
 import { categoryHref } from "@/config/catalog-menu";
-import { solutionsMenu } from "@/config/menus/solutions-menu";
+import {
+  serviceLinks,
+  solutionHref,
+  solutionIcon,
+} from "@/config/menus/solutions-menu";
 import { whatsappLink } from "@/config/site";
 import { formatCount } from "@/lib/catalog/format";
 import type {
@@ -17,6 +21,7 @@ import type {
   CategoryNode,
   ProductCard,
 } from "@/lib/catalog/types";
+import { getPublishedSolutions } from "@/lib/content/solutions";
 import { getSiteSettings } from "@/lib/settings";
 
 /* ------------------------------------------------------------ categories */
@@ -94,7 +99,15 @@ export async function ServicesGrid() {
   const { contact } = await getSiteSettings();
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
-  const groups = solutionsMenu.groups.slice(0, SERVICES_SHOWN);
+  const groups = (await getPublishedSolutions())
+    .slice(0, SERVICES_SHOWN)
+    .map((s) => ({
+      slug: s.slug,
+      name: s.name,
+      icon: solutionIcon(s.icon),
+      href: solutionHref(s.slug),
+      items: serviceLinks(s),
+    }));
   return (
     <Container
       as="section"

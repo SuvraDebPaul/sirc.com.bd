@@ -8,6 +8,7 @@ import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { toSlug } from "@/config/site";
+import { releaseContentImages } from "@/lib/admin/content-images";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import {
   imagesOf,
@@ -17,10 +18,7 @@ import {
 } from "@/lib/content/rich-text";
 import {
   createUploadTicket,
-  destroyImage,
   folderPart,
-  publicIdFromUrl,
-  removeEmptyContentFolder,
   UPLOAD_FOLDERS,
   type UploadTicket,
 } from "@/lib/images/cloudinary";
@@ -34,6 +32,8 @@ export type PostFormState = {
   /** What the last save did, for the confirmation line. */
   saved?: "draft" | "published" | "unpublished" | "updated";
   savedAt?: string;
+  /** The web address as stored, so the form shows exactly what was saved. */
+  slug?: string;
 };
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -112,26 +112,10 @@ export async function getPostImageTicket(
   );
 }
 
-/** Deletes our own blog photos that no other post (cover or text) uses. */
-async function releasePostImages(urls: string[], exceptPostId?: string) {
-  for (const url of new Set(urls)) {
-    const publicId = publicIdFromUrl(url, UPLOAD_FOLDERS.blog);
-    if (!publicId) continue;
-    const [{ n }] = await prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(*) AS n FROM "posts"
-      WHERE (${exceptPostId ?? ""} = '' OR "id" <> ${exceptPostId ?? ""})
-        AND ("coverImage" = ${url} OR "body"::text LIKE ${`%${url}%`})`;
-    if (Number(n) === 0) {
-      await destroyImage(publicId);
-      await removeEmptyContentFolder(publicId);
-    }
-  }
-}
-
 /** Uploaded in the editor but never saved into a post (e.g. the photo was removed). */
 export async function discardPostImages(urls: string[]) {
   await requireStaff();
-  await releasePostImages(urls.slice(0, 30));
+  await releaseContentImages("posts", urls.slice(0, 30));
 }
 
 function refreshBlog(slugs: string[]) {
@@ -254,7 +238,10 @@ export async function savePost(
       ...imagesOf(sanitizeDoc(before.body)),
       ...(before.coverImage ? [before.coverImage] : []),
     ];
-    await releasePostImages(old.filter((u) => !now.has(u)));
+    await releaseContentImages(
+      "posts",
+      old.filter((u) => !now.has(u)),
+    );
   }
 
   refreshBlog([slug, ...(before && before.slug !== slug ? [before.slug] : [])]);
@@ -271,6 +258,7 @@ export async function savePost(
             ? "updated"
             : "draft",
     savedAt: new Date().toISOString(),
+    slug,
   };
 }
 
@@ -282,7 +270,7 @@ export async function deletePost(id: string): Promise<{ error?: string }> {
   });
   if (!post) return { error: "This article no longer exists." };
   await prisma.post.delete({ where: { id } });
-  await releasePostImages([
+  await releaseContentImages("posts", [
     ...imagesOf(sanitizeDoc(post.body)),
     ...(post.coverImage ? [post.coverImage] : []),
   ]);

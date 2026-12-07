@@ -1,6 +1,7 @@
 // src/components/catalog/breadcrumbs.tsx
 import { ChevronLeft, ChevronRight, House } from "lucide-react";
 import Link from "next/link";
+import { breadcrumbLd, JsonLd } from "@/components/seo/json-ld";
 import { cn } from "@/lib/utils";
 
 export type Crumb = { label: string; href?: string };
@@ -8,6 +9,7 @@ export type Crumb = { label: string; href?: string };
 /**
  * The last crumb is the current page (no link).
  * Phones get a single "back to parent" link instead of the full trail.
+ * Also tells search engines the trail (BreadcrumbList), so results show it.
  */
 export function Breadcrumbs({
   items,
@@ -74,6 +76,7 @@ export function Breadcrumbs({
           );
         })}
       </ol>
+      <JsonLd data={breadcrumbLd(items)} />
     </nav>
   );
 }

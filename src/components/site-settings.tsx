@@ -5,11 +5,12 @@
 
 import { createContext, type ReactNode, useContext } from "react";
 import { defaultDelivery } from "@/config/commerce";
-import { defaultContact } from "@/config/site";
+import { defaultCompany, defaultContact } from "@/config/site";
 import type { SiteSettings } from "@/lib/settings";
 
 const Settings = createContext<SiteSettings>({
   contact: defaultContact,
+  company: defaultCompany,
   delivery: defaultDelivery,
   social: [],
 });

@@ -3,10 +3,15 @@
 import "server-only";
 import { io } from "next/cache";
 import { type DeliverySettings, defaultDelivery } from "@/config/commerce";
-import { defaultContact, type SocialKey } from "@/config/site";
+import {
+  type CompanyDetails,
+  defaultCompany,
+  defaultContact,
+  type SocialKey,
+} from "@/config/site";
 import { requireAdmin } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { deliveryFromRow, socialFromRow } from "@/lib/settings";
+import { companyFromRow, deliveryFromRow, socialFromRow } from "@/lib/settings";
 
 export type SettingsValues = {
   phone: string;
@@ -16,6 +21,7 @@ export type SettingsValues = {
   hours: string;
   delivery: DeliverySettings;
   social: Record<SocialKey, string>;
+  company: CompanyDetails;
   updatedAt: Date | null;
   updatedBy: string | null;
 };
@@ -30,6 +36,7 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
       phone: defaultContact.phoneDisplay,
       delivery: defaultDelivery,
       social: socialFromRow(null),
+      company: defaultCompany,
       updatedAt: null,
       updatedBy: null,
     };
@@ -48,6 +55,7 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
     hours: row.hours,
     delivery: deliveryFromRow(row),
     social: socialFromRow(row),
+    company: companyFromRow(row),
     updatedAt: row.updatedAt,
     updatedBy: editor?.name ?? null,
   };

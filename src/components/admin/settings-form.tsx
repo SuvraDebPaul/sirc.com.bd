@@ -1,5 +1,5 @@
 // src/components/admin/settings-form.tsx
-// /admin/settings: contact details, delivery charges and social links in one form.
+// /admin/settings: contact details, company facts, delivery charges and social links in one form.
 "use client";
 
 import { Check, Loader2 } from "lucide-react";
@@ -17,6 +17,7 @@ import {
   saveSettings,
 } from "@/lib/admin/settings-actions";
 import { cn } from "@/lib/utils";
+import { PairsField } from "./content-fields";
 import { input, primary } from "./taxonomy-forms";
 
 function Section({
@@ -142,6 +143,71 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
           maxLength: 80,
           hint: "e.g. Sat–Thu, 9:00–18:00",
         })}
+      </Section>
+
+      <Section
+        title="Company"
+        description="Shown on the About and Contact pages, under the policies, in the footer and to search engines. Empty boxes are hidden."
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          {text(
+            "legalName",
+            "Registered company name",
+            values.company.legalName,
+            {
+              maxLength: 120,
+              autoComplete: "off",
+              hint: "Leave empty to use S.I.R.C Engineering.",
+            },
+          )}
+          {text("foundedYear", "Founded", values.company.foundedYear, {
+            inputMode: "numeric",
+            maxLength: 4,
+            autoComplete: "off",
+            hint: "A year, e.g. 2015. Shown as “Since” on the About page.",
+          })}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {text(
+            "tradeLicence",
+            "Trade licence / BIN",
+            values.company.tradeLicence,
+            {
+              maxLength: 80,
+              autoComplete: "off",
+            },
+          )}
+          {text("mapUrl", "Map link", values.company.mapUrl, {
+            type: "url",
+            placeholder: "https://maps.app.goo.gl/…",
+            autoComplete: "off",
+            hint: "Google Maps link for the address.",
+          })}
+        </div>
+        <PairsField
+          name="aboutStats"
+          legend="Headline figures (About page)"
+          initial={values.company.stats.map((s) => ({
+            title: s.value,
+            body: s.label,
+          }))}
+          titleLabel="Figure, e.g. 500+"
+          bodyLabel="What it counts, e.g. Instruments calibrated a year"
+          addLabel="Add figure"
+          max={6}
+          error={errors.aboutStats}
+          hint="Shown next to the product and brand counts. Use real numbers only."
+        />
+        <PairsField
+          name="aboutValues"
+          legend="What you can expect from us (About page)"
+          initial={values.company.values}
+          titleLabel="Title"
+          bodyLabel="A sentence or two"
+          addLabel="Add card"
+          max={8}
+          error={errors.aboutValues}
+        />
       </Section>
 
       <Section

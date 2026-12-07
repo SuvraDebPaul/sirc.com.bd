@@ -6,9 +6,10 @@ import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { LinkCard } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
-import { solutionsMenu } from "@/config/menus/solutions-menu";
-import { serviceHref, services } from "@/content/services";
-import { solutionCopy } from "@/content/solutions";
+import { iconByName } from "@/config/category-icons";
+import { solutionHref, solutionIcon } from "@/config/menus/solutions-menu";
+import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { getPublishedSolutions } from "@/lib/content/solutions";
 
 export const metadata: Metadata = {
   title: "Solutions & services",
@@ -17,7 +18,12 @@ export const metadata: Metadata = {
   alternates: { canonical: "/solutions" },
 };
 
-export default function SolutionsPage() {
+export default async function SolutionsPage() {
+  // Cached; refreshed when a solution area or service is saved in the back office
+  const [areas, services] = await Promise.all([
+    getPublishedSolutions(),
+    getPublishedServices(),
+  ]);
   return (
     <>
       <CatalogHero
@@ -32,7 +38,7 @@ export default function SolutionsPage() {
         description="Our engineers calibrate, test and inspect the instruments and installations you depend on, on your site or in our lab."
         stats={[
           { value: services.length, label: "Core services" },
-          { value: solutionsMenu.groups.length, label: "Solution areas" },
+          { value: areas.length, label: "Solution areas" },
         ]}
       />
 
@@ -52,7 +58,7 @@ export default function SolutionsPage() {
             <li key={s.slug}>
               <LinkCard
                 href={serviceHref(s.slug)}
-                icon={s.icon}
+                icon={iconByName(s.icon, Wrench)}
                 title={s.title}
                 text={s.summary}
               />
@@ -70,14 +76,14 @@ export default function SolutionsPage() {
             text="Testing, inspection and monitoring grouped by the kind of plant or problem."
           />
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {solutionsMenu.groups.map((g) => (
-              <li key={g.slug}>
+            {areas.map((a) => (
+              <li key={a.slug}>
                 <LinkCard
-                  href={g.href}
-                  icon={g.icon}
-                  eyebrow={`${g.items.length} services`}
-                  title={g.name}
-                  text={solutionCopy[g.slug]?.summary}
+                  href={solutionHref(a.slug)}
+                  icon={solutionIcon(a.icon)}
+                  eyebrow={`${a.services.length} services`}
+                  title={a.name}
+                  text={a.summary}
                 />
               </li>
             ))}

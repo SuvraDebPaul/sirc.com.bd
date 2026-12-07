@@ -11,6 +11,10 @@ export const siteConfig = {
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
 } as const;
 
+/** A full URL on this site, e.g. for search engines and link previews. */
+export const absoluteUrl = (path: string) =>
+  new URL(path, siteConfig.url).toString();
+
 /** Contact details as used on the site. Edited on /admin/settings (SiteSettings). */
 export type ContactDetails = {
   /** For tel: links, e.g. "+8801335487308". */
@@ -32,6 +36,49 @@ export const defaultContact: ContactDetails = {
   email: "sales@sirc.com.bd",
   address: "Chittagong, Bangladesh",
   hours: "Sat–Thu, 9:00–18:00",
+};
+
+/** Company facts for the About, Contact and policy pages. Edited on /admin/settings. */
+export type CompanyDetails = {
+  /** Registered name; falls back to siteConfig.name when empty. */
+  legalName: string;
+  /** e.g. "2015"; empty hides the "Since" figure. */
+  foundedYear: string;
+  /** Google Maps link for the address; empty hides the link. */
+  mapUrl: string;
+  /** Trade licence / BIN; empty hides it. */
+  tradeLicence: string;
+  /** Headline figures on the About page. */
+  stats: { value: string; label: string }[];
+  /** "What you can expect from us" cards on the About page. */
+  values: { title: string; body: string }[];
+};
+
+/** Used until settings are saved in the back office. */
+export const defaultCompany: CompanyDetails = {
+  legalName: "",
+  foundedYear: "",
+  mapUrl: "",
+  tradeLicence: "",
+  stats: [],
+  values: [
+    {
+      title: "Genuine instruments",
+      body: "We supply through authorised channels, with the manufacturer's warranty and documents.",
+    },
+    {
+      title: "Engineers, not just sellers",
+      body: "The people who quote you also test, calibrate and inspect, so advice comes from field experience.",
+    },
+    {
+      title: "Evidence you can defend",
+      body: "Certificates and reports with as-found values, uncertainty and traceability, written for the auditor who reads them.",
+    },
+    {
+      title: "Support after the sale",
+      body: "Calibration, repair and training for the instruments you buy, and for the ones you already own.",
+    },
+  ],
 };
 
 /** Social profiles shown in the footer; links are set on /admin/settings. */

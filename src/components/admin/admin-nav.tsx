@@ -3,18 +3,24 @@
 "use client";
 
 import {
+  ClipboardCheck,
   ExternalLink,
+  Factory,
   FileText,
   FolderTree,
   GalleryHorizontal,
+  HardHat,
+  Images,
   LayoutDashboard,
   Menu,
   Newspaper,
   Package,
+  ScrollText,
   Settings,
   ShoppingBag,
   Tags,
   Users,
+  Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -38,7 +44,18 @@ const items = [
   { href: "/admin/brands", label: "Brands", icon: Tags },
   { href: "/admin/featured", label: "Home slider", icon: GalleryHorizontal },
   { href: "/admin/posts", label: "Blog", icon: Newspaper },
+  { href: "/admin/solutions", label: "Solutions", icon: Wrench },
+  { href: "/admin/services", label: "Services", icon: ClipboardCheck },
+  { href: "/admin/industries", label: "Industries", icon: Factory },
+  { href: "/admin/activities", label: "Activities", icon: HardHat },
+  { href: "/admin/gallery", label: "Gallery", icon: Images },
   { href: "/admin/staff", label: "Staff", icon: Users, adminOnly: true },
+  {
+    href: "/admin/legal",
+    label: "Policies",
+    icon: ScrollText,
+    adminOnly: true,
+  },
   {
     href: "/admin/settings",
     label: "Settings",

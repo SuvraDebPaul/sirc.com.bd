@@ -1,4 +1,7 @@
 // src/config/menus/resources-menu.ts
+// Resources dropdown: Blog | Activities | Gallery. The lists come from the database (newest
+// articles, published activities, published albums) and are passed in by the header.
+
 export type ResourceItem = {
   title: string;
   /** Small grey line under the title, e.g. "Calibration · 6 min read". */
@@ -6,60 +9,18 @@ export type ResourceItem = {
   href: string;
 };
 
-export type GalleryAlbum = {
+export type GalleryAlbumLink = {
   title: string;
   href: string;
-  /** Path under /public, e.g. "/images/gallery/site-testing.webp". Omit to show a placeholder tile. */
-  image?: string;
+  /** A small cover photo URL, already sized; null shows a placeholder tile. */
+  image: string | null;
 };
 
-export type ResourcesMenuConfig = {
-  /** Its list is the newest published articles (from the database). */
-  blog: { title: string; href: string };
-  activities: { title: string; href: string; items: ResourceItem[] };
-  gallery: { title: string; href: string; albums: GalleryAlbum[] };
-};
-
-export const resourcesMenu: ResourcesMenuConfig = {
+export const resourcesMenu = {
   blog: { title: "Blog", href: "/blog" },
+  activities: { title: "Activities", href: "/activities" },
+  gallery: { title: "Gallery", href: "/gallery" },
+} as const;
 
-  /** Source: uniqueprime.com.bd/activities (the four real entries; placeholders skipped). */
-  activities: {
-    title: "Activities",
-    href: "/activities",
-    items: [
-      {
-        title: "Transformer testing",
-        meta: "Field testing",
-        href: "/activities/transformer-testing",
-      },
-      {
-        title: "Earth ground testing",
-        meta: "Field testing",
-        href: "/activities/earth-ground-testing",
-      },
-      {
-        title: "Thermal inspection",
-        meta: "Inspection",
-        href: "/activities/thermal-inspection",
-      },
-      {
-        title: "Energy audit",
-        meta: "Audit",
-        href: "/activities/energy-audit",
-      },
-    ],
-  },
-
-  /** Placeholder albums: add `image` once the business supplies its own photos. */
-  gallery: {
-    title: "Gallery",
-    href: "/gallery",
-    albums: [
-      { title: "On-site testing", href: "/gallery#on-site-testing" },
-      { title: "Calibration lab", href: "/gallery#calibration-lab" },
-      { title: "Inspections", href: "/gallery#inspections" },
-      { title: "Training & events", href: "/gallery#training-events" },
-    ],
-  },
-};
+/** How many activities and albums the dropdown shows. */
+export const RESOURCES_MENU_LIMIT = { activities: 4, albums: 4 } as const;

@@ -26,7 +26,10 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { categoryHref } from "@/config/catalog-menu";
 import { resourcesMenu } from "@/config/menus/resources-menu";
-import { solutionsMenu } from "@/config/menus/solutions-menu";
+import {
+  type SolutionSummary,
+  solutionHref,
+} from "@/config/menus/solutions-menu";
 import {
   legalLinks,
   type NavLink,
@@ -35,6 +38,7 @@ import {
   whatsappLink,
 } from "@/config/site";
 import { type CatalogMenuItem, getCatalogMenu } from "@/lib/catalog/menu";
+import { getPublishedSolutions } from "@/lib/content/solutions";
 import { getSiteSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { Container } from "../../container";
@@ -49,10 +53,11 @@ const productLinksFor = (catalog: CatalogMenuItem[]): NavLink[] => [
   { label: "All products", href: "/products" },
 ];
 
-const solutionLinks: NavLink[] = [
-  ...solutionsMenu.groups
+/** The first six solution areas (in menu order), from the database. */
+const solutionLinksFor = (solutions: SolutionSummary[]): NavLink[] => [
+  ...solutions
     .slice(0, 6)
-    .map((g) => ({ label: g.name, href: g.href })),
+    .map((s) => ({ label: s.name, href: solutionHref(s.slug) })),
   { label: "All solutions", href: "/solutions" },
 ];
 
@@ -139,7 +144,13 @@ const socialIconClass =
 /* ---------- footer ---------- */
 
 export async function SiteFooter() {
-  const productLinks = productLinksFor(await getCatalogMenu());
+  const [catalog, solutions, { company }] = await Promise.all([
+    getCatalogMenu(),
+    getPublishedSolutions(),
+    getSiteSettings(),
+  ]);
+  const productLinks = productLinksFor(catalog);
+  const solutionLinks = solutionLinksFor(solutions);
   return (
     <footer>
       <CtaBand />
@@ -163,7 +174,11 @@ export async function SiteFooter() {
         <div className="border-t">
           <Container className="flex flex-col gap-3 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
             <p>
-              © <CopyrightYear /> {siteConfig.logoTitle}. All rights reserved.
+              © <CopyrightYear /> {company.legalName || siteConfig.logoTitle}.
+              All rights reserved.
+              {company.tradeLicence
+                ? ` Trade licence / BIN: ${company.tradeLicence}`
+                : null}
             </p>
             <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
               {legalLinks.map((link) => (
@@ -360,7 +375,7 @@ function FooterColumn({ title, links }: { title: string; links: NavLink[] }) {
 }
 
 async function ContactColumn() {
-  const { contact } = await getSiteSettings();
+  const { contact, company } = await getSiteSettings();
   const rows = [
     { icon: Phone, label: contact.phoneDisplay, href: `tel:${contact.phone}` },
     {
@@ -369,7 +384,7 @@ async function ContactColumn() {
       href: whatsappLink(contact.whatsapp),
     },
     { icon: Mail, label: contact.email, href: `mailto:${contact.email}` },
-    { icon: MapPin, label: contact.address },
+    { icon: MapPin, label: contact.address, href: company.mapUrl || undefined },
     { icon: Clock, label: contact.hours },
   ];
 

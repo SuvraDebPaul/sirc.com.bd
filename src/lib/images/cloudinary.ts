@@ -11,9 +11,11 @@
 //   sirc/
 //     products/{brand}/{product}/{product}-{id}   product photos, one folder per product
 //     hero/{product}-{id}                         home-page slider images
-//     blog/{post}/...                             blog and article images     (planned)
-//     solutions/{solution}/...                    solution page images        (planned)
-//     brands/{brand}-{id}                         brand logos                 (planned)
+//     blog/{post}/...                             article photos and covers
+//     solutions/{solution}/...                    solution area photos
+//     services/{service}/...                      core service photos
+//     industries/{industry}/...                   industry page photos
+//     brands/{brand}-{id}                         brand logos
 //     site/...                                    logo, gallery, page banners (planned)
 //
 // Folders are named from slugs when the file is uploaded; renaming a product later
@@ -28,6 +30,10 @@ export const UPLOAD_FOLDERS = {
   hero: `${IMAGE_ROOT}/hero`,
   blog: `${IMAGE_ROOT}/blog`,
   solutions: `${IMAGE_ROOT}/solutions`,
+  services: `${IMAGE_ROOT}/services`,
+  industries: `${IMAGE_ROOT}/industries`,
+  activities: `${IMAGE_ROOT}/activities`,
+  gallery: `${IMAGE_ROOT}/gallery`,
   brands: `${IMAGE_ROOT}/brands`,
   site: `${IMAGE_ROOT}/site`,
 } as const;
@@ -205,9 +211,14 @@ export async function removeEmptyProductFolders(publicId: string) {
 export async function removeEmptyContentFolder(publicId: string) {
   const c = config();
   const folder = publicId.slice(0, publicId.lastIndexOf("/"));
-  const inContent = [UPLOAD_FOLDERS.blog, UPLOAD_FOLDERS.solutions].some(
-    (base) => folder.startsWith(`${base}/`),
-  );
+  const inContent = [
+    UPLOAD_FOLDERS.blog,
+    UPLOAD_FOLDERS.solutions,
+    UPLOAD_FOLDERS.services,
+    UPLOAD_FOLDERS.industries,
+    UPLOAD_FOLDERS.activities,
+    UPLOAD_FOLDERS.gallery,
+  ].some((base) => folder.startsWith(`${base}/`));
   if (!c || !inContent || folder.split("/").length < 3) return;
   const auth = `Basic ${Buffer.from(`${c.apiKey}:${c.apiSecret}`).toString("base64")}`;
   try {

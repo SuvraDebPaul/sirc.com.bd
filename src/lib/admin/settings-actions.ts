@@ -1,5 +1,5 @@
 // src/lib/admin/settings-actions.ts
-// Saves /admin/settings: contact details, delivery charges and social links.
+// Saves /admin/settings: contact details, company facts, delivery charges and social links.
 // Admins only. Saving refreshes every storefront page that shows these values.
 "use server";
 
@@ -8,6 +8,7 @@ import { z } from "zod";
 import { deliveryAreas } from "@/config/commerce";
 import { socialNetworks } from "@/config/site";
 import { requireAdmin } from "@/lib/auth/session";
+import { parsePairs } from "@/lib/content/pairs";
 import { prisma } from "@/lib/prisma";
 
 export type SettingsFormState = {
@@ -52,6 +53,19 @@ const schema = z.object({
   email: z.email("Enter a valid email address").trim().toLowerCase().max(120),
   address: text(160, "Enter the address"),
   hours: text(80, "Enter the opening hours"),
+  legalName: z.string().trim().max(120, "Keep it under 120 characters"),
+  foundedYear: z
+    .string()
+    .trim()
+    .regex(/^(\d{4})?$/, "Enter a year, e.g. 2015, or leave it empty")
+    .refine(
+      (v) => !v || (Number(v) >= 1900 && Number(v) <= new Date().getFullYear()),
+      "Enter a year between 1900 and this year",
+    ),
+  tradeLicence: z.string().trim().max(80, "Keep it under 80 characters"),
+  mapUrl: link,
+  aboutStats: z.string().max(10_000).default("[]"),
+  aboutValues: z.string().max(20_000).default("[]"),
   freeDeliveryFrom: z
     .string()
     .trim()
@@ -91,6 +105,20 @@ export async function saveSettings(
     return { error: "Please fix the highlighted fields.", fieldErrors };
   }
   const v = parsed.data;
+  const stats = parsePairs(v.aboutStats, { max: 6, title: 20, body: 60 });
+  const values = parsePairs(v.aboutValues, { max: 8, title: 80, body: 300 });
+  if (!stats || !values)
+    return { error: "The About page lists couldn't be read. Try again." };
+  if (stats.some((s) => !s.title || !s.body))
+    return {
+      error: "Please fix the highlighted fields.",
+      fieldErrors: { aboutStats: "Give every figure a number and a label" },
+    };
+  if (values.some((s) => !s.title))
+    return {
+      error: "Please fix the highlighted fields.",
+      fieldErrors: { aboutValues: "Give every card a title, or remove it" },
+    };
   const zone = areas.data as Record<string, string | number>;
   const social = networks.data as Record<string, string>;
 
@@ -100,6 +128,12 @@ export async function saveSettings(
     email: v.email,
     address: v.address,
     hours: v.hours,
+    legalName: v.legalName,
+    foundedYear: v.foundedYear,
+    tradeLicence: v.tradeLicence,
+    mapUrl: v.mapUrl,
+    aboutStats: stats,
+    aboutValues: values,
     freeDeliveryFrom: v.freeDeliveryFrom,
     deliveryZones: deliveryAreas.map((a) => ({
       id: a.id,

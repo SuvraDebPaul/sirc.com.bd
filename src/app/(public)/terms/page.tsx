@@ -1,16 +1,21 @@
 // src/app/(public)/terms/page.tsx
+// Text edited by admins on /admin/legal. Static; refreshed when it's saved.
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { LegalPage } from "@/components/content/legal-page";
-import { getLegalDoc, type LegalDoc } from "@/content/legal";
+import { getLegalDoc } from "@/lib/content/legal";
 
-const doc = getLegalDoc("terms") as LegalDoc;
+export async function generateMetadata(): Promise<Metadata> {
+  const doc = await getLegalDoc("terms");
+  return {
+    title: doc?.title ?? "Policy",
+    description: doc?.summary,
+    alternates: { canonical: "/terms" },
+  };
+}
 
-export const metadata: Metadata = {
-  title: doc.title,
-  description: doc.summary,
-  alternates: { canonical: "/terms" },
-};
-
-export default function Page() {
+export default async function Page() {
+  const doc = await getLegalDoc("terms");
+  if (!doc) notFound();
   return <LegalPage doc={doc} />;
 }

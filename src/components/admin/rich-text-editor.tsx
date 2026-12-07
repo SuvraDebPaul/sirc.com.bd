@@ -52,6 +52,7 @@ const contentClass = cn(
 export function RichTextEditor({
   id,
   name,
+  label,
   initial,
   invalid,
   getTicket,
@@ -61,11 +62,14 @@ export function RichTextEditor({
   id: string;
   /** Hidden field that carries the JSON. */
   name: string;
+  /** Accessible name of the text box, e.g. "Article text". */
+  label: string;
   initial: RichDoc;
   invalid?: boolean;
-  getTicket: () => Promise<UploadTicketFields | { error: string }>;
+  /** Omit for text without photos (the photo button is hidden). */
+  getTicket?: () => Promise<UploadTicketFields | { error: string }>;
   /** Every photo uploaded here, so unused ones can be deleted again. */
-  onUploaded: (url: string) => void;
+  onUploaded?: (url: string) => void;
   onChange?: () => void;
 }) {
   const [json, setJson] = useState(() => JSON.stringify(initial));
@@ -88,7 +92,7 @@ export function RichTextEditor({
       attributes: {
         id,
         class: contentClass,
-        "aria-label": "Article text",
+        "aria-label": label,
         "aria-multiline": "true",
         role: "textbox",
       },
@@ -130,8 +134,8 @@ function Toolbar({
   onUploaded,
 }: {
   editor: Editor;
-  getTicket: () => Promise<UploadTicketFields | { error: string }>;
-  onUploaded: (url: string) => void;
+  getTicket?: () => Promise<UploadTicketFields | { error: string }>;
+  onUploaded?: (url: string) => void;
 }) {
   const s = useEditorState({
     editor,
@@ -190,12 +194,13 @@ function Toolbar({
           throw new Error("Choose an image file.");
         if (file.size > MAX_UPLOAD_BYTES)
           throw new Error("The image is over 10 MB.");
+        if (!getTicket) return;
         const ticket = await getTicket();
         if ("error" in ticket) throw new Error(ticket.error);
         const res = await uploadToCloudinary(file, ticket, (p) =>
           setStatus(`Uploading photo… ${p}%`),
         );
-        onUploaded(res.secure_url);
+        onUploaded?.(res.secure_url);
         const alt = file.name
           .replace(/\.[a-z0-9]+$/i, "")
           .replace(/[-_]+/g, " ");
@@ -300,24 +305,28 @@ function Toolbar({
             <Unlink />
           </Tool>
         ) : null}
-        <Tool
-          label="Add photo"
-          disabled={busy}
-          onClick={() => fileRef.current?.click()}
-        >
-          {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />}
-        </Tool>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/webp,image/avif,image/jpeg"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) upload(file);
-          }}
-        />
+        {getTicket ? (
+          <>
+            <Tool
+              label="Add photo"
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+            >
+              {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />}
+            </Tool>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/webp,image/avif,image/jpeg"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) upload(file);
+              }}
+            />
+          </>
+        ) : null}
         <span className="ml-auto flex">
           <Tool
             label="Undo"
@@ -402,7 +411,7 @@ function ImageDetails({ editor }: { editor: Editor }) {
   const set = (attrs: { alt?: string; title?: string }) =>
     editor.chain().updateAttributes("image", attrs).run();
   return (
-    <div className="grid items-end gap-2 border-b bg-primary/5 px-3 py-2 sm:grid-cols-[1fr_1fr_auto]">
+    <div className="grid items-end gap-2 border-b bg-primary/5 px-3 py-2 sm:grid-cols-2">
       <label className="text-xs font-medium">
         Photo description (for screen readers and Google)
         <input
@@ -424,7 +433,7 @@ function ImageDetails({ editor }: { editor: Editor }) {
       <button
         type="button"
         onClick={() => editor.chain().focus().deleteSelection().run()}
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-xs font-medium text-destructive hover:bg-destructive/5"
+        className="inline-flex h-8 items-center gap-1.5 justify-self-start rounded-md border bg-background px-2.5 text-xs font-medium text-destructive hover:bg-destructive/5 sm:col-span-2"
       >
         <Trash2 className="size-3.5" aria-hidden />
         Remove photo

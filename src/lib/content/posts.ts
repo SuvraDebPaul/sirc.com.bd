@@ -3,7 +3,7 @@
 // unpublished or deleted in the back office (the "posts" tag), so the blog stays static.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import type { LivePosts } from "@/config/menu-features";
+import type { LivePosts, MenuFeature } from "@/config/menu-features";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 
@@ -105,4 +105,30 @@ export async function getLivePosts(): Promise<LivePosts> {
       readMinutes,
     })),
   };
+}
+
+/**
+ * "Guide" cards for the articles that are published, keyed by post slug. Callers cache
+ * with the "posts" tag too, so a card appears once its article is published.
+ */
+export async function guideCardsFor(
+  slugs: (string | null)[],
+): Promise<Map<string, MenuFeature>> {
+  const wanted = [...new Set(slugs.filter((s): s is string => Boolean(s)))];
+  if (!wanted.length) return new Map();
+  const posts = await prisma.post.findMany({
+    where: { slug: { in: wanted }, status: "PUBLISHED" },
+    select: { slug: true, title: true, category: true, readMinutes: true },
+  });
+  return new Map(
+    posts.map((p) => [
+      p.slug,
+      {
+        kind: "Guide",
+        title: p.title,
+        description: `${p.category} · ${p.readMinutes} min read`,
+        href: `/blog/${p.slug}`,
+      },
+    ]),
+  );
 }

@@ -44,9 +44,9 @@ async function EditPostView({ params, searchParams }: Props) {
   ]);
   if (!post) notFound();
   return (
-    // Remount after a save that changed the stored values (e.g. a new slug)
+    // Keyed by id only: remounting after each save would drop the "Saved" message
     <PostForm
-      key={post.updatedAt.toISOString()}
+      key={post.id}
       post={post}
       categories={categories}
       canDelete={me.role === "ADMIN"}

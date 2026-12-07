@@ -1,30 +1,48 @@
 // src/app/(public)/activities/[slug]/page.tsx
-
+// One field activity, written in the back office (/admin/activities). Static; refreshed
+// when it (or the service or solution it links to) is saved.
 import { ArrowRight, HardHat } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
-import { Blocks } from "@/components/content/blocks";
 import { ContentSkeleton } from "@/components/content/content-skeleton";
 import { ContactCard } from "@/components/content/parts";
+import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { activities, getActivity } from "@/content/activities";
+import {
+  activityHref,
+  getPublishedActivities,
+  getPublishedActivity,
+} from "@/lib/content/activities";
+import { isEmptyDoc } from "@/lib/content/rich-text";
+import { getPublishedServices } from "@/lib/content/services";
+import { getPublishedSolutions } from "@/lib/content/solutions";
+import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export function generateStaticParams() {
-  return activities.map((a) => ({ slug: a.slug }));
+export async function generateStaticParams() {
+  const activities = await getPublishedActivities();
+  // At least one entry is required; an unknown slug renders the not-found page
+  return activities.length
+    ? activities.map((a) => ({ slug: a.slug }))
+    : [{ slug: "coming-soon" }];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const activity = getActivity((await params).slug);
-  if (!activity) return { title: "Not found" };
+  const activity = await getPublishedActivity((await params).slug);
+  if (!activity) return { title: "Not found", robots: { index: false } };
   return {
     title: activity.title,
     description: activity.summary,
-    alternates: { canonical: `/activities/${activity.slug}` },
+    alternates: { canonical: activityHref(activity.slug) },
+    openGraph: {
+      title: activity.title,
+      description: activity.summary,
+      ...(activity.coverImage ? { images: [activity.coverImage] } : {}),
+    },
   };
 }
 
@@ -37,10 +55,33 @@ export default function ActivityPage({ params }: Props) {
   );
 }
 
+const coverUrl = (url: string) =>
+  isCloudinaryUrl(url)
+    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
+    : url;
+
+/** The service or solution area the activity links to, if it's published. */
+async function relatedLink(href: string) {
+  const [, kind, slug] = href.split("/");
+  if (kind === "services") {
+    const s = (await getPublishedServices()).find((x) => x.slug === slug);
+    return s ? { href, label: s.title } : null;
+  }
+  if (kind === "solutions") {
+    const s = (await getPublishedSolutions()).find((x) => x.slug === slug);
+    return s ? { href, label: s.name } : null;
+  }
+  return null;
+}
+
 async function ActivityView({ params }: Props) {
-  const activity = getActivity((await params).slug);
+  const activity = await getPublishedActivity((await params).slug);
   if (!activity) notFound();
-  const others = activities.filter((a) => a.slug !== activity.slug);
+  const [all, related] = await Promise.all([
+    getPublishedActivities(),
+    relatedLink(activity.relatedHref),
+  ]);
+  const others = all.filter((a) => a.slug !== activity.slug);
 
   return (
     <>
@@ -54,20 +95,30 @@ async function ActivityView({ params }: Props) {
             <HardHat />
           </HeroIconBadge>
         }
-        eyebrow={activity.kind}
+        eyebrow={activity.kind || "Activity"}
         title={activity.title}
         description={activity.summary}
       />
       <Container className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14 lg:py-14">
-        <div className="min-w-0 max-w-3xl">
-          <Blocks blocks={activity.blocks} />
-          <Link
-            href={activity.related.href}
-            className="mt-10 inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
-          >
-            More about {activity.related.label.toLowerCase()}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+        <div className="min-w-0 max-w-3xl space-y-8">
+          {activity.coverImage ? (
+            // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
+            <img
+              src={coverUrl(activity.coverImage)}
+              alt=""
+              className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover"
+            />
+          ) : null}
+          {isEmptyDoc(activity.body) ? null : <RichText doc={activity.body} />}
+          {related ? (
+            <Link
+              href={related.href}
+              className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+            >
+              More about {related.label.toLowerCase()}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          ) : null}
         </div>
         <aside className="space-y-6 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:self-start">
           <ContactCard
@@ -76,21 +127,23 @@ async function ActivityView({ params }: Props) {
             action={{ label: "Request a quotation", href: "/request-quote" }}
             whatsappMessage={`Hello SIRC, I'd like to book ${activity.title.toLowerCase()}.`}
           />
-          <nav aria-label="Other activities">
-            <h2 className="text-sm font-semibold">Other activities</h2>
-            <ul className="mt-3 space-y-1.5 text-sm">
-              {others.map((a) => (
-                <li key={a.slug}>
-                  <Link
-                    href={`/activities/${a.slug}`}
-                    className="text-muted-foreground hover:text-primary"
-                  >
-                    {a.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+          {others.length ? (
+            <nav aria-label="Other activities">
+              <h2 className="text-sm font-semibold">Other activities</h2>
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {others.map((a) => (
+                  <li key={a.slug}>
+                    <Link
+                      href={activityHref(a.slug)}
+                      className="text-muted-foreground hover:text-primary"
+                    >
+                      {a.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
         </aside>
       </Container>
     </>

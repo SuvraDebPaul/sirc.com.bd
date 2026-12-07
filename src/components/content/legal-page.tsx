@@ -4,13 +4,13 @@ import Link from "next/link";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
 import { legalLinks } from "@/config/site";
-import type { LegalDoc } from "@/content/legal";
 import { formatPostDate } from "@/lib/content/dates";
+import type { LegalDoc } from "@/lib/content/legal";
 import { getSiteSettings } from "@/lib/settings";
-import { Blocks } from "./blocks";
+import { RichText } from "./rich-text";
 
 export async function LegalPage({ doc }: { doc: LegalDoc }) {
-  const { contact } = await getSiteSettings();
+  const { contact, company } = await getSiteSettings();
   return (
     <>
       <CatalogHero
@@ -30,7 +30,7 @@ export async function LegalPage({ doc }: { doc: LegalDoc }) {
             Last updated{" "}
             <time dateTime={doc.updated}>{formatPostDate(doc.updated)}</time>
           </p>
-          <Blocks blocks={doc.blocks} />
+          <RichText doc={doc.body} />
           <p className="mt-10 border-t pt-6 text-muted-foreground">
             Questions about this policy? Call{" "}
             <a
@@ -48,6 +48,18 @@ export async function LegalPage({ doc }: { doc: LegalDoc }) {
             </a>
             .
           </p>
+          {company.legalName || company.tradeLicence ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              {[
+                company.legalName,
+                company.tradeLicence
+                  ? `Trade licence / BIN: ${company.tradeLicence}`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
         </article>
         <nav
           aria-label="Policies"

@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { LinkCard } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
-import { industriesMenu } from "@/config/menus/industries-menu";
-import { industryCopy } from "@/content/industries";
+import { industryHref, industryIcon } from "@/config/menus/industries-menu";
+import { getPublishedIndustries } from "@/lib/content/industries";
 
 export const metadata: Metadata = {
   title: "Industries we serve",
@@ -14,7 +14,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/industries" },
 };
 
-export default function IndustriesPage() {
+export default async function IndustriesPage() {
+  // Cached; refreshed when an industry is saved in the back office
+  const industries = await getPublishedIndustries();
   return (
     <>
       <CatalogHero
@@ -30,13 +32,13 @@ export default function IndustriesPage() {
       />
       <Container className="py-12 lg:py-16">
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {industriesMenu.groups.map((i) => (
+          {industries.map((i) => (
             <li key={i.slug}>
               <LinkCard
-                href={i.href}
-                icon={i.icon}
+                href={industryHref(i.slug)}
+                icon={industryIcon(i.icon)}
                 title={i.name}
-                text={industryCopy[i.slug]?.summary}
+                text={i.summary}
               />
             </li>
           ))}

@@ -1,4 +1,6 @@
-// Articles written in the back office (/admin/posts) and shown on /blog.
+// Content written in the back office: articles (/blog), solution areas (/solutions), core
+// services (/services), industries (/industries), field activities (/activities), gallery
+// albums (/gallery) and the policy pages (/privacy, /terms, /returns).
 
 enum ContentStatus {
   DRAFT
@@ -26,9 +28,178 @@ model Post {
 
   createdById String?
   updatedById String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([status, publishedAt])
   @@map("posts")
+}
+
+/// A solution area (/solutions/[slug]) and its row in the Solutions menu.
+model Solution {
+  id                String        @id @default(uuid(7))
+  slug              String        @unique
+  name              String
+  /// Icon name from config/category-icons.ts; null shows a wrench.
+  icon              String?
+  /// One sentence under the title, on cards and in search results.
+  summary           String
+  /// Rich text from the editor (Tiptap/ProseMirror JSON document).
+  intro             Json
+  /// "What we do": one line each; each gets an anchor (/solutions/x#line-slug) in the menu.
+  services          String[]
+  /// "What you receive": short bullets.
+  outcomes          String[]
+  /// Top-level product category slugs shown as "Instruments we use".
+  productCategories String[]
+  /// Core service slug (content/services.ts) linked from the page.
+  coreService       String?
+  /// Menu card: a product category to point at; null shows "Book an on-site visit".
+  highlightCategory String?
+  highlightText     String        @default("")
+  /// Blog post slug for the menu and page "Guide" card; while it is missing or unpublished
+  /// (or null) the general calibration guide is shown.
+  storyPost         String?
+  coverImage        String?
+  status            ContentStatus @default(DRAFT)
+  /// Menu and list order, lowest first.
+  sortOrder         Int           @default(0)
+
+  createdById String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, sortOrder])
+  @@map("solutions")
+}
+
+/// A core service (/services/[slug]): how SIRC delivers work, e.g. Calibration.
+model Service {
+  id                String        @id @default(uuid(7))
+  slug              String        @unique
+  title             String
+  /// Icon name from config/category-icons.ts; null shows a wrench.
+  icon              String?
+  /// One sentence under the title, on cards and in search results.
+  summary           String
+  /// Rich text from the editor (Tiptap/ProseMirror JSON document).
+  overview          Json
+  scope             String[]
+  deliverables      String[]
+  /// "How it works" steps: [{ title, body }]
+  process           Json
+  /// Questions and answers: [{ title, body }]
+  faqs              Json
+  /// Top-level product category slugs shown as "Instruments we use".
+  productCategories String[]
+  /// Solution area slugs shown as "Related solution areas".
+  solutions         String[]
+  coverImage        String?
+  status            ContentStatus @default(DRAFT)
+  /// List order, lowest first.
+  sortOrder         Int           @default(0)
+
+  createdById String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, sortOrder])
+  @@map("services")
+}
+
+/// An industry (/industries/[slug]) and its row in the Industries menu.
+model Industry {
+  id             String        @id @default(uuid(7))
+  slug           String        @unique
+  name           String
+  /// Icon name from config/category-icons.ts; null shows a factory.
+  icon           String?
+  summary        String
+  /// Rich text from the editor (Tiptap/ProseMirror JSON document).
+  intro          Json
+  /// "Where we help" cards: [{ title, body }]
+  needs          Json
+  /// "category" or "category/sub-category" slugs: the menu's product links.
+  products       String[]
+  /// Solution area slugs ("Related solutions").
+  solutions      String[]
+  /// Core service slugs.
+  services       String[]
+  /// Menu card; empty title shows the general calibration card.
+  highlightTitle String        @default("")
+  highlightText  String        @default("")
+  highlightHref  String        @default("")
+  /// Blog post slug for the "Guide" card; while it is missing or unpublished (or null)
+  /// the general calibration guide is shown.
+  storyPost      String?
+  coverImage     String?
+  status         ContentStatus @default(DRAFT)
+  /// Menu and list order, lowest first.
+  sortOrder      Int           @default(0)
+
+  createdById String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, sortOrder])
+  @@map("industries")
+}
+
+/// Field work pages (/activities): what a job involves, with photos in the text.
+model FieldActivity {
+  id          String        @id @default(uuid(7))
+  slug        String        @unique
+  title       String
+  /// Short label above the title, e.g. "Field testing".
+  kind        String        @default("")
+  summary     String
+  /// Rich text (Tiptap JSON), as for articles.
+  body        Json
+  /// "Learn more" link at the end: "/services/{slug}" or "/solutions/{slug}"; "" for none.
+  relatedHref String        @default("")
+  coverImage  String?
+  status      ContentStatus @default(DRAFT)
+  sortOrder   Int           @default(0)
+  createdById String?
+  updatedById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, sortOrder])
+  @@map("field_activities")
+}
+
+/// Photo albums on /gallery and in the Resources menu.
+model GalleryAlbum {
+  id          String        @id @default(uuid(7))
+  slug        String        @unique
+  title       String
+  summary     String        @default("")
+  /// [{ url, caption }] in display order; the first photo is the album cover.
+  photos      Json          @default("[]")
+  status      ContentStatus @default(DRAFT)
+  sortOrder   Int           @default(0)
+  createdById String?
+  updatedById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status, sortOrder])
+  @@map("gallery_albums")
+}
+
+/// The policy pages (/privacy, /terms, /returns). A fixed set: admins edit the text.
+model LegalPage {
+  /// "privacy", "terms" or "returns" (the page address).
+  slug        String   @id
+  title       String
+  summary     String
+  body        Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("legal_pages")
 }
