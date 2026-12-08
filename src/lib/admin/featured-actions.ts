@@ -1,12 +1,15 @@
 // src/lib/admin/featured-actions.ts
 // Home-page slider: add, edit, reorder, show/hide and (admins only) remove slides.
+// A slide is a product group (title, text, group photo) listing the models it covers.
 // Changes show on the home page straight away (the "hero" cache tag).
 "use server";
 
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { toSlug } from "@/config/site";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { modelLabel } from "@/lib/catalog/hero";
 import {
   createUploadTicket,
   destroyImage,
@@ -15,7 +18,7 @@ import {
   type UploadTicket,
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
-import { MAX_SLIDES } from "./featured";
+import { MAX_SLIDE_MODELS, MAX_SLIDES } from "./featured";
 
 export type FeaturedFormState = {
   ok?: boolean;
@@ -26,18 +29,12 @@ export type FeaturedFormState = {
 
 const MAX_PRICE = 100_000_000;
 
-const money = (label: string, required: boolean) =>
+const money = (label: string) =>
   z
     .string()
     .trim()
     .transform((v, ctx) => {
-      if (!v) {
-        if (required) {
-          ctx.addIssue({ code: "custom", message: `Enter the ${label}` });
-          return z.NEVER;
-        }
-        return null;
-      }
+      if (!v) return null;
       const n = Number(v.replace(/[,৳\s]/g, ""));
       if (!Number.isInteger(n) || n < 1 || n > MAX_PRICE) {
         ctx.addIssue({
@@ -53,7 +50,7 @@ const money = (label: string, required: boolean) =>
 const imageRef = z
   .string()
   .trim()
-  .min(1, "Add a slider image")
+  .min(1, "Add a slide photo")
   .max(1000)
   .refine(
     (v) =>
@@ -62,53 +59,78 @@ const imageRef = z
     "Upload an image, or paste a link starting with https://",
   );
 
+const jsonList = <T extends z.ZodTypeAny>(item: T, max: number, too: string) =>
+  z
+    .string()
+    .transform((v, ctx) => {
+      try {
+        return JSON.parse(v || "[]") as unknown;
+      } catch {
+        ctx.addIssue({
+          code: "custom",
+          message: "This list could not be read",
+        });
+        return z.NEVER;
+      }
+    })
+    .pipe(z.array(item).max(max, too));
+
 const schema = z
   .object({
-    productId: z.string().uuid("Choose the product to feature"),
-    tagline: z
+    title: z
       .string()
       .trim()
-      .min(3, "Write a short tagline")
-      .max(80, "Keep the tagline under 80 characters"),
-    priceMin: money("price (from)", true).pipe(z.number()),
-    priceMax: money("price (to)", false),
-    heroImage: imageRef,
-    calibrationIncluded: z.boolean(),
-    active: z.boolean(),
-    highlights: z
+      .min(3, "Give the slide a title, e.g. Digital Multimeters")
+      .max(60, "Keep the title under 60 characters"),
+    text: z
       .string()
-      .transform((v, ctx) => {
-        try {
-          return JSON.parse(v || "[]") as unknown;
-        } catch {
-          ctx.addIssue({
-            code: "custom",
-            message: "Highlights could not be read",
-          });
-          return z.NEVER;
-        }
-      })
-      .pipe(
-        z
-          .array(
-            z.object({
-              label: z
-                .string()
-                .trim()
-                .min(1)
-                .max(40, "Keep labels under 40 characters"),
-              value: z
-                .string()
-                .trim()
-                .min(1, "Give each highlight a value")
-                .max(40, "Keep values under 40 characters"),
-            }),
-          )
-          .max(6, "Pick at most 6 highlights"),
+      .trim()
+      .min(10, "Write a sentence or two about this range")
+      .max(220, "Keep the text under 220 characters"),
+    tagline: z.string().trim().max(80, "Keep the tagline under 80 characters"),
+    priceMin: money("“from” price"),
+    priceMax: money("“to” price"),
+    image: imageRef,
+    linkHref: z
+      .string()
+      .trim()
+      .max(200)
+      .refine(
+        (v) => !v || /^\/[\w\-/]*$/.test(v),
+        "Choose a page from the list, or enter a site address starting with /",
       ),
+    active: z.boolean(),
+    highlights: jsonList(
+      z.object({
+        label: z
+          .string()
+          .trim()
+          .min(1, "Give each highlight a label")
+          .max(40, "Keep labels under 40 characters"),
+        value: z
+          .string()
+          .trim()
+          .min(1, "Give each highlight a value")
+          .max(40, "Keep values under 40 characters"),
+      }),
+      6,
+      "Pick at most 6 highlights",
+    ),
+    productIds: jsonList(
+      z.string().uuid(),
+      MAX_SLIDE_MODELS,
+      `A slide can list at most ${MAX_SLIDE_MODELS} models`,
+    ),
   })
   .superRefine((v, ctx) => {
-    if (v.priceMax && v.priceMin && v.priceMax <= v.priceMin) {
+    if (v.priceMax && !v.priceMin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["priceMin"],
+        message:
+          "Enter the “from” price too (or clear both for price on request)",
+      });
+    } else if (v.priceMax && v.priceMin && v.priceMax <= v.priceMin) {
       ctx.addIssue({
         code: "custom",
         path: ["priceMax"],
@@ -124,30 +146,16 @@ function fieldErrorsOf(error: z.ZodError) {
   return out;
 }
 
-/** The home page (and the product's own page, which links back to it) re-render. */
+/** The home page re-renders. */
 function refreshSlider() {
   updateTag("hero");
 }
 
-function log(productId: string, staffId: string, detail: string) {
-  return prisma.activity.create({
-    data: {
-      subjectType: "PRODUCT",
-      subjectId: productId,
-      staffId,
-      action: "slider",
-      detail,
-    },
-  });
-}
-
-/** Delete an uploaded slider image once nothing uses it any more. */
+/** Delete an uploaded slide photo once no slide uses it any more. */
 async function releaseImage(url: string) {
   const publicId = publicIdFromUrl(url, UPLOAD_FOLDERS.hero);
   if (!publicId) return;
-  const inUse = await prisma.featuredProduct.count({
-    where: { heroImage: url },
-  });
+  const inUse = await prisma.heroSlide.count({ where: { image: url } });
   if (!inUse) await destroyImage(publicId);
 }
 
@@ -161,14 +169,16 @@ export async function saveFeatured(
   const id = String(formData.get("id") ?? "") || null;
   const text = (k: string) => String(formData.get(k) ?? "");
   const parsed = schema.safeParse({
-    productId: text("productId"),
+    title: text("title"),
+    text: text("text"),
     tagline: text("tagline"),
     priceMin: text("priceMin"),
     priceMax: text("priceMax"),
-    heroImage: text("heroImage"),
-    calibrationIncluded: formData.get("calibrationIncluded") === "on",
+    image: text("image"),
+    linkHref: text("linkHref"),
     active: formData.get("active") === "on",
     highlights: text("highlights"),
+    productIds: text("productIds"),
   });
   if (!parsed.success) {
     return {
@@ -176,60 +186,53 @@ export async function saveFeatured(
       fieldErrors: fieldErrorsOf(parsed.error),
     };
   }
-  const v = parsed.data;
+  const { productIds, ...v } = parsed.data;
 
-  const product = await prisma.product.findUnique({
-    where: { id: v.productId },
-    select: { id: true, name: true, featuredProduct: { select: { id: true } } },
-  });
-  if (!product)
-    return { fieldErrors: { productId: "This product no longer exists" } };
-  if (product.featuredProduct && product.featuredProduct.id !== id) {
-    return {
-      fieldErrors: { productId: "This product is already in the slider" },
-    };
-  }
+  // Keep only products that still exist, in the order given, once each
+  const unique = [...new Set(productIds)];
+  const existing = new Set(
+    (
+      await prisma.product.findMany({
+        where: { id: { in: unique } },
+        select: { id: true },
+      })
+    ).map((p) => p.id),
+  );
+  const models = unique
+    .filter((pid) => existing.has(pid))
+    .map((productId, i) => ({ productId, position: i + 1 }));
 
-  const data = {
-    productId: v.productId,
-    tagline: v.tagline,
-    priceMin: v.priceMin,
-    priceMax: v.priceMax,
-    heroImage: v.heroImage,
-    calibrationIncluded: v.calibrationIncluded,
-    active: v.active,
-    highlights: v.highlights,
-  };
+  const data = { ...v, updatedById: staff.id };
 
   if (!id) {
     const [count, last] = await Promise.all([
-      prisma.featuredProduct.count(),
-      prisma.featuredProduct.findFirst({
+      prisma.heroSlide.count(),
+      prisma.heroSlide.findFirst({
         orderBy: { position: "desc" },
         select: { position: true },
       }),
     ]);
     if (count >= MAX_SLIDES) {
       return {
-        error: `The slider is full (${MAX_SLIDES} products). Remove or replace one first.`,
+        error: `The slider is full (${MAX_SLIDES} slides). Remove or reuse one first.`,
       };
     }
-    const created = await prisma.featuredProduct.create({
-      data: { ...data, position: (last?.position ?? 0) + 1 },
+    const created = await prisma.heroSlide.create({
+      data: {
+        ...data,
+        position: (last?.position ?? 0) + 1,
+        products: { create: models },
+      },
       select: { id: true },
     });
-    await log(
-      v.productId,
-      staff.id,
-      v.active
-        ? "Added to the home-page slider"
-        : "Added to the home-page slider (hidden)",
-    );
     refreshSlider();
     redirect(`/admin/featured/${created.id}?saved=1`);
   }
 
-  const before = await prisma.featuredProduct.findUnique({ where: { id } });
+  const before = await prisma.heroSlide.findUnique({
+    where: { id },
+    select: { image: true, updatedAt: true },
+  });
   if (!before) return { error: "This slide no longer exists." };
   const opened = text("updatedAt");
   if (opened && before.updatedAt.toISOString() !== opened) {
@@ -239,26 +242,18 @@ export async function saveFeatured(
     };
   }
 
-  const after = await prisma.featuredProduct.update({
-    where: { id },
-    data,
-    select: { updatedAt: true },
-  });
-  if (before.productId !== v.productId) {
-    await log(
-      before.productId,
-      staff.id,
-      "Removed from the home-page slider (replaced)",
-    );
-    await log(
-      v.productId,
-      staff.id,
-      `Added to the home-page slider (slot ${before.position})`,
-    );
-  } else {
-    await log(v.productId, staff.id, "Edited its home-page slide");
-  }
-  if (before.heroImage !== v.heroImage) await releaseImage(before.heroImage);
+  const [, , after] = await prisma.$transaction([
+    prisma.heroSlideProduct.deleteMany({ where: { slideId: id } }),
+    prisma.heroSlideProduct.createMany({
+      data: models.map((m) => ({ ...m, slideId: id })),
+    }),
+    prisma.heroSlide.update({
+      where: { id },
+      data,
+      select: { updatedAt: true },
+    }),
+  ]);
+  if (before.image !== v.image) await releaseImage(before.image);
   refreshSlider();
   refresh();
   return { ok: true, updatedAt: after.updatedAt.toISOString() };
@@ -268,12 +263,12 @@ export async function saveFeatured(
 
 export async function moveFeatured(id: string, direction: "up" | "down") {
   await requireStaff();
-  const row = await prisma.featuredProduct.findUnique({
+  const row = await prisma.heroSlide.findUnique({
     where: { id },
     select: { position: true },
   });
   if (!row) return { error: "This slide no longer exists." };
-  const other = await prisma.featuredProduct.findFirst({
+  const other = await prisma.heroSlide.findFirst({
     where:
       direction === "up"
         ? { position: { lt: row.position } }
@@ -284,12 +279,12 @@ export async function moveFeatured(id: string, direction: "up" | "down") {
   if (!other) return { ok: true };
   // Positions are unique: park one slide at 0 while they swap
   await prisma.$transaction([
-    prisma.featuredProduct.update({ where: { id }, data: { position: 0 } }),
-    prisma.featuredProduct.update({
+    prisma.heroSlide.update({ where: { id }, data: { position: 0 } }),
+    prisma.heroSlide.update({
       where: { id: other.id },
       data: { position: row.position },
     }),
-    prisma.featuredProduct.update({
+    prisma.heroSlide.update({
       where: { id },
       data: { position: other.position },
     }),
@@ -301,70 +296,56 @@ export async function moveFeatured(id: string, direction: "up" | "down") {
 
 export async function setFeaturedActive(id: string, active: boolean) {
   const staff = await requireStaff();
-  const row = await prisma.featuredProduct.update({
+  await prisma.heroSlide.update({
     where: { id },
-    data: { active },
-    select: { productId: true },
+    data: { active, updatedById: staff.id },
   });
-  await log(
-    row.productId,
-    staff.id,
-    active
-      ? "Shown in the home-page slider"
-      : "Hidden from the home-page slider",
-  );
   refreshSlider();
   refresh();
   return { ok: true };
 }
 
-/** Admins only. The product itself is untouched. */
+/** Admins only. The products themselves are untouched. */
 export async function deleteFeatured(id: string) {
-  const staff = await requireAdmin();
-  const row = await prisma.featuredProduct.findUnique({
+  await requireAdmin();
+  const row = await prisma.heroSlide.findUnique({
     where: { id },
-    select: { productId: true, position: true, heroImage: true },
+    select: { position: true, image: true },
   });
   if (!row) redirect("/admin/featured");
 
-  await prisma.featuredProduct.delete({ where: { id } });
+  // Its model list goes with it (cascade)
+  await prisma.heroSlide.delete({ where: { id } });
   // Close the gap: move later slides up one, lowest first so positions never clash
-  const later = await prisma.featuredProduct.findMany({
+  const later = await prisma.heroSlide.findMany({
     where: { position: { gt: row.position } },
     orderBy: { position: "asc" },
     select: { id: true, position: true },
   });
   await prisma.$transaction(
     later.map((r) =>
-      prisma.featuredProduct.update({
+      prisma.heroSlide.update({
         where: { id: r.id },
         data: { position: r.position - 1 },
       }),
     ),
   );
-  await log(row.productId, staff.id, "Removed from the home-page slider");
-  await releaseImage(row.heroImage);
+  await releaseImage(row.image);
   refreshSlider();
   redirect("/admin/featured?removed=1");
 }
 
 /* --------------------------------------------------------------- helpers */
 
-/** One upload into sirc/hero/, named after the slide's product when one is picked. */
+/** One upload into sirc/hero/, named after the slide title when there is one. */
 export async function getHeroUploadTicket(
-  productId?: string,
+  title?: string,
 ): Promise<UploadTicket | { error: string }> {
   await requireStaff();
-  const product = productId
-    ? await prisma.product.findUnique({
-        where: { id: productId },
-        select: { slug: true },
-      })
-    : null;
   return (
     createUploadTicket({
       folder: UPLOAD_FOLDERS.hero,
-      name: product?.slug ?? "slide",
+      name: toSlug(title ?? "").slice(0, 60) || "slide",
       tags: ["hero"],
     }) ?? {
       error:
@@ -376,12 +357,14 @@ export async function getHeroUploadTicket(
 export type PickerProduct = {
   id: string;
   name: string;
+  /** Model number, or the name minus the brand. */
+  label: string;
   brand: string | null;
-  status: string;
-  featured: boolean;
+  status: "ACTIVE" | "DRAFT" | "ARCHIVED";
+  image: string | null;
 };
 
-/** Product search for the slide form's picker. */
+/** Product search for the slide form's model picker. */
 export async function searchProductsForSlide(
   q: string,
 ): Promise<PickerProduct[]> {
@@ -394,23 +377,27 @@ export async function searchProductsForSlide(
         { name: { contains: term, mode: "insensitive" } },
         { model: { contains: term, mode: "insensitive" } },
         { sku: { contains: term, mode: "insensitive" } },
+        { brand: { name: { contains: term, mode: "insensitive" } } },
+        { category: { name: { contains: term, mode: "insensitive" } } },
       ],
     },
     orderBy: { name: "asc" },
-    take: 12,
+    take: 30,
     select: {
       id: true,
       name: true,
+      model: true,
       status: true,
       brand: { select: { name: true } },
-      featuredProduct: { select: { id: true } },
+      images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true } },
     },
   });
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
+    label: modelLabel(r),
     brand: r.brand?.name ?? null,
     status: r.status,
-    featured: Boolean(r.featuredProduct),
+    image: r.images[0]?.url ?? null,
   }));
 }

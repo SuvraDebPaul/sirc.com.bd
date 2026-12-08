@@ -89,7 +89,7 @@ model Product {
   images          ProductImage[]
   quoteItems      QuoteRequestItem[]
   orderItems      OrderItem[]
-  featuredProduct FeaturedProduct?
+  heroSlides      HeroSlideProduct[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -113,24 +113,46 @@ model ProductImage {
   @@map("product_images")
 }
 
-/// Home-page hero slider. Max 9 slots (position 1–9, enforced in SQL).
-model FeaturedProduct {
-  id                  String   @id @default(uuid(7))
-  productId           String   @unique
-  product             Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  position            Int      @unique
-  /// Price range in BDT. priceMax empty = single price.
-  priceMin            Int
-  priceMax            Int?
-  tagline             String
-  heroImage           String
-  calibrationIncluded Boolean  @default(false)
-  /// Up to 6 hand-picked tiles: [{ "label": "...", "value": "..." }]. Empty = auto-picked from specs.
-  highlights          Json     @default("[]")
-  active              Boolean  @default(true)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+/// Home-page hero slider: one slide per product group (e.g. "Digital multimeters") with a
+/// group photo and the models it covers. Max 9 slots (position 1–9, 0 = parked during a
+/// swap; enforced in SQL).
+model HeroSlide {
+  id          String             @id @default(uuid(7))
+  position    Int                @unique
+  /// Big heading, e.g. "Digital Multimeters".
+  title       String
+  /// A sentence or two under the heading.
+  text        String
+  /// Short line on the price card, e.g. "True-RMS · CAT III/IV".
+  tagline     String             @default("")
+  /// Price range in BDT. Both empty = price on request; priceMax empty = "from".
+  priceMin    Int?
+  priceMax    Int?
+  /// Group photo (Cloudinary upload, /hero file or https link).
+  image       String
+  /// Up to 6 tiles: [{ "label": "...", "value": "..." }].
+  highlights  Json               @default("[]")
+  /// "View all" link, e.g. /category/multimeters. Empty = no link.
+  linkHref    String             @default("")
+  active      Boolean            @default(true)
+  products    HeroSlideProduct[]
+  updatedById String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
 
   @@index([active, position])
-  @@map("featured_products")
+  @@map("hero_slides")
+}
+
+/// The models a slide covers, in display order.
+model HeroSlideProduct {
+  slideId   String
+  slide     HeroSlide @relation(fields: [slideId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position  Int
+
+  @@id([slideId, productId])
+  @@index([productId])
+  @@map("hero_slide_products")
 }

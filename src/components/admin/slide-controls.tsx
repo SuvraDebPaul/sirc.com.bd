@@ -95,7 +95,9 @@ export function SlideControls({
                     slider.
                   </>
                 ),
-                details: ["The product itself stays in the catalogue."],
+                details: [
+                  "Its photo is deleted unless another slide uses it. The products shown as its models stay in the catalogue.",
+                ],
                 tip: "To keep the slide for later, hide it with the eye button instead.",
                 irreversible: true,
                 confirmLabel: "Remove slide",

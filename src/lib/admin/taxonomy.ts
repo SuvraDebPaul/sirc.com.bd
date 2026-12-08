@@ -17,7 +17,7 @@ export type CategoryRow = {
   parentId: string | null;
   /** Products filed directly under this category. */
   products: number;
-  /** Home-slider slides showing one of these products. */
+  /** Home-slider slides listing one of these products as a model. */
   slides: number;
 };
 
@@ -28,20 +28,22 @@ export type CategoryTreeRow = CategoryRow & {
   totalSlides: number;
 };
 
-/** Which slides each category / brand would take with it. */
+/** Which home-slider slides list a product of each category / brand (deleting it
+ * takes those models off the slides; the slides themselves stay). */
 async function slideOwners() {
-  const slides = await prisma.featuredProduct.findMany({
-    select: { product: { select: { categoryId: true, brandId: true } } },
+  const links = await prisma.heroSlideProduct.findMany({
+    select: {
+      slideId: true,
+      product: { select: { categoryId: true, brandId: true } },
+    },
   });
-  const byCategory = new Map<string, number>();
-  const byBrand = new Map<string, number>();
-  for (const { product } of slides) {
-    byCategory.set(
-      product.categoryId,
-      (byCategory.get(product.categoryId) ?? 0) + 1,
-    );
-    if (product.brandId)
-      byBrand.set(product.brandId, (byBrand.get(product.brandId) ?? 0) + 1);
+  const byCategory = new Map<string, Set<string>>();
+  const byBrand = new Map<string, Set<string>>();
+  const note = (map: Map<string, Set<string>>, key: string, slide: string) =>
+    map.set(key, (map.get(key) ?? new Set()).add(slide));
+  for (const { slideId, product } of links) {
+    note(byCategory, product.categoryId, slideId);
+    if (product.brandId) note(byBrand, product.brandId, slideId);
   }
   return { byCategory, byBrand };
 }
@@ -69,7 +71,7 @@ export async function listCategoryTree() {
   const row = (c: (typeof categories)[number]): CategoryRow => ({
     ...c,
     products: countOf.get(c.id) ?? 0,
-    slides: owners.byCategory.get(c.id) ?? 0,
+    slides: owners.byCategory.get(c.id)?.size ?? 0,
   });
 
   const tree: CategoryTreeRow[] = categories
@@ -82,7 +84,12 @@ export async function listCategoryTree() {
         children,
         totalProducts:
           self.products + children.reduce((n, c) => n + c.products, 0),
-        totalSlides: self.slides + children.reduce((n, c) => n + c.slides, 0),
+        // A slide may list products from several of these: count it once
+        totalSlides: new Set(
+          [top, ...categories.filter((c) => c.parentId === top.id)].flatMap(
+            (c) => [...(owners.byCategory.get(c.id) ?? [])],
+          ),
+        ).size,
       };
     });
   return { me, tree };
@@ -123,7 +130,7 @@ export async function listBrands() {
   const rows: BrandRow[] = brands.map((b) => ({
     ...b,
     products: countOf.get(b.id) ?? 0,
-    slides: owners.byBrand.get(b.id) ?? 0,
+    slides: owners.byBrand.get(b.id)?.size ?? 0,
   }));
   return { me, rows };
 }

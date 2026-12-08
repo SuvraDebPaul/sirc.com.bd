@@ -62,30 +62,29 @@ async function createFolders() {
 }
 
 async function moveHeroImages() {
-  const slides = await prisma.featuredProduct.findMany({
-    where: { heroImage: { startsWith: "/" } },
+  const slides = await prisma.heroSlide.findMany({
+    where: { image: { startsWith: "/" } },
     orderBy: { position: "asc" },
-    select: {
-      id: true,
-      position: true,
-      heroImage: true,
-      product: { select: { slug: true } },
-    },
+    select: { id: true, position: true, image: true, title: true },
   });
   if (!slides.length) console.log("hero    nothing to move");
 
   for (const slide of slides) {
-    const file = path.join(process.cwd(), "public", slide.heroImage);
-    const label = `hero    #${slide.position} ${slide.heroImage}`;
+    const file = path.join(process.cwd(), "public", slide.image);
+    const label = `hero    #${slide.position} ${slide.image}`;
+    const name =
+      slide.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 60) || "slide";
     if (DRY_RUN) {
-      console.log(
-        `${label}  -> ${UPLOAD_FOLDERS.hero}/${slide.product.slug}-…`,
-      );
+      console.log(`${label}  -> ${UPLOAD_FOLDERS.hero}/${name}-…`);
       continue;
     }
     const ticket = createUploadTicket({
       folder: UPLOAD_FOLDERS.hero,
-      name: slide.product.slug,
+      name,
       tags: ["hero"],
     });
     if (!ticket) throw new Error("Cloudinary is not configured.");
@@ -107,9 +106,9 @@ async function moveHeroImages() {
       continue;
     }
     // Only replace the link if nobody changed the slide meanwhile
-    await prisma.featuredProduct.updateMany({
-      where: { id: slide.id, heroImage: slide.heroImage },
-      data: { heroImage: res.secure_url },
+    await prisma.heroSlide.updateMany({
+      where: { id: slide.id, image: slide.image },
+      data: { image: res.secure_url },
     });
     console.log(`${label}  -> uploaded`);
   }

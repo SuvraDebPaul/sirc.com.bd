@@ -257,7 +257,7 @@ async function refreshStorefront(
       slug: true,
       categoryId: true,
       brandId: true,
-      featuredProduct: { select: { id: true } },
+      heroSlides: { select: { slideId: true }, take: 1 },
     },
   });
   const slugs = new Set([
@@ -288,7 +288,8 @@ async function refreshStorefront(
   for (const s of slugs) tags.add(`product:${s}`);
   for (const c of categories) tags.add(`category:${c.parent?.slug ?? c.slug}`);
   for (const b of brands) tags.add(`brand:${b.slug}`);
-  if (products.some((p) => p.featuredProduct)) tags.add("hero");
+  // Product names, models and status show in the home slider's model lists
+  if (products.some((p) => p.heroSlides.length)) tags.add("hero");
   if (structural)
     for (const t of ["categories", "brands", "stats", "hero"]) tags.add(t);
   for (const t of tags) updateTag(t);

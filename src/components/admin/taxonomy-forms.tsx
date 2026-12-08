@@ -646,8 +646,9 @@ export function DeleteDialog({
                 <li>Their photos, details and history are deleted.</li>
                 {slides ? (
                   <li>
-                    {plural(slides, "home-page slide")} showing them{" "}
-                    {slides === 1 ? "is" : "are"} removed.
+                    They're taken off the model list of{" "}
+                    {plural(slides, "home-page slide")}. The slide
+                    {slides === 1 ? "" : "s"} stay.
                   </li>
                 ) : null}
                 <li>

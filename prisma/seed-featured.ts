@@ -1,5 +1,5 @@
 // prisma/seed-featured.ts
-// Seeds the home-page hero slider (featured_products, max 9 slots).
+// Seeds the home-page hero slider (hero_slides, max 9 slots), one model per slide.
 //
 // SUPERSEDED: manage the slider in the back office at /admin/featured. Re-running this
 // script overwrites slots 1-5 and any edits made there. Kept only for a fresh database.
@@ -7,7 +7,7 @@
 //   Preview:  pnpm tsx prisma/seed-featured.ts --dry-run
 //   Run:      pnpm tsx prisma/seed-featured.ts
 //
-// Safe to re-run: products are matched by slug, featured rows by productId.
+// Safe to re-run: products are matched by slug, slides by position.
 // Products missing from the catalogue (Megger MIT515, Testo 327-1, Fluke ii500) are
 // created with a short, verified spec list; complete them later in the admin/Studio.
 //
@@ -45,7 +45,6 @@ type Slide = {
   priceMax?: number; // BDT, placeholder
   tagline: string;
   heroImage: string;
-  calibrationIncluded: boolean;
   /** Up to 6 hand-picked hero tiles (keep values short). */
   highlights: { label: string; value: string }[];
   /** Only for products not yet in the catalogue. */
@@ -68,7 +67,6 @@ const slides: Slide[] = [
     priceMax: 1_350_000,
     tagline: "Professional thermal imaging · Ready stock",
     heroImage: "/hero/fluke-ti480-pro.webp",
-    calibrationIncluded: true,
   },
   {
     position: 2,
@@ -85,7 +83,6 @@ const slides: Slide[] = [
     priceMax: 750_000,
     tagline: "5 kV insulation testing · Cash on delivery",
     heroImage: "/hero/megger-mit515.webp",
-    calibrationIncluded: true,
     create: {
       likeSlug: "megger-mit400-series-industrial-insulation-testers",
       name: "Megger MIT515/2 5 kV Insulation Resistance Tester",
@@ -135,7 +132,6 @@ const slides: Slide[] = [
     priceMax: 210_000,
     tagline: "Boiler & burner checks · Complete kit",
     heroImage: "/hero/testo-327-1-kit.webp",
-    calibrationIncluded: false,
     create: {
       likeSlug: "testo-310-flue-gas-analyzer",
       name: "Testo 327-1 Flue Gas Analyzer Kit",
@@ -188,7 +184,6 @@ const slides: Slide[] = [
     priceMax: 1_250_000,
     tagline: "Find compressed-air leaks fast",
     heroImage: "/hero/fluke-ii500.webp",
-    calibrationIncluded: false,
     create: {
       likeSlug: "fluke-ii915-acoustic-imager",
       name: "Fluke ii500 Acoustic Imager",
@@ -240,7 +235,6 @@ const slides: Slide[] = [
     priceMax: 90_000,
     tagline: "WiFi monitoring for labs & warehouses",
     heroImage: "/hero/testo-160-loggers.png",
-    calibrationIncluded: false,
   },
 ];
 
@@ -277,7 +271,7 @@ async function ensureProduct(slide: Slide) {
 
 async function main() {
   if (slides.length > 9)
-    throw new Error("The hero slider holds at most 9 products.");
+    throw new Error("The hero slider holds at most 9 slides.");
   for (const s of slides)
     if (s.priceMax != null && s.priceMax < s.priceMin)
       throw new Error(`${s.slug}: priceMax is lower than priceMin`);
@@ -290,28 +284,34 @@ async function main() {
     if (DRY_RUN) continue;
 
     const data = {
-      position: slide.position,
+      title: product.name.slice(0, 60),
+      text: slide.tagline,
       priceMin: slide.priceMin,
       priceMax: slide.priceMax ?? null,
       tagline: slide.tagline,
-      heroImage: slide.heroImage,
-      calibrationIncluded: slide.calibrationIncluded,
+      image: slide.heroImage,
       highlights: slide.highlights.slice(0, 6),
+      linkHref: `/product/${slide.slug}`,
       active: true,
     };
-    // Free the slot first if another product holds it (position is unique).
-    await prisma.featuredProduct.deleteMany({
-      where: { position: slide.position, NOT: { productId: product.id } },
-    });
-    await prisma.featuredProduct.upsert({
-      where: { productId: product.id },
-      create: { productId: product.id, ...data },
-      update: data,
+    // One slide per slot; its model list is replaced with this product.
+    await prisma.heroSlide.upsert({
+      where: { position: slide.position },
+      create: {
+        position: slide.position,
+        ...data,
+        products: { create: [{ productId: product.id, position: 1 }] },
+      },
+      update: {
+        ...data,
+        products: {
+          deleteMany: {},
+          create: [{ productId: product.id, position: 1 }],
+        },
+      },
     });
   }
-  console.log(
-    DRY_RUN ? "Dry run, nothing written." : "Featured products seeded.",
-  );
+  console.log(DRY_RUN ? "Dry run, nothing written." : "Hero slides seeded.");
 }
 
 main()

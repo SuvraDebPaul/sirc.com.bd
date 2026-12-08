@@ -356,7 +356,6 @@ async function filesOf(productWhere: {
         where: { publicId: { not: null } },
         select: { publicId: true },
       },
-      featuredProduct: { select: { heroImage: true } },
     },
   });
   return {
@@ -364,14 +363,11 @@ async function filesOf(productWhere: {
     photos: products.flatMap((p) =>
       p.images.map((i) => i.publicId).filter((x): x is string => Boolean(x)),
     ),
-    slides: products
-      .map((p) => p.featuredProduct?.heroImage)
-      .filter((x): x is string => Boolean(x)),
   };
 }
 
-/** Deletes uploaded files that nothing else uses any more (e.g. a duplicated product). */
-async function releaseFiles(photos: string[], slides: string[]) {
+/** Deletes uploaded photos that nothing else uses any more (e.g. a duplicated product). */
+async function releaseFiles(photos: string[]) {
   const unused: string[] = [];
   for (let i = 0; i < photos.length; i += 100) {
     const chunk = photos.slice(i, i + 100);
@@ -383,31 +379,6 @@ async function releaseFiles(photos: string[], slides: string[]) {
       if (!still.some((s) => s.url.includes(`/${id}.`))) unused.push(id);
   }
   await destroyImages(unused);
-
-  for (const url of new Set(slides)) {
-    const publicId = publicIdFromUrl(url, UPLOAD_FOLDERS.hero);
-    if (
-      publicId &&
-      !(await prisma.featuredProduct.count({ where: { heroImage: url } }))
-    )
-      await destroyImage(publicId);
-  }
-}
-
-/** Closes gaps in the slider order (1, 3, 4 -> 1, 2, 3) after slides were removed. */
-async function compactSlides() {
-  const slides = await prisma.featuredProduct.findMany({
-    orderBy: { position: "asc" },
-    select: { id: true, position: true },
-  });
-  // Ascending, each slide moves into a slot that is already free
-  for (const [i, slide] of slides.entries()) {
-    if (slide.position !== i + 1)
-      await prisma.featuredProduct.update({
-        where: { id: slide.id },
-        data: { position: i + 1 },
-      });
-  }
 }
 
 export async function deleteCategory(
@@ -429,13 +400,13 @@ export async function deleteCategory(
     prisma.activity.deleteMany({
       where: { subjectType: "PRODUCT", subjectId: { in: files.ids } },
     }),
-    // Photos and slider slides go with their product (cascade); orders keep their copy
+    // Photos and slider model entries go with their product (cascade); slides stay;
+    // orders keep their copy
     prisma.product.deleteMany({ where: { categoryId: { in: categoryIds } } }),
     prisma.category.deleteMany({ where: { parentId: id } }),
     prisma.category.delete({ where: { id } }),
   ]);
-  await releaseFiles(files.photos, files.slides);
-  if (files.slides.length) await compactSlides();
+  await releaseFiles(files.photos);
   refreshCatalog();
   return { ok: true, products: removed.count };
 }
@@ -461,9 +432,8 @@ export async function deleteBrand(
     prisma.product.deleteMany({ where: { brandId: id } }),
     prisma.brand.delete({ where: { id } }),
   ]);
-  await releaseFiles(files.photos, files.slides);
+  await releaseFiles(files.photos);
   await releaseLogo(brand.logoUrl);
-  if (files.slides.length) await compactSlides();
   refreshCatalog();
   return { ok: true, products: removed.count };
 }
