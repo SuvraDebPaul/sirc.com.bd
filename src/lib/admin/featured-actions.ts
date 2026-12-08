@@ -7,6 +7,7 @@
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { SPEC_ICON_IDS } from "@/components/home/spec-icon";
 import { toSlug } from "@/config/site";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { modelLabel } from "@/lib/catalog/hero";
@@ -112,6 +113,7 @@ const schema = z
           .trim()
           .min(1, "Give each highlight a value")
           .max(40, "Keep values under 40 characters"),
+        icon: z.enum(SPEC_ICON_IDS).optional(),
       }),
       6,
       "Pick at most 6 highlights",

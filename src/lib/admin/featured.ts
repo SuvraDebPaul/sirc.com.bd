@@ -3,7 +3,7 @@
 import "server-only";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { requireStaff } from "@/lib/auth/session";
-import { asSpecRows, MAX_HERO_SLIDES, modelLabel } from "@/lib/catalog/hero";
+import { asHighlights, MAX_HERO_SLIDES, modelLabel } from "@/lib/catalog/hero";
 import { prisma } from "@/lib/prisma";
 
 /** The slider shows at most this many slides. */
@@ -110,10 +110,7 @@ export async function getFeaturedForEdit(id: string) {
   ]);
   return {
     ...rest,
-    highlights: asSpecRows(highlights).map(({ label, value }) => ({
-      label,
-      value,
-    })),
+    highlights: asHighlights(highlights),
     models: products.map((p) => toModel(p.product)),
     updatedBy: editor?.name ?? null,
     /** Slides in the slider, this one included. */

@@ -157,11 +157,6 @@ export function HeroSlider({
                       aria-hidden
                       className="absolute inset-x-[18%] top-[8%] bottom-[18%] rounded-full bg-primary/10 blur-3xl"
                     />
-                    {/* Floor the products stand on */}
-                    <span
-                      aria-hidden
-                      className="absolute inset-x-[6%] -bottom-1 h-12 rounded-[50%] border border-foreground/10 bg-gradient-to-b from-foreground/[0.06] to-transparent"
-                    />
                     {slide.image ? (
                       <Image
                         src={slide.image}
@@ -276,6 +271,7 @@ export function HeroSlider({
                 >
                   <SpecIcon
                     label={spec.label}
+                    icon={spec.icon}
                     className="size-5 text-muted-foreground"
                   />
                   <p

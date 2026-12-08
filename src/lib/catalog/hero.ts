@@ -24,12 +24,15 @@ export type HeroSlide = {
   priceMin: number | null;
   priceMax: number | null;
   image: string;
-  highlights: SpecRow[];
+  highlights: HeroHighlight[];
   /** "View all" link; empty = none. */
   href: string;
   /** Published products only, in the order set in the back office. */
   models: HeroModel[];
 };
+
+/** A highlight tile; `icon` is an id from SPEC_ICONS, or picked from the label when absent. */
+export type HeroHighlight = SpecRow & { icon?: string };
 
 /** At most this many slides are shown. */
 export const MAX_HERO_SLIDES = 9;
@@ -44,6 +47,17 @@ export const asSpecRows = (raw: unknown): SpecRow[] =>
           r.value.trim() !== "",
       )
     : [];
+
+/** Stored highlights, keeping a chosen icon. */
+export const asHighlights = (raw: unknown): HeroHighlight[] =>
+  asSpecRows(raw).map((r) => {
+    const icon = (r as { icon?: unknown }).icon;
+    return {
+      label: r.label,
+      value: r.value,
+      ...(typeof icon === "string" && icon ? { icon } : {}),
+    };
+  });
 
 /**
  * The chip label for a product: its model, or the model code at the start of its
@@ -65,17 +79,38 @@ export const modelLabel = (p: {
         "",
       )
     : p.name;
-  // Leading words that look like a code: they hold a digit or are short capitals
-  const words = rest.split(/\s+/);
-  if (!/\d/.test(words[0] ?? "")) return rest;
-  const code: string[] = [];
-  for (const w of words) {
-    if (code.length && /^\d+\.\d+$/.test(w)) break; // "8845A 6.5 Digit": a spec
-    if (/\d/.test(w) || /^[A-Z0-9][A-Z0-9+\-/]{0,4}$/.test(w)) code.push(w);
-    else break;
+  // The model code: the first word holding a digit ("IR4053" in "INSULATION TESTER
+  // IR4053"), plus the code-like words after it ("1587 FC", "330 2 LL")
+  const words = rest.split(/\s+/).map((w) => w.replace(/[,;:]+$/, ""));
+  const start = words.findIndex(
+    (w) =>
+      /\d/.test(w) &&
+      /^[A-Za-z0-9][A-Za-z0-9+\-/.]*$/.test(w) &&
+      !MEASURE.test(w),
+  );
+  if (start < 0) return rest;
+  const code = [words[start]];
+  for (const [i, w] of words.slice(start + 1).entries()) {
+    if (/^\d+$/.test(w)) {
+      // "5 kV", "11 Function": a spec, not part of the code
+      if (UNIT.test(words[start + i + 2] ?? "")) break;
+      code.push(w);
+    } else if (/^\d/.test(w)) {
+      break; // "6.5", "18V/3A", "600W"
+    } else if (/\d/.test(w) || /^[A-Z][A-Z0-9+]{0,2}$/.test(w)) {
+      code.push(w); // "IP67", "FC", "PRO", "IAQ"
+    } else {
+      break;
+    }
   }
   return code.join(" ");
 };
+
+/** A measurement rather than a model code: "6.5", "600W", "12kV" (not "8845A"). */
+const MEASURE = /^\d+\.\d+$|^\d+(\.\d+)?(kV|mV|mA|kA|kW|W|[kMG]?Hz|mm|cm|kg)$/;
+/** Words after a number that make it a spec ("5 kV", "11 Function"). */
+const UNIT =
+  /^(k?V|mV|m?A|kA|k?W|[kMG]?Hz|mm|cm|m|M|kg|g|Function|Digit|Digits|Channel|Channels|Count|Phase)$/i;
 
 export async function getHeroSlides(): Promise<HeroSlide[]> {
   "use cache";
@@ -126,7 +161,7 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
     priceMin: r.priceMin,
     priceMax: r.priceMax,
     image: r.image,
-    highlights: asSpecRows(r.highlights).slice(0, 6),
+    highlights: asHighlights(r.highlights).slice(0, 6),
     href: r.linkHref,
     models: r.products.map(({ product: p }) => ({
       slug: p.slug,

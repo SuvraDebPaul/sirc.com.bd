@@ -26,6 +26,7 @@ import {
   MoveHorizontal,
   Plus,
   Search,
+  Sparkles,
   Tag,
   Tags,
   TriangleAlert,
@@ -42,8 +43,15 @@ import {
   useState,
   useTransition,
 } from "react";
+import { createPortal } from "react-dom";
 import { HeroSlider } from "@/components/home/hero-slider";
-import { SpecIcon } from "@/components/home/spec-icon";
+import {
+  autoSpecIcon,
+  isSpecIconId,
+  SPEC_ICON_IDS,
+  SPEC_ICONS,
+  SpecIcon,
+} from "@/components/home/spec-icon";
 import type { LinkOption, SlideModel } from "@/lib/admin/featured";
 import {
   type FeaturedFormState,
@@ -62,7 +70,7 @@ import { cn } from "@/lib/utils";
 import { area, btn, card, input, primary } from "./styles";
 import { Thumb, thumbUrl } from "./thumb";
 
-type Row = { label: string; value: string };
+type Row = { label: string; value: string; icon?: string };
 type KeyedRow = Row & { key: number };
 type PriceMode = "quote" | "from" | "range";
 
@@ -178,7 +186,11 @@ export function FeaturedForm({
   const min = priceMode === "quote" ? 0 : num(priceMin);
   const max = priceMode === "range" ? num(priceMax) : 0;
   const filledHighlights = highlights
-    .map(({ label, value }) => ({ label: label.trim(), value: value.trim() }))
+    .map(({ label, value, icon }) => ({
+      label: label.trim(),
+      value: value.trim(),
+      ...(icon ? { icon } : {}),
+    }))
     .filter((r) => r.label || r.value);
   const published = models.filter((m) => m.status === "ACTIVE");
   const capacity = filledHighlights.length
@@ -1405,6 +1417,173 @@ function HeroImageField({
   );
 }
 
+const PICKER_WIDTH = 304;
+const PICKER_HEIGHT = 300;
+
+/**
+ * The icon square on a highlight tile: opens a grid of icons. "Auto" (no icon saved)
+ * picks one from the label, as before. The panel is portalled so cards don't clip it.
+ */
+function IconPicker({
+  label,
+  value,
+  name,
+  onChange,
+}: {
+  label: string;
+  value?: string;
+  /** For screen readers, e.g. "highlight 2". */
+  name: string;
+  onChange: (icon: string | undefined) => void;
+}) {
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const open = pos !== null;
+  const chosen = isSpecIconId(value) ? value : undefined;
+  const Auto = autoSpecIcon(label);
+
+  const toggle = () => {
+    if (open || !button.current) {
+      setPos(null);
+      return;
+    }
+    const r = button.current.getBoundingClientRect();
+    const left = Math.max(
+      12,
+      Math.min(r.left, window.innerWidth - PICKER_WIDTH - 12),
+    );
+    const below = r.bottom + 6;
+    const top =
+      below + PICKER_HEIGHT > window.innerHeight
+        ? Math.max(12, r.top - PICKER_HEIGHT - 6)
+        : below;
+    setPos({ top, left });
+  };
+
+  const pick = (icon: string | undefined) => {
+    onChange(icon);
+    setPos(null);
+    button.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (panel.current?.contains(t) || button.current?.contains(t)) return;
+      setPos(null);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPos(null);
+      button.current?.focus();
+    };
+    const close = () => setPos(null);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    panel.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        onClick={toggle}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`Icon for ${name}: ${chosen ? SPEC_ICONS[chosen].name : "auto"}. Change icon`}
+        title="Change icon"
+        className={cn(
+          "group/icon relative grid size-10 shrink-0 place-items-center rounded-lg ring-1 transition-colors",
+          chosen
+            ? "bg-primary/10 text-primary ring-primary/20 hover:bg-primary/15"
+            : "bg-muted text-muted-foreground ring-transparent hover:bg-muted/70 hover:text-foreground hover:ring-border",
+          open && "ring-2 ring-primary/40",
+        )}
+      >
+        <SpecIcon label={label} icon={chosen} className="size-5" />
+        <ChevronDown
+          aria-hidden="true"
+          className="absolute -right-1 -bottom-1 size-4 rounded-full bg-background p-0.5 text-muted-foreground shadow-sm ring-1 ring-border"
+        />
+      </button>
+      {open
+        ? createPortal(
+            <div
+              ref={panel}
+              role="dialog"
+              aria-label={`Choose an icon for ${name}`}
+              style={{ top: pos.top, left: pos.left, width: PICKER_WIDTH }}
+              className="fixed z-50 rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl"
+            >
+              <button
+                type="button"
+                aria-pressed={!chosen}
+                aria-label="Auto: pick the icon from the label"
+                onClick={() => pick(undefined)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted",
+                  !chosen && "bg-primary/10 text-primary",
+                )}
+              >
+                <span className="grid size-7 place-items-center rounded-md bg-background ring-1 ring-border">
+                  <Auto className="size-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1 font-medium">
+                    <Sparkles className="size-3.5" aria-hidden="true" />
+                    Auto
+                  </span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    Picked from the label
+                  </span>
+                </span>
+                {!chosen ? (
+                  <Check className="size-4 shrink-0" aria-hidden="true" />
+                ) : null}
+              </button>
+              <div className="my-2 h-px bg-border" />
+              <div className="grid grid-cols-8 gap-1">
+                {SPEC_ICON_IDS.map((id) => {
+                  const { icon: Icon, name: iconName } = SPEC_ICONS[id];
+                  const on = chosen === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={iconName}
+                      title={iconName}
+                      onClick={() => pick(id)}
+                      className={cn(
+                        "grid aspect-square place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                        on &&
+                          "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+                      )}
+                    >
+                      <Icon className="size-4" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
 function HighlightsEditor({
   id,
   rows,
@@ -1430,13 +1609,12 @@ function HighlightsEditor({
             key={r.key}
             className="group relative flex gap-3 rounded-xl border bg-card p-3 shadow-xs transition-colors focus-within:border-primary/40"
           >
-            <span
-              aria-hidden="true"
-              className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"
-              title="The icon is picked from the label"
-            >
-              <SpecIcon label={r.label} className="size-5" />
-            </span>
+            <IconPicker
+              label={r.label}
+              value={r.icon}
+              name={`highlight ${i + 1}`}
+              onChange={(icon) => edit(r.key, { icon })}
+            />
             <span className="min-w-0 flex-1 space-y-1.5">
               <input
                 id={i === 0 ? id : undefined}
@@ -1497,7 +1675,8 @@ function HighlightsEditor({
         ) : null}
       </ol>
       <p className="text-xs text-muted-foreground">
-        Under 40 characters each. Tiles without a value are left off the slide.
+        Under 40 characters each. Click a tile's icon to choose another; Auto
+        picks one from the label. Tiles without a value are left off the slide.
       </p>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
