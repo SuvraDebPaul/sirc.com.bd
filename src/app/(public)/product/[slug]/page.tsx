@@ -47,6 +47,8 @@ import {
 import { discountPercent, formatPrice } from "@/lib/catalog/format";
 import { overviewBullets, specCount } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
+import { shareImageUrl } from "@/lib/images/cloudinary-url";
+import { metaDescription, openGraph, SITE_TITLE } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
 type Props = PageProps<"/product/[slug]">;
@@ -61,15 +63,55 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const product = await getProduct(slug);
   if (!product) return { title: "Product not found" };
-  const price =
-    product.priceMode === "FIXED" && product.price
-      ? `${formatPrice(product.price)}. `
-      : "Price on request. ";
+  const description = productDescription(product);
+  const image = product.images[0];
   return {
     title: product.name,
-    description: `${product.name}${product.brand ? ` by ${product.brand.name}` : ""}. ${price}Specifications, availability and quotations from SIRC Engineering, Bangladesh.`,
+    description,
     alternates: { canonical: `/product/${slug}` },
+    openGraph: openGraph({
+      title: product.name,
+      description,
+      url: `/product/${slug}`,
+      ...(image
+        ? {
+            images: [
+              {
+                url: shareImageUrl(image.url),
+                width: 1200,
+                height: 630,
+                alt: image.alt,
+              },
+            ],
+          }
+        : {}),
+    }),
   };
+}
+
+/**
+ * The meta description: the product's own summary, or else a line built from its
+ * key specs, so no two products share the same text.
+ */
+function productDescription(product: ProductDetail): string {
+  if (product.summary?.trim()) return metaDescription(product.summary);
+  const price =
+    product.priceMode === "FIXED" && product.price
+      ? `${formatPrice(product.price)}`
+      : "Price on request";
+  const specs = overviewBullets([], product.specs, 3)
+    .filter((b) => b.length <= 60)
+    .join("; ");
+  // "Fluke 101 … by Fluke" says the brand twice
+  const brand = product.brand?.name;
+  const by =
+    brand && !product.name.toLowerCase().startsWith(brand.toLowerCase())
+      ? ` by ${brand}`
+      : "";
+  // Price and delivery first: the specs are what gets cut when it's long
+  return metaDescription(
+    `${product.name}${by}. ${price}, delivered across Bangladesh by ${SITE_TITLE}.${specs ? ` ${specs}.` : ""}`,
+  );
 }
 
 export default function ProductPage({ params }: Props) {
@@ -411,7 +453,7 @@ function ProductJsonLd({ product }: { product: ProductDetail }) {
       data={{
         "@type": "Product",
         name: product.name,
-        description: product.summary ?? undefined,
+        description: productDescription(product),
         image: product.images.map((i) => i.url),
         sku: product.sku ?? undefined,
         mpn: product.model ?? undefined,

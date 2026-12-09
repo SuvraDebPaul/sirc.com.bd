@@ -64,7 +64,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getBrands(),
     prisma.product.findMany({
       where: { status: "ACTIVE" },
-      select: { slug: true, updatedAt: true },
+      select: {
+        slug: true,
+        updatedAt: true,
+        // The main photo, so product images can show in image search
+        images: {
+          orderBy: { sortOrder: "asc" },
+          take: 1,
+          select: { url: true },
+        },
+      },
       orderBy: { slug: "asc" },
     }),
     getPublishedPosts(),
@@ -79,10 +88,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     path: string,
     priority: number,
     lastModified?: Date | string,
+    images?: string[],
   ): Entry => ({
     url: abs(path),
     priority,
     ...(lastModified ? { lastModified } : {}),
+    ...(images?.length ? { images } : {}),
   });
 
   return [
@@ -99,7 +110,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         : [],
     ),
     ...brands.map((b) => page(`/brand/${b.slug}`, 0.6)),
-    ...products.map((p) => page(`/product/${p.slug}`, 0.7, p.updatedAt)),
+    ...products.map((p) =>
+      page(
+        `/product/${p.slug}`,
+        0.7,
+        p.updatedAt,
+        p.images.map((i) => (i.url.startsWith("/") ? abs(i.url) : i.url)),
+      ),
+    ),
     ...solutions.map((s) => page(solutionHref(s.slug), 0.7)),
     ...services.map((s) => page(serviceHref(s.slug), 0.7)),
     ...industries.map((i) => page(industryHref(i.slug), 0.6)),

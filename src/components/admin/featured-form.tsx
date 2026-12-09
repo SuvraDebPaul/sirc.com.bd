@@ -48,6 +48,7 @@ import { HeroSlider } from "@/components/home/hero-slider";
 import {
   autoSpecIcon,
   isSpecIconId,
+  SPEC_ICON_GROUPS,
   SPEC_ICON_IDS,
   SPEC_ICONS,
   SpecIcon,
@@ -1418,7 +1419,7 @@ function HeroImageField({
 }
 
 const PICKER_WIDTH = 304;
-const PICKER_HEIGHT = 300;
+const PICKER_HEIGHT = 556;
 
 /**
  * The icon square on a highlight tile: opens a grid of icons. "Auto" (no icon saved)
@@ -1436,7 +1437,11 @@ function IconPicker({
   name: string;
   onChange: (icon: string | undefined) => void;
 }) {
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{
+    top: number;
+    left: number;
+    height: number;
+  } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const open = pos !== null;
@@ -1453,12 +1458,17 @@ function IconPicker({
       12,
       Math.min(r.left, window.innerWidth - PICKER_WIDTH - 12),
     );
+    // Below the button if it fits, else above, else wherever there's most room (it scrolls)
+    const room = window.innerHeight - 24;
+    const height = Math.min(PICKER_HEIGHT, room);
     const below = r.bottom + 6;
     const top =
-      below + PICKER_HEIGHT > window.innerHeight
-        ? Math.max(12, r.top - PICKER_HEIGHT - 6)
-        : below;
-    setPos({ top, left });
+      below + height <= window.innerHeight - 12
+        ? below
+        : r.top - height - 6 >= 12
+          ? r.top - height - 6
+          : Math.max(12, window.innerHeight - 12 - height);
+    setPos({ top, left, height });
   };
 
   const pick = (icon: string | undefined) => {
@@ -1523,8 +1533,13 @@ function IconPicker({
               ref={panel}
               role="dialog"
               aria-label={`Choose an icon for ${name}`}
-              style={{ top: pos.top, left: pos.left, width: PICKER_WIDTH }}
-              className="fixed z-50 rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl"
+              style={{
+                top: pos.top,
+                left: pos.left,
+                width: PICKER_WIDTH,
+                maxHeight: pos.height,
+              }}
+              className="fixed z-50 flex flex-col rounded-xl border bg-popover p-2 text-popover-foreground shadow-xl"
             >
               <button
                 type="button"
@@ -1553,28 +1568,39 @@ function IconPicker({
                 ) : null}
               </button>
               <div className="my-2 h-px bg-border" />
-              <div className="grid grid-cols-8 gap-1">
-                {SPEC_ICON_IDS.map((id) => {
-                  const { icon: Icon, name: iconName } = SPEC_ICONS[id];
-                  const on = chosen === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      aria-pressed={on}
-                      aria-label={iconName}
-                      title={iconName}
-                      onClick={() => pick(id)}
-                      className={cn(
-                        "grid aspect-square place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
-                        on &&
-                          "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
-                      )}
-                    >
-                      <Icon className="size-4" aria-hidden="true" />
-                    </button>
-                  );
-                })}
+              <div className="-mx-1 min-h-0 flex-1 space-y-2 overflow-y-auto px-1 pb-0.5">
+                {SPEC_ICON_GROUPS.map((group) => (
+                  <fieldset key={group} className="min-w-0">
+                    <legend className="px-1 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      {group}
+                    </legend>
+                    <div className="grid grid-cols-8 gap-1">
+                      {SPEC_ICON_IDS.filter(
+                        (id) => SPEC_ICONS[id].group === group,
+                      ).map((id) => {
+                        const { icon: Icon, name: iconName } = SPEC_ICONS[id];
+                        const on = chosen === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={on}
+                            aria-label={iconName}
+                            title={iconName}
+                            onClick={() => pick(id)}
+                            className={cn(
+                              "grid aspect-square place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                              on &&
+                                "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+                            )}
+                          >
+                            <Icon className="size-4" aria-hidden="true" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                ))}
               </div>
             </div>,
             document.body,

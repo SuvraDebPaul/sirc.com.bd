@@ -8,8 +8,25 @@ export const siteConfig = {
   /** Short "about" line used in the footer (and later as the default meta description). */
   description:
     "Test and measurement instruments, with calibration, testing and inspection services for industry across Bangladesh.",
-  url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  /**
+   * The live address, for canonical links, the sitemap and link previews. Set
+   * NEXT_PUBLIC_SITE_URL (e.g. https://sirc.com.bd); on Vercel the project's production
+   * domain is used until then.
+   */
+  url:
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    (process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL}`
+      : "http://localhost:3000"),
 } as const;
+
+/**
+ * True on the live site only. Vercel preview deployments and local builds are kept out of
+ * search engines (robots.txt and a noindex tag), so test copies never compete with it.
+ */
+export const isProductionSite =
+  process.env.VERCEL_ENV === "production" ||
+  (!process.env.VERCEL_ENV && siteConfig.url.startsWith("https://"));
 
 /** A full URL on this site, e.g. for search engines and link previews. */
 export const absoluteUrl = (path: string) =>

@@ -35,6 +35,7 @@ import {
   getPublishedSolutions,
 } from "@/lib/content/solutions";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { openGraph } from "@/lib/seo";
 
 type Props = { params: Promise<{ group: string }> };
 
@@ -53,11 +54,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: area.name,
     description: area.summary,
     alternates: { canonical: solutionHref(area.slug) },
-    openGraph: {
+    openGraph: openGraph({
       title: area.name,
       description: area.summary,
       ...(area.coverImage ? { images: [area.coverImage] } : {}),
-    },
+    }),
   };
 }
 

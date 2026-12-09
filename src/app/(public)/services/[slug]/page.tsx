@@ -35,6 +35,7 @@ import {
 } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { openGraph } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -53,11 +54,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: service.title,
     description: service.summary,
     alternates: { canonical: serviceHref(service.slug) },
-    openGraph: {
+    openGraph: openGraph({
       title: service.title,
       description: service.summary,
       ...(service.coverImage ? { images: [service.coverImage] } : {}),
-    },
+    }),
   };
 }
 

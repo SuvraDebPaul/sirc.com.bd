@@ -5,6 +5,7 @@ import { requireStaff } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import type { Prisma, ProductStatus } from "../../../generated/prisma/client";
 import { productStatuses } from "./labels";
+import { productTextWhere } from "./product-search";
 import { PAGE_SIZE } from "./queries";
 
 type ListParams = {
@@ -48,20 +49,8 @@ export async function listProducts(params: ListParams) {
       : {}),
     ...(params.brand ? { brandId: params.brand } : {}),
     ...(need ? PRODUCT_NEEDS[need].where : {}),
-    ...(term
-      ? {
-          AND: [
-            {
-              OR: [
-                { name: { contains: term, mode: "insensitive" } },
-                { model: { contains: term, mode: "insensitive" } },
-                { sku: { contains: term, mode: "insensitive" } },
-                { slug: { contains: term.toLowerCase() } },
-              ],
-            },
-          ],
-        }
-      : {}),
+    // Nested in AND: the category filter above already uses OR
+    ...(term ? { AND: [productTextWhere(term)] } : {}),
   };
 
   const [rows, total, counts] = await Promise.all([

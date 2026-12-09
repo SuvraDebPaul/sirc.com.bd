@@ -151,29 +151,22 @@ export function HeroSlider({
                 {linked(
                   slide.href,
                   i === index,
-                  <>
-                    {/* Soft glow behind the products */}
-                    <span
-                      aria-hidden
-                      className="absolute inset-x-[18%] top-[8%] bottom-[18%] rounded-full bg-primary/10 blur-3xl"
+                  slide.image ? (
+                    <Image
+                      src={slide.image}
+                      alt={slide.title}
+                      fill
+                      priority={i === 0}
+                      sizes="(min-width: 1024px) 480px, (min-width: 640px) 420px, 300px"
+                      // Uploads are resized by Cloudinary; files in public/hero by Next; other links as-is
+                      {...(isCloudinaryUrl(slide.image)
+                        ? { loader: cloudinaryLoader }
+                        : slide.image.startsWith("/")
+                          ? {}
+                          : { unoptimized: true })}
+                      className="object-contain"
                     />
-                    {slide.image ? (
-                      <Image
-                        src={slide.image}
-                        alt={slide.title}
-                        fill
-                        priority={i === 0}
-                        sizes="(min-width: 1024px) 480px, (min-width: 640px) 420px, 300px"
-                        // Uploads are resized by Cloudinary; files in public/hero by Next; other links as-is
-                        {...(isCloudinaryUrl(slide.image)
-                          ? { loader: cloudinaryLoader }
-                          : slide.image.startsWith("/")
-                            ? {}
-                            : { unoptimized: true })}
-                        className="object-contain drop-shadow-[0_25px_20px_rgba(0,0,0,0.2)]"
-                      />
-                    ) : null}
-                  </>,
+                  ) : null,
                 )}
               </div>
             ))}
@@ -316,7 +309,7 @@ export function HeroSlider({
                     <Link
                       href={`/product/${m.slug}`}
                       title={m.name}
-                      className="group flex items-center gap-2.5 rounded-xl border border-border/70 bg-background p-1 pr-2 transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-primary/40 hover:shadow-md"
+                      className="group flex items-center gap-2.5 rounded-md border border-border/70 bg-background p-1 pr-2 transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-primary/40 hover:shadow-md"
                     >
                       <ModelThumb src={m.image} className="size-7 rounded-md" />
                       <span className="min-w-0 leading-tight">
@@ -378,7 +371,7 @@ function ModelThumb({
   return (
     <span
       className={cn(
-        "relative grid shrink-0 place-items-center overflow-hidden rounded-lg bg-white ring-1 ring-border/70",
+        "relative grid shrink-0 place-items-center overflow-hidden rounded-md bg-white",
         className,
       )}
     >
@@ -415,9 +408,9 @@ function FeaturedModel({ model }: { model: HeroSlide["models"][number] }) {
   return (
     <Link
       href={`/product/${model.slug}`}
-      className="group mt-3 flex min-h-0 flex-1 items-center gap-4 rounded-xl border border-border/70 bg-linear-to-br from-muted/50 to-background p-3 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-md"
+      className="group mt-3 flex min-h-0 flex-1 items-center gap-4 rounded-md border border-border/70 bg-linear-to-br from-muted/50 to-background p-3 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-md"
     >
-      <ModelThumb src={model.image} className="size-20 rounded-xl" />
+      <ModelThumb src={model.image} className="size-20" />
       <span className="min-w-0">
         {model.brand ? (
           <span className="block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
@@ -471,7 +464,7 @@ function MoreModels({
     </>
   );
   const box =
-    "flex h-full min-h-9 items-center gap-2 rounded-xl border border-dashed bg-muted/30 px-2.5 text-muted-foreground";
+    "flex h-full min-h-9 items-center gap-2 rounded-md border border-dashed bg-muted/30 px-2.5 text-muted-foreground";
   return href ? (
     <Link
       href={href}

@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   description:
     "Check the status of your SIRC Engineering order with your order number and mobile number.",
   alternates: { canonical: "/track" },
+  // Per-customer results; robots.txt keeps crawlers out too
+  robots: { index: false, follow: true },
 };
 
 type Props = {

@@ -8,6 +8,7 @@ import { Container } from "@/components/layout/container";
 import { whatsappLink } from "@/config/site";
 import { albumHref, getPublishedAlbums } from "@/lib/content/gallery";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { openGraph } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
       "Photos from SIRC Engineering's on-site testing, calibration lab, inspections and training.",
     alternates: { canonical: "/gallery" },
     ...(albums.length
-      ? { openGraph: { images: [albums[0].photos[0].url] } }
+      ? { openGraph: openGraph({ images: [albums[0].photos[0].url] }) }
       : { robots: { index: false, follow: true } }),
   };
 }

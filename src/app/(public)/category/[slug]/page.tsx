@@ -14,6 +14,7 @@ import {
   getCategoryProducts,
   getCategoryTree,
 } from "@/lib/catalog/data";
+import { metaDescription } from "@/lib/seo";
 
 // Every category with products is prerendered at build
 export async function generateStaticParams() {
@@ -29,7 +30,9 @@ export async function generateMetadata({
   if (!match) return { title: "Category not found" };
   return {
     title: `${match.top.name} instruments`,
-    description: `Browse ${match.top.count} ${match.top.name.toLowerCase()} instruments: prices, specifications and quotations from SIRC Engineering, Bangladesh.`,
+    description: match.top.description?.trim()
+      ? metaDescription(match.top.description)
+      : `Browse ${match.top.count} ${match.top.name.toLowerCase()} instruments: prices, specifications and quotations from SIRC Engineering, Bangladesh.`,
     alternates: { canonical: categoryHref(slug) },
   };
 }

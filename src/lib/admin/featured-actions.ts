@@ -20,6 +20,7 @@ import {
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
 import { MAX_SLIDE_MODELS, MAX_SLIDES } from "./featured";
+import { productTextWhere } from "./product-search";
 
 export type FeaturedFormState = {
   ok?: boolean;
@@ -374,15 +375,7 @@ export async function searchProductsForSlide(
   const term = q.trim().slice(0, 100);
   if (term.length < 2) return [];
   const rows = await prisma.product.findMany({
-    where: {
-      OR: [
-        { name: { contains: term, mode: "insensitive" } },
-        { model: { contains: term, mode: "insensitive" } },
-        { sku: { contains: term, mode: "insensitive" } },
-        { brand: { name: { contains: term, mode: "insensitive" } } },
-        { category: { name: { contains: term, mode: "insensitive" } } },
-      ],
-    },
+    where: productTextWhere(term),
     orderBy: { name: "asc" },
     take: 30,
     select: {

@@ -35,6 +35,7 @@ import { isEmptyDoc } from "@/lib/content/rich-text";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { openGraph } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -53,11 +54,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `${industry.name}: instruments and services`,
     description: industry.summary,
     alternates: { canonical: industryHref(industry.slug) },
-    openGraph: {
+    openGraph: openGraph({
       title: industry.name,
       description: industry.summary,
       ...(industry.coverImage ? { images: [industry.coverImage] } : {}),
-    },
+    }),
   };
 }
 

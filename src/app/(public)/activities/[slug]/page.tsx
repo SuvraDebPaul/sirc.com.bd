@@ -20,6 +20,7 @@ import { isEmptyDoc } from "@/lib/content/rich-text";
 import { getPublishedServices } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { openGraph } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -38,11 +39,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: activity.title,
     description: activity.summary,
     alternates: { canonical: activityHref(activity.slug) },
-    openGraph: {
+    openGraph: openGraph({
       title: activity.title,
       description: activity.summary,
       ...(activity.coverImage ? { images: [activity.coverImage] } : {}),
-    },
+    }),
   };
 }
 

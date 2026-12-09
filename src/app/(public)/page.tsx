@@ -1,6 +1,7 @@
 // src/app/(public)/page.tsx
 // Home: featured slider, then categories, ready-to-ship shelf, services and brands.
 // Every read is cached ('use cache'), so the page is static until updateTag("catalog").
+import type { Metadata } from "next";
 import { HeroSlider } from "@/components/home/hero-slider";
 import {
   BrandStrip,
@@ -16,7 +17,17 @@ import {
   getReadyToShip,
 } from "@/lib/catalog/data";
 import { getHeroSlides } from "@/lib/catalog/hero";
+import { SITE_TITLE } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: `${SITE_TITLE} | Test & Measurement Instruments in Bangladesh`,
+  },
+  description:
+    "Test and measurement instruments from Fluke, Hioki, Megger, Testo and more, with calibration and inspection services across Bangladesh. Cash on delivery.",
+  alternates: { canonical: "/" },
+};
 
 export default async function Home() {
   const [slides, tree, ready, brands, stats, settings] = await Promise.all([
@@ -32,6 +43,10 @@ export default async function Home() {
     <>
       {/* Who we are, for search engines (name, logo, contact, social profiles, search box) */}
       <JsonLd data={[organizationLd(settings), websiteLd()]} />
+      {/* The page's main heading, for search engines and screen readers (the slider titles are h2) */}
+      <h1 className="sr-only">
+        {SITE_TITLE}: test and measurement instruments in Bangladesh
+      </h1>
       {slides.length > 0 && <HeroSlider slides={slides} />}
       <CategoryStrip tree={tree} />
       <ReadyToShip products={ready} />

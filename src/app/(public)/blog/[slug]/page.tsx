@@ -15,6 +15,7 @@ import { absoluteUrl, siteConfig } from "@/config/site";
 import { formatPostDate } from "@/lib/content/dates";
 import { getPublishedPost, getPublishedPosts } from "@/lib/content/posts";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { openGraph } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -33,13 +34,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: post.title,
     description: post.excerpt,
     alternates: { canonical: `/blog/${post.slug}` },
-    openGraph: {
+    openGraph: openGraph({
       type: "article",
       title: post.title,
       description: post.excerpt,
       publishedTime: post.publishedAt,
       ...(post.coverImage ? { images: [post.coverImage] } : {}),
-    },
+    }),
   };
 }
 

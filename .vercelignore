@@ -1,0 +1,12 @@
+# Kept out of CLI uploads (Vercel builds from source; secrets live in project settings)
+.env
+.env.*
+!.env.example
+docs
+generated
+.next
+node_modules
+.claude
+.agents
+.windsurf
+*.tsbuildinfo
