@@ -1,9 +1,10 @@
 // src/components/admin/deal-flow.tsx
-// The deal at a glance, on every sales document: request → quotation → sales order →
-// delivery → invoice → payment, with each step's documents and the next thing to do.
+// The deal at a glance, on every sales document: lead → quotation → customer PO → sales
+// order → delivery → invoice → payment, with each step's documents and the next thing to do.
 import {
   ArrowRight,
   Check,
+  ClipboardCheck,
   ClipboardList,
   FileSignature,
   HandCoins,
@@ -26,6 +27,7 @@ import { btn, card, cardHeader, primary } from "./styles";
 const icons: Record<FlowStepKey, LucideIcon> = {
   request: Inbox,
   quotation: FileSignature,
+  po: ClipboardCheck,
   order: ClipboardList,
   delivery: Truck,
   invoice: ReceiptText,
@@ -66,7 +68,15 @@ export async function DealFlowPanel({
         </span>
       </div>
 
-      <ol className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3 xl:grid-cols-6">
+      <ol
+        className={cn(
+          "grid grid-cols-2 gap-px bg-border sm:grid-cols-4",
+          // Seven steps leave one gap in rows of two or four: the last one fills it
+          flow.steps.length % 2 && "[&>li:last-child]:col-span-2",
+          flow.steps.length === 7 &&
+            "xl:grid-cols-7 xl:[&>li:last-child]:col-span-1",
+        )}
+      >
         {flow.steps.map((step, i) => {
           const Icon = icons[step.key];
           return (
@@ -75,7 +85,9 @@ export async function DealFlowPanel({
               aria-current={step.state === "active" ? "step" : undefined}
               className={cn(
                 "flex min-w-0 flex-col gap-2 bg-background p-4",
-                step.state === "active" && "bg-primary/[0.03]",
+                // A gradient, so the tint sits on the white instead of replacing it
+                step.state === "active" &&
+                  "bg-linear-to-b from-primary/[0.05] to-primary/[0.05]",
               )}
             >
               <div className="flex items-center gap-2">
@@ -121,11 +133,11 @@ export async function DealFlowPanel({
                         aria-current={d.current ? "page" : undefined}
                         title={d.statusLabel}
                         className={cn(
-                          "flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-muted",
+                          "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted",
                           d.current && "bg-muted ring-1 ring-border",
                         )}
                       >
-                        <span className="truncate font-mono font-semibold text-primary">
+                        <span className="max-w-full truncate font-mono font-semibold text-primary">
                           {d.number}
                         </span>
                         <span

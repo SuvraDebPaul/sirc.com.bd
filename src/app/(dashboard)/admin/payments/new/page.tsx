@@ -1,6 +1,6 @@
 // src/app/(dashboard)/admin/payments/new/page.tsx
 // Record a payment: blank, for an invoice (?invoice=, its balance pre-filled) or for a
-// customer (?customer=).
+// customer (?customer=), or an advance against their purchase order (?po=).
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -31,7 +31,8 @@ async function NewPaymentView({ searchParams }: Props) {
   const sp = await searchParams;
   const invoice = one(sp.invoice);
   const customer = one(sp.customer);
-  const initial = await paymentFormValues({ invoice, customer });
+  const po = one(sp.po);
+  const initial = await paymentFormValues({ invoice, customer, po });
   if (!initial) notFound();
   const back = invoice
     ? { href: `/admin/invoices/${invoice}`, label: "Invoice" }

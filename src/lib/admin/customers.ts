@@ -2,6 +2,7 @@
 // Reads for the customer pages. Every function checks the session itself.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
+import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
@@ -121,6 +122,64 @@ export async function listCustomers(params: {
   };
 }
 
+const poInvoices = {
+  where: { status: { not: "VOID" } },
+  select: { id: true, total: true, amountPaid: true },
+} as const satisfies Prisma.Quotation$invoicesArgs;
+
+type PoRow = {
+  id: string;
+  number: string;
+  date: Date;
+  fileName: string | null;
+  payments: { amount: number; allocations: { amount: number }[] }[];
+  quotation: {
+    id: string;
+    number: string;
+    total: number;
+    invoices: { id: string; total: number; amountPaid: number }[];
+    order: {
+      id: string;
+      number: string;
+      total: number;
+      items: { quantity: number }[];
+      deliveries: { items: { quantity: number }[] }[];
+      invoices: { id: string; total: number; amountPaid: number }[];
+    } | null;
+  };
+};
+
+/** How far one PO has come: units delivered, money invoiced, received and still due. */
+export function poProgress(po: PoRow) {
+  const { quotation: q, payments, ...rest } = po;
+  const units = (items: { quantity: number }[]) =>
+    items.reduce((n, i) => n + i.quantity, 0);
+  // An invoice can hang off the quotation, the order or both: count it once
+  const invoices = [
+    ...new Map(
+      [...q.invoices, ...(q.order?.invoices ?? [])].map((i) => [i.id, i]),
+    ).values(),
+  ];
+  const total = q.order?.total ?? q.total;
+  const advance = payments.reduce(
+    (n, p) => n + p.amount - p.allocations.reduce((m, a) => m + a.amount, 0),
+    0,
+  );
+  const invoiced = invoices.reduce((n, i) => n + i.total, 0);
+  const received = invoices.reduce((n, i) => n + i.amountPaid, 0) + advance;
+  return {
+    ...rest,
+    quotation: { id: q.id, number: q.number },
+    order: q.order ? { id: q.order.id, number: q.order.number } : null,
+    total,
+    ordered: units(q.order?.items ?? []),
+    delivered: units(q.order?.deliveries.flatMap((d) => d.items) ?? []),
+    invoiced,
+    received,
+    due: Math.max(0, Math.max(total, invoiced) - received),
+  };
+}
+
 export async function getCustomer(id: string) {
   const me = await requireStaff();
   const customer = await prisma.customer.findUnique({
@@ -160,6 +219,37 @@ export async function getCustomer(id: string) {
           createdAt: true,
           items: { select: { productName: true }, take: 1 },
           _count: { select: { items: true } },
+        },
+      },
+      purchaseOrders: {
+        orderBy: { date: "desc" },
+        take: 25,
+        select: {
+          ...poSelect.select,
+          payments: {
+            select: { amount: true, allocations: { select: { amount: true } } },
+          },
+          quotation: {
+            select: {
+              id: true,
+              number: true,
+              total: true,
+              invoices: poInvoices,
+              order: {
+                select: {
+                  id: true,
+                  number: true,
+                  total: true,
+                  items: { select: { quantity: true } },
+                  deliveries: {
+                    where: { status: "DELIVERED" },
+                    select: { items: { select: { quantity: true } } },
+                  },
+                  invoices: poInvoices,
+                },
+              },
+            },
+          },
         },
       },
       quotations: {
@@ -223,6 +313,7 @@ export async function getCustomer(id: string) {
   ]);
   return {
     ...customer,
+    purchaseOrders: customer.purchaseOrders.map(poProgress),
     balance,
     canDelete: me.role === "ADMIN",
     delivered: {

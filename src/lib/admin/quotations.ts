@@ -4,8 +4,14 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { formatPhone } from "@/lib/admin/format";
 import { requireStaff } from "@/lib/auth/session";
+import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
+import {
+  contactLabel,
+  contactSelect,
+  contactsOf,
+} from "@/lib/quotations/contacts";
 import { addDays, dayOf, dhakaToday } from "@/lib/quotations/dates";
 import {
   productLineFields,
@@ -16,7 +22,7 @@ import {
 } from "@/lib/quotations/form";
 import { getSalesSettings, type SalesSettings } from "@/lib/settings";
 import type { Prisma, QuotationStatus } from "../../../generated/prisma/client";
-import { quotationStatuses } from "./labels";
+import { quotationEditable, quotationStatuses } from "./labels";
 import { PAGE_SIZE } from "./queries";
 
 export async function listQuotations(params: {
@@ -38,6 +44,9 @@ export async function listQuotations(params: {
       ? {
           OR: [
             { number: { contains: term.toUpperCase() } },
+            {
+              customerPo: { number: { contains: term, mode: "insensitive" } },
+            },
             { name: { contains: term, mode: "insensitive" } },
             { company: { contains: term, mode: "insensitive" } },
             { phone: phone ?? { contains: term.replace(/\D/g, "") || term } },
@@ -106,6 +115,7 @@ export async function getQuotation(id: string) {
       customer: { select: { id: true, name: true, company: true } },
       quoteRequest: { select: { id: true, reference: true, status: true } },
       order: { select: { id: true, number: true, status: true } },
+      customerPo: poSelect,
       createdBy: { select: { name: true } },
       signedBy: { select: { name: true } },
       invoices: {
@@ -151,41 +161,6 @@ export const emptyLine = (): QuotationLineInput => ({
   listPrice: null,
 });
 
-export const attentionSelect = {
-  name: true,
-  designation: true,
-  company: true,
-  address: true,
-  contacts: {
-    orderBy: { createdAt: "asc" },
-    select: { salutation: true, name: true, designation: true },
-  },
-} as const;
-
-/** "Dr. Rahim Uddin, Lab In-charge": the primary contact first, then contact persons. */
-export function attentionOptions(c: {
-  name: string;
-  designation: string | null;
-  company: string | null;
-  contacts: {
-    salutation: string | null;
-    name: string;
-    designation: string | null;
-  }[];
-}): string[] {
-  if (!c.company && !c.contacts.length) return [];
-  const label = (name: string, designation: string | null) =>
-    designation ? `${name}, ${designation}` : name;
-  return [
-    ...new Set([
-      label(c.name, c.designation),
-      ...c.contacts.map((p) =>
-        label([p.salutation, p.name].filter(Boolean).join(" "), p.designation),
-      ),
-    ]),
-  ];
-}
-
 export const choicesFrom = (sales: SalesSettings): QuoteChoices => ({
   delivery: sales.quoteChoices.delivery.options,
   warranty: sales.quoteChoices.warranty.options,
@@ -212,7 +187,7 @@ export async function newQuotationValues(from: {
     email: "",
     address: "",
     attention: "",
-    attentionOptions: [],
+    contacts: [],
     subject: "",
     reference: "",
     quoteDate: dhakaToday(),
@@ -239,7 +214,7 @@ export async function newQuotationValues(from: {
     const lead = await prisma.quoteRequest.findUnique({
       where: { id: from.lead },
       include: {
-        customer: { select: { ...attentionSelect, id: true } },
+        customer: { select: { ...contactSelect, id: true } },
         items: {
           orderBy: { id: "asc" },
           include: {
@@ -287,7 +262,7 @@ export async function newQuotationValues(from: {
         email: lead.email ?? "",
         address: lead.customer?.address ?? lead.city ?? "",
         attention: lead.company ? lead.name : "",
-        attentionOptions: lead.customer ? attentionOptions(lead.customer) : [],
+        contacts: lead.customer ? contactsOf(lead.customer) : [],
         customer: lead.customer
           ? {
               id: lead.customer.id,
@@ -306,15 +281,13 @@ export async function newQuotationValues(from: {
     const c = await prisma.customer.findUnique({
       where: { id: from.customer },
       select: {
-        ...attentionSelect,
+        ...contactSelect,
         id: true,
-        phone: true,
-        email: true,
         city: true,
       },
     });
     if (c) {
-      const options = attentionOptions(c);
+      const contacts = contactsOf(c);
       return {
         ...base,
         name: c.name,
@@ -322,8 +295,8 @@ export async function newQuotationValues(from: {
         phone: formatPhone(c.phone),
         email: c.email ?? "",
         address: c.address ?? c.city ?? "",
-        attention: c.company ? (options[0] ?? c.name) : "",
-        attentionOptions: options,
+        attention: c.company ? contactLabel(contacts[0]) : "",
+        contacts,
         customer: { id: c.id, label: c.company || c.name },
       };
     }
@@ -344,15 +317,17 @@ export async function quotationValues(
         include: { product: { select: { price: true, ...productLineSelect } } },
       },
       quoteRequest: { select: { reference: true } },
-      customer: { select: { ...attentionSelect, id: true } },
+      customer: { select: { ...contactSelect, id: true } },
+      _count: { select: { invoices: true } },
     },
   });
   if (!q) return null;
-  if (q.status !== "DRAFT" && q.status !== "SENT") return null;
+  if (!quotationEditable(q)) return null;
   return {
     id: q.id,
     number: q.number,
-    status: q.status,
+    // An accepted one goes back to "sent" when it's changed
+    status: q.status === "DRAFT" ? "DRAFT" : "SENT",
     quoteRequestId: q.quoteRequestId,
     requestRef: q.quoteRequest?.reference ?? null,
     name: q.name,
@@ -361,7 +336,7 @@ export async function quotationValues(
     email: q.email ?? "",
     address: q.address ?? "",
     attention: q.attention ?? "",
-    attentionOptions: q.customer ? attentionOptions(q.customer) : [],
+    contacts: q.customer ? contactsOf(q.customer) : [],
     customer: q.customer
       ? { id: q.customer.id, label: q.customer.company || q.customer.name }
       : null,

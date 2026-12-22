@@ -38,6 +38,7 @@ import {
 } from "@/lib/admin/quotation-actions";
 import { formatPrice } from "@/lib/catalog/format";
 import { dueDateFor } from "@/lib/invoices/terms";
+import { contactLabel, type QuoteContact } from "@/lib/quotations/contacts";
 import { formatDay } from "@/lib/quotations/dates";
 import {
   type InvoiceFields,
@@ -48,12 +49,14 @@ import {
   type QuoteProductHit,
   type QuoteSigner,
 } from "@/lib/quotations/form";
+import { DEFAULT_ORIGIN, missingOrigin } from "@/lib/quotations/text";
 import {
   formatPercent,
   quotationTotals,
   takaInWords,
 } from "@/lib/quotations/totals";
 import { cn } from "@/lib/utils";
+import { AttentionInput, ContactPicker } from "./contact-fields";
 import { Field, useLeaveWarning } from "./content-form-parts";
 import { area, btn, card, cardHeader, input, primary } from "./styles";
 import { Thumb } from "./thumb";
@@ -114,8 +117,9 @@ function Section({
   actions?: React.ReactNode;
 }) {
   return (
-    <section className={cn(card, "overflow-hidden")}>
-      <div className={cardHeader}>
+    // Not overflow-hidden: the pick lists hang over the edge of the card
+    <section className={card}>
+      <div className={cn(cardHeader, "rounded-t-2xl")}>
         <div className="min-w-0">
           <h2 className="font-heading text-base font-semibold">{title}</h2>
           {description ? (
@@ -900,6 +904,24 @@ export function QuotationForm({
     }
   };
 
+  /** Addresses the document to this person at the customer. */
+  const addressTo = (c: QuoteContact, contacts: QuoteContact[]) =>
+    setMany({
+      contacts,
+      name: c.name,
+      // Without a mobile of their own, the customer's main number
+      phone: c.phone || (contacts[0]?.phone ?? ""),
+      email: c.email,
+      // Follows the contact, unless it was typed by hand or left empty on purpose
+      ...(v.contacts.some((x) => contactLabel(x) === v.attention)
+        ? { attention: contactLabel(c) }
+        : {}),
+    });
+  const attentionOptions =
+    v.company || v.contacts.length > 1
+      ? [...new Set(v.contacts.map(contactLabel))]
+      : [];
+
   const totals = quotationTotals(v.lines, {
     discount: v.discount,
     discountPercent: v.discountPercent,
@@ -908,6 +930,7 @@ export function QuotationForm({
     aitPercent: v.aitPercent,
     adjustment: v.adjustment,
   });
+  const noOrigin = missingOrigin(v.lines).length;
   const someUntaxed = v.lines.some((l) => !l.taxable);
   const full = v.lines.length >= MAX_QUOTE_LINES;
   const editingSent = v.status === "SENT" || v.status === "PARTIALLY_PAID";
@@ -918,7 +941,6 @@ export function QuotationForm({
       | "company"
       | "phone"
       | "email"
-      | "attention"
       | "reference"
       | "subject"
       | "adjustmentLabel"
@@ -950,6 +972,7 @@ export function QuotationForm({
         e.preventDefault();
         const shared = {
           id: v.id,
+          customerId: v.customer?.id ?? null,
           name: v.name,
           company: v.company,
           phone: v.phone,
@@ -1022,7 +1045,9 @@ export function QuotationForm({
         description={
           v.requestRef
             ? `Answering lead ${v.requestRef}.`
-            : "The customer record is matched by phone number."
+            : v.customer
+              ? `Saved under ${v.customer.label}. For another customer, use Change or Clear.`
+              : "Pick a customer, or type a new one: they're matched by mobile number."
         }
       >
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1037,8 +1062,11 @@ export function QuotationForm({
                   phone: c.phone,
                   email: c.email,
                   address: c.address,
-                  attentionOptions: c.attentionOptions,
-                  attention: c.company ? (c.attentionOptions[0] ?? c.name) : "",
+                  contacts: c.contacts,
+                  attention:
+                    c.company && c.contacts[0]
+                      ? contactLabel(c.contacts[0])
+                      : "",
                   ...(v.invoice
                     ? {
                         invoice: {
@@ -1062,11 +1090,25 @@ export function QuotationForm({
                   email: "",
                   address: "",
                   attention: "",
-                  attentionOptions: [],
+                  contacts: [],
                 })
               }
             />
           </div>
+          {v.customer ? (
+            <div className="sm:col-span-2">
+              <ContactPicker
+                customerId={v.customer.id}
+                contacts={v.contacts}
+                name={v.name}
+                phone={v.phone}
+                email={v.email}
+                word={word}
+                onPick={(c) => addressTo(c, v.contacts)}
+                onAdded={(c) => addressTo(c, [...v.contacts, c])}
+              />
+            </div>
+          ) : null}
           {text("company", "Company", {
             maxLength: 120,
             autoComplete: "off",
@@ -1101,22 +1143,27 @@ export function QuotationForm({
               />
             </Field>
           </div>
-          {text("attention", "Kind attention", {
-            maxLength: 120,
-            autoComplete: "off",
-            list: v.attentionOptions.length ? id("attention-list") : undefined,
-            placeholder: "e.g. Mr. Mahmudul Alam",
-            hint: v.attentionOptions.length
-              ? "Pick one of the customer's contact persons, or type a name. Empty hides it."
-              : "Printed above the items. Empty hides it.",
-          })}
-          {v.attentionOptions.length ? (
-            <datalist id={id("attention-list")}>
-              {v.attentionOptions.map((o) => (
-                <option key={o} value={o} />
-              ))}
-            </datalist>
-          ) : null}
+          {/* Invoices don't print these two */}
+          {inv ? null : (
+            <Field
+              id={id("attention")}
+              label="Kind attention"
+              error={errors.attention}
+              hint={
+                attentionOptions.length
+                  ? "Pick from the list, or type any name. Empty hides it."
+                  : "Printed above the items. Empty hides it."
+              }
+            >
+              <AttentionInput
+                id={id("attention")}
+                value={v.attention}
+                options={attentionOptions}
+                invalid={Boolean(errors.attention)}
+                onChange={(attention) => set("attention", attention)}
+              />
+            </Field>
+          )}
         </div>
       </Section>
 
@@ -1213,16 +1260,17 @@ export function QuotationForm({
               </select>
             </Field>
           </div>
-          <div className="sm:col-span-3">
-            {text("subject", "Subject", {
-              maxLength: 200,
-              autoComplete: "off",
-              placeholder: inv
-                ? "e.g. Supply of geotechnical lab instruments"
-                : "e.g. Quotation for geotechnical lab instruments repair & calibration",
-              hint: "Empty hides it.",
-            })}
-          </div>
+          {inv ? null : (
+            <div className="sm:col-span-3">
+              {text("subject", "Subject", {
+                maxLength: 200,
+                autoComplete: "off",
+                placeholder:
+                  "e.g. Quotation for geotechnical lab instruments repair & calibration",
+                hint: "Empty hides it.",
+              })}
+            </div>
+          )}
         </div>
       </Section>
 
@@ -1362,6 +1410,7 @@ export function QuotationForm({
                               >
                                 {name}
                                 <input
+                                  id={id(`${key}-${l.key}`)}
                                   value={l[key]}
                                   maxLength={max}
                                   onChange={(e) =>
@@ -1377,6 +1426,37 @@ export function QuotationForm({
                           </div>
                         </div>
                       </details>
+                      {missingOrigin([l]).length ? (
+                        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                          <span>
+                            No country of origin: it will print as{" "}
+                            {DEFAULT_ORIGIN} (Bangladesh).
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const el = document.getElementById(
+                                id(`origin-${l.key}`),
+                              );
+                              const box = el?.closest("details");
+                              if (box) box.open = true;
+                              el?.focus();
+                            }}
+                            className="font-semibold underline underline-offset-2"
+                          >
+                            Enter the country
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLine(l.key, { origin: DEFAULT_ORIGIN })
+                            }
+                            className="font-semibold underline underline-offset-2"
+                          >
+                            {DEFAULT_ORIGIN} is correct
+                          </button>
+                        </p>
+                      ) : null}
                       <textarea
                         aria-label={`Line ${i + 1} other details`}
                         value={l.details}
@@ -1834,6 +1914,12 @@ export function QuotationForm({
                 </span>{" "}
                 · {v.lines.length} {v.lines.length === 1 ? "line" : "lines"}
                 {dirty ? " · unsaved changes" : ""}
+                {noOrigin ? (
+                  <span className="block text-amber-700">
+                    {noOrigin} item{noOrigin === 1 ? " has" : "s have"} no
+                    country of origin
+                  </span>
+                ) : null}
               </p>
             )}
           </div>

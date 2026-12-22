@@ -5,6 +5,7 @@ import "server-only";
 import { io } from "next/cache";
 import { cache } from "react";
 import { getStaffBadge, requireStaff } from "@/lib/auth/session";
+import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
 import { dhakaToday } from "@/lib/quotations/dates";
@@ -45,7 +46,23 @@ export async function listOrders(params: ListParams) {
   const page = pageNumber(params.page);
   const where: Prisma.OrderWhereInput = {
     ...(status ? { status } : {}),
-    ...(params.q ? { OR: textSearch(params.q, "number") } : {}),
+    ...(params.q?.trim()
+      ? {
+          OR: [
+            ...(textSearch(params.q, "number") ?? []),
+            {
+              quotation: {
+                customerPo: {
+                  number: {
+                    contains: params.q.trim().slice(0, 100),
+                    mode: "insensitive",
+                  },
+                },
+              },
+            },
+          ],
+        }
+      : {}),
   };
 
   const [rows, total, counts] = await Promise.all([
@@ -88,7 +105,7 @@ export async function getOrder(id: string) {
   return prisma.order.findUnique({
     where: { id },
     include: {
-      quotation: { select: { id: true, number: true } },
+      quotation: { select: { id: true, number: true, customerPo: poSelect } },
       invoices: {
         orderBy: { createdAt: "asc" },
         select: {

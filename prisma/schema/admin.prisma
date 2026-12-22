@@ -51,6 +51,7 @@ model Staff {
   leadsCreated      QuoteRequest[]    @relation("LeadCreator")
   leadsOwned        QuoteRequest[]    @relation("LeadOwner")
   deliveriesCreated Delivery[]        @relation("DeliveryCreator")
+  posReceived       CustomerPo[]      @relation("PoReceiver")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

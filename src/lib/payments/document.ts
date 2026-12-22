@@ -3,7 +3,9 @@
 import "server-only";
 import { siteConfig } from "@/config/site";
 import { formatPhone } from "@/lib/admin/format";
+import { type PoRef, poSelect, toPo } from "@/lib/customer-po/po";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
+import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
 import { dayOf } from "@/lib/quotations/dates";
 import type { QuotationDoc } from "@/lib/quotations/document";
@@ -33,14 +35,19 @@ export type ReceiptDoc = {
     invoiceNumber: string;
     invoiceDate: string;
     invoiceTotal: number;
+    /** The purchase order the invoice bills. */
+    po: PoRef | null;
     amount: number;
   }[];
   /** Not applied to any invoice: an advance the customer can use later. */
   unused: number;
+  /** The purchase order the advance was paid against. */
+  po: PoRef | null;
   receivedBy: DocSigner | null;
   recordedAt: Date;
   receiptNote: string;
   pad: QuotationDoc["pad"];
+  letterhead: QuotationDoc["letterhead"];
   seller: QuotationDoc["seller"];
 };
 
@@ -61,6 +68,7 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
         },
         account: { select: { id: true, name: true } },
         recordedBy: signerSelect,
+        po: poSelect,
         allocations: {
           orderBy: { invoice: { invoiceDate: "asc" } },
           select: {
@@ -71,6 +79,10 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
                 number: true,
                 invoiceDate: true,
                 total: true,
+                quotation: { select: { customerPo: poSelect } },
+                order: {
+                  select: { quotation: { select: { customerPo: poSelect } } },
+                },
               },
             },
           },
@@ -81,7 +93,7 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
     getSalesSettings(),
     prisma.siteSettings.findUnique({
       where: { id: 1 },
-      select: { padTopMm: true, padBottomMm: true },
+      select: { padTopMm: true, padBottomMm: true, letterheadUrl: true },
     }),
   ]);
   if (!p) return null;
@@ -110,13 +122,21 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
       invoiceNumber: a.invoice.number,
       invoiceDate: dayOf(a.invoice.invoiceDate),
       invoiceTotal: a.invoice.total,
+      po: toPo(
+        a.invoice.quotation?.customerPo ??
+          a.invoice.order?.quotation?.customerPo,
+      ),
       amount: a.amount,
     })),
     unused: p.amount - applied,
+    po: toPo(p.po),
     receivedBy: toSigner(p.recordedBy),
     recordedAt: p.createdAt,
     receiptNote: sales.receiptNote,
     pad: { topMm: pad?.padTopMm ?? 45, bottomMm: pad?.padBottomMm ?? 25 },
+    letterhead: pad?.letterheadUrl
+      ? letterheadImageUrl(pad.letterheadUrl)
+      : null,
     seller: {
       name: company.legalName || siteConfig.name,
       address: contact.address,
@@ -131,4 +151,4 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
 
 /** "SIRC-Receipt-MR-00002.pdf" */
 export const receiptFileName = (number: string, pad = false) =>
-  `SIRC-Receipt-${number}${pad ? "-pad" : ""}.pdf`;
+  `SIRC-Receipt-${number}${pad ? "-without-pad" : ""}.pdf`;

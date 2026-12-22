@@ -1,16 +1,30 @@
 // src/components/quotations/quotation-sheet.tsx
-// The quotation as a page, laid out like the PDF: shown to staff on the quotation's page and
-// to the customer on their link. Server component.
+// The quotation or invoice as a page, laid out like the PDF: shown to staff on the document's
+// page and to the customer on their link. Server component.
 import Link from "next/link";
 import { formatPrice } from "@/lib/catalog/format";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import type { QuotationDoc } from "@/lib/quotations/document";
 import { type PrintDoc, quotationPrintDoc } from "@/lib/quotations/pdf";
+import {
+  addressee,
+  DEFAULT_ORIGIN,
+  qtyShort,
+  splitLines,
+} from "@/lib/quotations/text";
 import { formatPercent, takaInWords } from "@/lib/quotations/totals";
-import { cn } from "@/lib/utils";
-
-const label =
-  "text-[11px] font-semibold tracking-wider text-muted-foreground uppercase";
+import {
+  Highlight,
+  MetaStrip,
+  Parties,
+  PoStrip,
+  type Ribbon,
+  SheetFrame,
+  SheetSection,
+  SignBlock,
+  sheetHead,
+  sheetLabel,
+} from "./sheet-parts";
 
 /** Terms text: a short line ending in ":" is a heading, the rest are paragraphs. */
 function Terms({ text }: { text: string }) {
@@ -37,47 +51,35 @@ function Terms({ text }: { text: string }) {
 
 type Item = QuotationDoc["items"][number];
 
-const split = (text: string | null) =>
-  (text ?? "")
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^[\s•\-–*]+/, "").trim())
-    .filter(Boolean);
-
-/** Highlights, in the box, model, brand, origin, other details: each only if filled. */
+/** Highlights, what it includes, model and brand, other details: each only if filled. */
 function ItemDetails({ item }: { item: Item }) {
-  const lists: [string, string[]][] = [
-    ["Highlights", split(item.highlights)],
-    ["In the box", split(item.inTheBox)],
-  ];
-  const facts = (
-    [
-      ["Model No", item.model],
-      ["Brand", item.brand],
-      ["Country of origin", item.origin],
-    ] as [string, string | null][]
-  ).filter(([, v]) => v);
+  const highlights = splitLines(item.highlights);
+  const includes = splitLines(item.inTheBox);
+  const bullets = (list: string[]) => (
+    <ul className="list-disc pl-4">
+      {list.map((l, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+        <li key={i}>{l}</li>
+      ))}
+    </ul>
+  );
   return (
     <div className="mt-1 space-y-1.5 text-xs text-muted-foreground">
-      {lists
-        .filter(([, l]) => l.length)
-        .map(([name, list]) => (
-          <div key={name}>
-            <p className="font-semibold text-foreground">{name}</p>
-            <ul className="list-disc pl-4">
-              {list.map((l, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-                <li key={i}>{l}</li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      {facts.length ? (
-        <p>
-          {facts.map(([name, value]) => (
-            <span key={name} className="block">
-              {name}: <span className="text-foreground">{value}</span>
-            </span>
-          ))}
+      {highlights.length ? bullets(highlights) : null}
+      {includes.length ? (
+        <div>
+          <p className="font-semibold text-foreground">Includes</p>
+          {bullets(includes)}
+        </div>
+      ) : null}
+      {item.model || item.brand ? (
+        <p className="font-semibold text-foreground">
+          {item.model ? (
+            <span className="block">Model No: {item.model}</span>
+          ) : null}
+          {item.brand ? (
+            <span className="block">Brand: {item.brand}</span>
+          ) : null}
         </p>
       ) : null}
       {item.details ? (
@@ -98,20 +100,6 @@ export function QuotationSheet({
 }) {
   return <DocumentSheet q={quotationPrintDoc(q)} {...rest} />;
 }
-
-/** Corner ribbon, like Zoho's "Overdue" / "Paid" / "Draft" stamp. */
-type Ribbon = {
-  label: string;
-  tone: "green" | "red" | "gray" | "blue" | "amber";
-};
-
-const ribbonTone: Record<Ribbon["tone"], string> = {
-  green: "bg-emerald-600",
-  red: "bg-red-600",
-  gray: "bg-zinc-500",
-  blue: "bg-sky-600",
-  amber: "bg-amber-500",
-};
 
 export function DocumentSheet({
   q,
@@ -151,105 +139,58 @@ export function DocumentSheet({
     ]);
   const quick = q.quick.filter(([, v]) => v);
   const itemCount = q.items.reduce((n, i) => n + i.quantity, 0);
+  const { attentionName, attentionRole, contactName } = addressee(
+    q.to,
+    q.attention,
+  );
+  const signer = q.signer;
 
   return (
-    <article
-      className={cn(
-        "relative min-w-0 overflow-hidden rounded-2xl border bg-background p-5 text-sm shadow-xs sm:p-8",
-        className,
-      )}
+    <SheetFrame
+      kind={q.kind}
+      number={q.number}
+      seller={q.seller}
+      ribbon={ribbon}
+      className={className}
     >
-      {ribbon ? (
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute top-5 -left-9 w-36 -rotate-45 py-1 text-center text-[11px] font-semibold tracking-wider text-white uppercase shadow-sm",
-            ribbonTone[ribbon.tone],
-          )}
-        >
-          {ribbon.label}
-        </div>
+      <MetaStrip cells={q.dates} />
+      <Parties
+        label={q.forLabel}
+        to={q.to}
+        contactName={contactName}
+        signer={signer}
+        seller={q.seller}
+      />
+      {attentionName || q.subject ? (
+        <Highlight
+          label="Kind Attention"
+          title={attentionName}
+          text={attentionRole}
+          aside={q.subject ? { label: "Subject", title: q.subject } : null}
+        />
       ) : null}
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-primary pb-5">
-        <div className="text-xs leading-relaxed text-muted-foreground">
-          <p className="font-heading text-base font-semibold text-foreground">
-            {q.seller.name}
-          </p>
-          <p>{q.seller.address}</p>
-          <p>
-            {q.seller.phone} · {q.seller.email}
-          </p>
-          {q.seller.tradeLicence ? (
-            <p>Trade licence / BIN: {q.seller.tradeLicence}</p>
-          ) : null}
-        </div>
-        <div className="sm:text-right">
-          <p className="font-heading text-2xl font-light tracking-[0.08em]">
-            {q.kind.toUpperCase()}
-          </p>
-          <p className="mt-0.5 font-mono text-[13px] font-semibold">
-            # {q.number}
-          </p>
-        </div>
-      </header>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div>
-          <p className={label}>{q.forLabel}</p>
-          <p className="mt-1 text-base font-semibold">
-            {q.to.company || q.to.name}
-          </p>
-          {q.to.address ? (
-            <p className="whitespace-pre-line">{q.to.address}</p>
-          ) : null}
-          {q.to.company && !q.attention ? <p>{q.to.name}</p> : null}
-          <p className="text-muted-foreground">
-            {[q.to.phone, q.to.email].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-        <dl className="grid grid-cols-2 content-start gap-x-6 gap-y-2 sm:grid-cols-1 sm:text-right">
-          {q.dates.map(([name, value]) => (
-            <div key={name}>
-              <dt className="text-[11px] text-muted-foreground uppercase">
-                {name.replace(/\s*:$/, "")}
-              </dt>
-              <dd className="font-semibold">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-
-      {q.subject ? (
-        <p className="mt-5">
-          <span className="text-muted-foreground">Subject: </span>
-          <span className="font-medium">{q.subject}</span>
-        </p>
-      ) : null}
-      {q.attention ? (
-        <p className={q.subject ? "mt-1.5" : "mt-5"}>
-          <span className="text-muted-foreground">Kind attention: </span>
-          {q.attention}
-        </p>
-      ) : null}
+      <PoStrip po={q.po} />
 
       <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[34rem] text-left">
-          <thead>
-            <tr className="bg-[#3c3c3c] text-xs text-white">
-              <th scope="col" className="w-8 rounded-l-md px-3 py-2">
+        <table className="w-full min-w-[38rem] text-left">
+          <thead className={sheetHead}>
+            <tr>
+              <th scope="col" className="w-10">
                 #
               </th>
-              <th scope="col" className="px-3 py-2">
-                Item &amp; description
+              <th scope="col">Item &amp; description</th>
+              <th scope="col" className="w-24 text-center">
+                Country of origin
               </th>
-              <th scope="col" className="px-3 py-2 text-right">
+              <th scope="col" className="text-center">
                 Qty
               </th>
-              <th scope="col" className="px-3 py-2 text-right">
+              <th scope="col" className="text-right">
                 Unit price
               </th>
-              <th scope="col" className="rounded-r-md px-3 py-2 text-right">
-                Total price
+              <th scope="col" className="text-right">
+                Amount
               </th>
             </tr>
           </thead>
@@ -258,7 +199,7 @@ export function DocumentSheet({
               // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
               <tr key={i} className="border-b align-top">
                 <td className="px-3 py-3 text-muted-foreground tabular-nums">
-                  {i + 1}
+                  {String(i + 1).padStart(2, "0")}
                 </td>
                 <td className="px-3 py-3">
                   <div className="flex gap-3">
@@ -296,8 +237,11 @@ export function DocumentSheet({
                     </div>
                   </div>
                 </td>
-                <td className="px-3 py-3 text-right tabular-nums">
-                  {item.quantity}
+                <td className="px-3 py-3 text-center">
+                  {item.origin?.trim() || DEFAULT_ORIGIN}
+                </td>
+                <td className="px-3 py-3 text-center tabular-nums">
+                  {qtyShort(item.quantity)}
                   {item.unit ? (
                     <span className="block text-xs text-muted-foreground">
                       {item.unit}
@@ -312,7 +256,7 @@ export function DocumentSheet({
                 <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
                   {formatPrice(item.unitPrice)}
                 </td>
-                <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
+                <td className="px-3 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                   {formatPrice(item.lineTotal)}
                 </td>
               </tr>
@@ -321,16 +265,14 @@ export function DocumentSheet({
         </table>
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_17rem]">
-        <div className="space-y-3 sm:pt-1">
-          <p className="text-muted-foreground">
-            Items in total:{" "}
-            <span className="text-foreground tabular-nums">{itemCount}</span>
+      <div className="mt-5 grid gap-5 @xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div>
+          <p className={sheetLabel}>Amount in words</p>
+          <p className="mt-1 italic">{takaInWords(q.total)}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {q.items.length} item{q.items.length === 1 ? "" : "s"} ·{" "}
+            {qtyShort(itemCount)} unit{itemCount === 1 ? "" : "s"}
           </p>
-          <div>
-            <p className={label}>Amount in words</p>
-            <p className="mt-0.5 font-medium italic">{takaInWords(q.total)}</p>
-          </div>
         </div>
         <dl className="space-y-1">
           {charges.map(([name, value]) => (
@@ -339,9 +281,9 @@ export function DocumentSheet({
               <dd className="tabular-nums">{value}</dd>
             </div>
           ))}
-          <div className="mt-1.5 flex justify-between gap-4 rounded-md bg-muted px-3 py-2 text-base font-semibold">
-            <dt>Grand total</dt>
-            <dd className="tabular-nums">{formatPrice(q.total)}</dd>
+          <div className="mt-2 flex items-center justify-between gap-4 rounded-md bg-primary px-3 py-2.5 font-semibold text-primary-foreground">
+            <dt className="text-xs tracking-wider uppercase">Grand total</dt>
+            <dd className="text-lg tabular-nums">{formatPrice(q.total)}</dd>
           </div>
           {q.paid !== undefined ? (
             <>
@@ -349,9 +291,11 @@ export function DocumentSheet({
                 <dt className="text-muted-foreground">Payment made</dt>
                 <dd className="tabular-nums">−{formatPrice(q.paid)}</dd>
               </div>
-              <div className="flex justify-between gap-4 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-base font-semibold">
-                <dt>Balance due</dt>
-                <dd className="tabular-nums">
+              <div className="flex items-center justify-between gap-4 rounded-md border border-primary px-3 py-2 font-semibold text-primary">
+                <dt className="text-xs tracking-wider uppercase">
+                  Balance due
+                </dt>
+                <dd className="text-lg tabular-nums">
                   {formatPrice(Math.max(0, q.total - q.paid))}
                 </dd>
               </div>
@@ -360,57 +304,52 @@ export function DocumentSheet({
         </dl>
       </div>
 
-      {q.notes ? (
-        <section className="mt-7">
-          <h2 className="text-xs font-semibold tracking-wider text-primary uppercase">
-            Notes
-          </h2>
-          <p className="mt-2 whitespace-pre-line">{q.notes}</p>
-        </section>
-      ) : null}
-
       {quick.length ? (
-        <dl className="mt-6 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1">
+        <dl className="mt-7 grid gap-3 border-y py-3.5 @xl:flex @xl:gap-0">
           {quick.map(([name, value]) => (
-            <div key={name} className="contents">
-              <dt className="text-muted-foreground">{name}</dt>
-              <dd>{value}</dd>
+            <div
+              key={name}
+              className="min-w-0 @xl:flex-1 @xl:border-l @xl:px-4 @xl:first:border-l-0 @xl:first:pl-0"
+            >
+              <dt className={sheetLabel}>{name}</dt>
+              <dd className="mt-0.5">{value}</dd>
             </div>
           ))}
         </dl>
       ) : null}
 
-      {q.terms ? (
-        <section className="mt-7">
-          <h2 className="text-xs font-semibold tracking-wider text-primary uppercase">
-            Terms &amp; conditions
-          </h2>
-          <div className="mt-2 text-[13px] leading-relaxed">
-            <Terms text={q.terms} />
-          </div>
-        </section>
+      {q.notes ? (
+        <SheetSection title="Notes">
+          <p className="whitespace-pre-line">{q.notes}</p>
+        </SheetSection>
       ) : null}
 
-      <footer className="mt-8 border-t pt-5 text-sm">
-        <p className="font-semibold">With best regards,</p>
-        {q.signer?.signatureUrl ? (
-          // biome-ignore lint/performance/noImgElement: Cloudinary-trimmed signature
-          <img
-            src={q.signer.signatureUrl}
-            alt={`${q.signer.name}'s signature`}
-            className="mt-2 h-12 w-auto max-w-48 object-contain object-left"
-          />
-        ) : null}
-        <p className="mt-2 font-semibold">{q.signer?.name ?? "Sales team"}</p>
-        {q.signer?.designation ? <p>{q.signer.designation}</p> : null}
-        <p className="text-muted-foreground">
-          {q.signer?.phone || q.seller.phone} ·{" "}
-          {q.signer?.email || q.seller.email}
-        </p>
-        {q.closing ? (
-          <p className="mt-3 text-muted-foreground">{q.closing}</p>
-        ) : null}
-      </footer>
-    </article>
+      {q.terms ? (
+        <SheetSection title="Terms &amp; conditions">
+          <div className="text-[13px]">
+            <Terms text={q.terms} />
+          </div>
+        </SheetSection>
+      ) : null}
+
+      {q.closing ? (
+        <p className="mt-7 text-muted-foreground">{q.closing}</p>
+      ) : null}
+      <div className="mt-7">
+        <SignBlock
+          lead={
+            q.kind === "Invoice"
+              ? `For ${q.seller.name},`
+              : "With best regards,"
+          }
+          signer={signer}
+          name={signer?.name ?? "Sales team"}
+          lines={[
+            signer?.designation,
+            q.kind === "Invoice" ? "Authorised signature" : q.seller.name,
+          ]}
+        />
+      </div>
+    </SheetFrame>
   );
 }

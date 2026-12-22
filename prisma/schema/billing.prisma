@@ -151,6 +151,9 @@ model PaymentReceived {
   /// Cheque, transfer or transaction number.
   reference   String?
   notes       String?
+  /// The customer's PO an advance was paid against (before there was an invoice).
+  poId        String?
+  po          CustomerPo?   @relation(fields: [poId], references: [id], onDelete: SetNull)
 
   allocations PaymentAllocation[]
 
@@ -162,6 +165,7 @@ model PaymentReceived {
 
   @@index([customerId])
   @@index([date])
+  @@index([poId])
   @@map("payments_received")
 }
 

@@ -17,13 +17,15 @@ export type OrderLine = {
   model: string;
   brand: string;
   unit: string;
+  /** What it includes, one per line. */
+  inTheBox: string;
   ordered: number;
   /** On challans that aren't cancelled (other than `excludeDeliveryId`). */
   delivered: number;
 };
 
 /**
- * The order's lines with what's already been sent. Model, brand and unit come from the
+ * The order's lines with what's already been sent. Model, brand, unit and includes come from the
  * quotation the order was made from (matched by name), else from the catalogue.
  */
 export async function orderLines(
@@ -41,7 +43,11 @@ export async function orderLines(
           productName: true,
           quantity: true,
           product: {
-            select: { model: true, brand: { select: { name: true } } },
+            select: {
+              model: true,
+              includes: true,
+              brand: { select: { name: true } },
+            },
           },
           deliveryItems: {
             where: {
@@ -60,7 +66,13 @@ export async function orderLines(
         select: {
           items: {
             orderBy: { position: "asc" },
-            select: { name: true, model: true, brand: true, unit: true },
+            select: {
+              name: true,
+              model: true,
+              brand: true,
+              unit: true,
+              inTheBox: true,
+            },
           },
         },
       },
@@ -78,6 +90,8 @@ export async function orderLines(
       model: q?.model || i.product?.model || "",
       brand: q?.brand || i.product?.brand?.name || "",
       unit: q?.unit || "pcs",
+      // As quoted (staff may have trimmed the list), else the catalogue's
+      inTheBox: q ? (q.inTheBox ?? "") : (i.product?.includes ?? []).join("\n"),
       ordered: i.quantity,
       delivered: i.deliveryItems.reduce((n, d) => n + d.quantity, 0),
     };

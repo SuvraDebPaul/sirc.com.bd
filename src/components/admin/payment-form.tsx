@@ -7,9 +7,17 @@
 import { Check, Loader2, Sparkles, X } from "lucide-react";
 import { startTransition, useActionState, useId, useState } from "react";
 import type { DocSaveState } from "@/lib/admin/document-input";
-import { openInvoicesFor, savePayment } from "@/lib/admin/payment-actions";
+import {
+  customerPoChoices,
+  openInvoicesFor,
+  savePayment,
+} from "@/lib/admin/payment-actions";
 import { formatPrice } from "@/lib/catalog/format";
-import type { OpenInvoice, PaymentFormValues } from "@/lib/payments/form";
+import type {
+  OpenInvoice,
+  PaymentFormValues,
+  PoChoice,
+} from "@/lib/payments/form";
 import { formatDay } from "@/lib/quotations/dates";
 import { takaInWords } from "@/lib/quotations/totals";
 import { cn } from "@/lib/utils";
@@ -95,13 +103,22 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
   };
 
   const pickCustomer = async (c: { id: string; label: string }) => {
-    setV((prev) => ({ ...prev, customer: c, invoices: [] }));
+    setV((prev) => ({
+      ...prev,
+      customer: c,
+      invoices: [],
+      poId: null,
+      pos: [],
+    }));
     setDirty(true);
     setLoadingInvoices(true);
     try {
-      const invoices: OpenInvoice[] = await openInvoicesFor(c.id, v.id);
+      const [invoices, pos]: [OpenInvoice[], PoChoice[]] = await Promise.all([
+        openInvoicesFor(c.id, v.id),
+        customerPoChoices(c.id),
+      ]);
       setV((prev) =>
-        prev.customer?.id === c.id ? { ...prev, invoices } : prev,
+        prev.customer?.id === c.id ? { ...prev, invoices, pos } : prev,
       );
     } finally {
       setLoadingInvoices(false);
@@ -127,6 +144,7 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
           accountId: v.accountId,
           reference: v.reference,
           notes: v.notes,
+          poId: v.poId,
           allocations: v.invoices
             .filter((i) => i.applied > 0)
             .map((i) => ({ invoiceId: i.id, amount: i.applied })),
@@ -150,7 +168,13 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
                 picked={v.customer}
                 onPick={(c) => pickCustomer({ id: c.id, label: c.label })}
                 onClear={() => {
-                  setV((prev) => ({ ...prev, customer: null, invoices: [] }));
+                  setV((prev) => ({
+                    ...prev,
+                    customer: null,
+                    invoices: [],
+                    poId: null,
+                    pos: [],
+                  }));
                   setDirty(true);
                 }}
                 footer="Payments are recorded against customers on file."
@@ -256,6 +280,30 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
               />
             </Field>
           </div>
+          {v.pos.length ? (
+            <div className="sm:col-span-2">
+              <Field
+                id={id("poId")}
+                label="Advance against PO (optional)"
+                error={errors.poId}
+                hint="For money received before the invoice. Payments applied to an invoice show its PO on their own."
+              >
+                <select
+                  id={id("poId")}
+                  value={v.poId ?? ""}
+                  onChange={(e) => set("poId", e.target.value || null)}
+                  className={input}
+                >
+                  <option value="">Not against a PO</option>
+                  {v.pos.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          ) : null}
         </div>
       </Section>
 
@@ -324,6 +372,11 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
                       </td>
                       <td className="px-3 py-2 font-mono text-[13px] font-semibold">
                         {i.number}
+                        {i.poNumber ? (
+                          <span className="block font-sans text-xs font-normal text-muted-foreground">
+                            PO {i.poNumber}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">
                         {formatDay(i.dueDate)}

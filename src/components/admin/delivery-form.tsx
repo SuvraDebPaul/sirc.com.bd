@@ -56,10 +56,6 @@ export function DeliveryForm({
   const id = (n: string) => `${uid}-${n}`;
   const [v, setV] = useState(initial);
   const [dirty, setDirty] = useState(false);
-  const [openSerials, setOpenSerials] = useState<Set<string>>(
-    () =>
-      new Set(initial.lines.filter((l) => l.serials).map((l) => l.orderItemId)),
-  );
   const [state, action, pending] = useActionState<DocSaveState, FormData>(
     saveDelivery,
     {},
@@ -90,6 +86,10 @@ export function DeliveryForm({
   const units = v.lines.reduce((n, l) => n + l.quantity, 0);
   const remaining = v.lines.reduce((n, l) => n + left(l), 0);
   const over = v.lines.find((l) => l.quantity > left(l));
+  // Every item should carry its serial numbers; a missing one prints as a blank to fill in
+  const noSerials = v.lines.filter(
+    (l) => l.quantity > 0 && serialList(l.serials).length < l.quantity,
+  ).length;
 
   const submit = (dispatch: boolean) => {
     const payload = {
@@ -103,9 +103,11 @@ export function DeliveryForm({
       method: v.method,
       trackingRef: v.trackingRef,
       notes: v.notes,
+      accessories: v.accessories,
       lines: v.lines.map((l) => ({
         orderItemId: l.orderItemId,
         quantity: l.quantity,
+        inTheBox: l.inTheBox,
         serials: l.serials,
       })),
       dispatch,
@@ -297,7 +299,6 @@ export function DeliveryForm({
               {v.lines.map((l) => {
                 const max = left(l);
                 const serials = serialList(l.serials);
-                const showSerials = openSerials.has(l.orderItemId);
                 return (
                   <tr
                     key={l.orderItemId}
@@ -315,11 +316,14 @@ export function DeliveryForm({
                         </span>
                       ) : null}
                       {l.quantity > 0 ? (
-                        showSerials ? (
-                          <div className="mt-2">
+                        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium">
+                              Serial numbers
+                            </span>
                             <textarea
                               aria-label={`Serial numbers for ${l.name}, one per line`}
-                              rows={Math.min(6, Math.max(2, l.quantity))}
+                              rows={Math.min(6, Math.max(3, l.quantity))}
                               value={l.serials}
                               maxLength={8000}
                               placeholder="One serial number per line"
@@ -335,26 +339,39 @@ export function DeliveryForm({
                                 "mt-1 block text-xs",
                                 serials.length > l.quantity
                                   ? "text-destructive"
-                                  : "text-muted-foreground",
+                                  : serials.length < l.quantity
+                                    ? "text-amber-700"
+                                    : "text-muted-foreground",
                               )}
                             >
-                              {serials.length} of {l.quantity} serial number
-                              {l.quantity === 1 ? "" : "s"}
+                              {serials.length} of {l.quantity} entered
+                              {serials.length
+                                ? ""
+                                : ". The challan prints a blank line to write it in."}
                             </span>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setOpenSerials(
-                                (s) => new Set([...s, l.orderItemId]),
-                              )
-                            }
-                            className="mt-1 text-xs font-medium text-primary hover:underline"
-                          >
-                            Add serial numbers
-                          </button>
-                        )
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium">
+                              Includes
+                            </span>
+                            <textarea
+                              aria-label={`What ${l.name} includes, one per line`}
+                              rows={Math.min(
+                                6,
+                                Math.max(3, l.inTheBox.split("\n").length),
+                              )}
+                              value={l.inTheBox}
+                              maxLength={3000}
+                              placeholder="One per line. Empty hides it."
+                              onChange={(e) =>
+                                setLine(l.orderItemId, {
+                                  inTheBox: e.target.value,
+                                })
+                              }
+                              className={cn(area, "text-xs")}
+                            />
+                          </label>
+                        </div>
                       ) : null}
                     </td>
                     <td className="px-3 py-3 text-right align-top tabular-nums">
@@ -412,6 +429,27 @@ export function DeliveryForm({
         ) : null}
       </Section>
 
+      <Section
+        title="Extra Accessories"
+        description="Only if you're supplying extra accessories. Leave it empty and the box isn't printed."
+      >
+        <Field
+          id={id("accessories")}
+          label="Accessories supplied"
+          error={errors.accessories}
+          hint="One per line, e.g. Carrying case × 1."
+        >
+          <textarea
+            id={id("accessories")}
+            rows={3}
+            maxLength={2000}
+            value={v.accessories}
+            onChange={(e) => set("accessories", e.target.value)}
+            className={area}
+          />
+        </Field>
+      </Section>
+
       <Section title="Notes">
         <Field
           id={id("notes")}
@@ -448,6 +486,12 @@ export function DeliveryForm({
                 </span>{" "}
                 on this challan
                 {dirty ? " · unsaved changes" : ""}
+                {noSerials ? (
+                  <span className="block text-amber-700">
+                    {noSerials} item{noSerials === 1 ? " is" : "s are"} missing
+                    serial numbers
+                  </span>
+                ) : null}
               </p>
             )}
           </div>

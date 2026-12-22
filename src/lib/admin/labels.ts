@@ -254,3 +254,16 @@ export const priceModeName: Record<PriceMode, string> = {
   FIXED: "Fixed price",
   QUOTE: "Price on request",
 };
+
+/**
+ * Drafts and sent quotations can be edited, and accepted ones until they're ordered or
+ * invoiced: customers often change items in their PO.
+ */
+export const quotationEditable = (q: {
+  status: QuotationStatus;
+  orderId: string | null;
+  _count: { invoices: number };
+}) =>
+  !q.orderId &&
+  !q._count.invoices &&
+  (q.status === "DRAFT" || q.status === "SENT" || q.status === "ACCEPTED");

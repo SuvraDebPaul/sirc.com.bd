@@ -1,5 +1,6 @@
 // src/lib/quotations/form.ts
 // What the quotation editor works with. Plain types and helpers, safe in client code.
+import type { QuoteContact } from "./contacts";
 
 export type QuotationLineInput = {
   /** Stable key for the editor's list (not stored). */
@@ -38,7 +39,7 @@ export type QuotationFormValues = {
   status: "DRAFT" | "SENT" | "PARTIALLY_PAID" | null;
   quoteRequestId: string | null;
   requestRef: string | null;
-  /** The customer record this quotation is for, when known (shown, not saved: saving links by phone). */
+  /** The customer it's for, when picked or already saved; else saving links by phone. */
   customer: { id: string; label: string } | null;
   name: string;
   company: string;
@@ -47,8 +48,8 @@ export type QuotationFormValues = {
   address: string;
   /** "Kind attention": the contact person at the company. */
   attention: string;
-  /** The customer's people, offered for "Kind attention" (not saved). */
-  attentionOptions: string[];
+  /** The customer's people: main contact first (not saved here). */
+  contacts: QuoteContact[];
   subject: string;
   /** The customer's own reference (tender, enquiry or PO number). */
   reference: string;
@@ -110,7 +111,8 @@ export type QuoteCustomerHit = {
   phone: string;
   email: string;
   address: string;
-  attentionOptions: string[];
+  /** Main contact first. */
+  contacts: QuoteContact[];
   /** Their payment terms (days; -1/-2 end of this/next month). */
   paymentTermDays: number;
 };

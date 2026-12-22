@@ -82,7 +82,7 @@ export function LetterheadEditor({ url }: { url: string | null }) {
         >
           {error ??
             status ??
-            "The full A4 page of your letterhead: logo, side bar and footer, with the middle blank. Printed behind every page of “Letterhead” PDFs; “Pad print” PDFs leave it out. JPG, PNG or WebP in portrait A4 shape, up to 10 MB."}
+            "The full A4 page of your letterhead: logo, side bar and footer, with the middle blank. Printed behind every “PDF with pad”; “PDF without pad” leaves it out. JPG, PNG or WebP in portrait A4 shape, up to 10 MB."}
         </p>
         <div className="flex flex-wrap gap-2">
           <input

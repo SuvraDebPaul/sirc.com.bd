@@ -7,11 +7,12 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { poSelect } from "@/lib/customer-po/po";
 import { optionalText } from "@/lib/forms/fields";
 import { isUniqueClash } from "@/lib/forms/request-info";
-import type { OpenInvoice } from "@/lib/payments/form";
+import type { OpenInvoice, PoChoice } from "@/lib/payments/form";
 import { prisma } from "@/lib/prisma";
-import { dayOf } from "@/lib/quotations/dates";
+import { dayOf, formatDay } from "@/lib/quotations/dates";
 import type { AdminActionState } from "./actions";
 import { logActivity } from "./activity-log";
 import { syncInvoices } from "./billing";
@@ -34,6 +35,7 @@ const saveSchema = z.object({
   accountId: z.string().uuid().nullable(),
   reference: optionalText(80),
   notes: optionalText(1000),
+  poId: z.string().uuid().nullable(),
   allocations: z
     .array(
       z.object({ invoiceId: z.string().uuid(), amount: taka(1_000_000_000) }),
@@ -65,6 +67,12 @@ export async function openInvoicesFor(
       dueDate: true,
       total: true,
       amountPaid: true,
+      quotation: { select: { customerPo: { select: { number: true } } } },
+      order: {
+        select: {
+          quotation: { select: { customerPo: { select: { number: true } } } },
+        },
+      },
       allocations: paymentId
         ? { where: { paymentId }, select: { amount: true } }
         : false,
@@ -80,11 +88,32 @@ export async function openInvoicesFor(
         number: r.number,
         invoiceDate: dayOf(r.invoiceDate),
         dueDate: dayOf(r.dueDate),
+        poNumber:
+          (r.quotation?.customerPo ?? r.order?.quotation?.customerPo)?.number ??
+          null,
         total: r.total,
         balance: Math.max(0, r.total - r.amountPaid + applied),
         applied,
       };
     });
+}
+
+/** The customer's purchase orders, newest first, for "Against PO". */
+export async function customerPoChoices(
+  customerId: string,
+): Promise<PoChoice[]> {
+  await requireStaff();
+  if (!idSchema.safeParse(customerId).success) return [];
+  const rows = await prisma.customerPo.findMany({
+    where: { customerId },
+    orderBy: { date: "desc" },
+    take: 100,
+    select: { ...poSelect.select, quotation: { select: { number: true } } },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    label: `${r.number}, dated ${formatDay(r.date)} (${r.quotation.number})`,
+  }));
 }
 
 export async function savePayment(
@@ -128,6 +157,15 @@ export async function savePayment(
       return fail("accountId", "Pick an account that's switched on");
   }
 
+  if (
+    v.poId &&
+    !(await prisma.customerPo.findFirst({
+      where: { id: v.poId, customerId: customer.id },
+      select: { id: true },
+    }))
+  )
+    return fail("poId", "Pick one of this customer's purchase orders");
+
   // Applied amounts: only to this customer's open invoices, never more than they owe
   const allocations = v.allocations.filter((a) => a.amount > 0);
   const applied = allocations.reduce((n, a) => n + a.amount, 0);
@@ -162,6 +200,7 @@ export async function savePayment(
     accountId: v.accountId,
     reference: v.reference ?? null,
     notes: v.notes ?? null,
+    poId: v.poId,
   };
 
   let id = v.id;

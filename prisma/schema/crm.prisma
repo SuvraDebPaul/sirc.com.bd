@@ -247,13 +247,14 @@ model Customer {
   /// Latest order or quote request, for sorting.
   lastSeenAt DateTime @default(now())
 
-  contacts      CustomerContact[]
-  invoices      Invoice[]
-  payments      PaymentReceived[]
-  deliveries    Delivery[]
-  orders        Order[]
-  quoteRequests QuoteRequest[]
-  quotations    Quotation[]
+  contacts       CustomerContact[]
+  invoices       Invoice[]
+  payments       PaymentReceived[]
+  deliveries     Delivery[]
+  orders         Order[]
+  quoteRequests  QuoteRequest[]
+  quotations     Quotation[]
+  purchaseOrders CustomerPo[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -330,8 +331,10 @@ model Quotation {
   /// Date printed on the quotation (Bangladesh date).
   quoteDate DateTime @default(now()) @db.Date
 
-  items    QuotationItem[]
-  invoices Invoice[]
+  items      QuotationItem[]
+  invoices   Invoice[]
+  /// The purchase order the customer sent against it.
+  customerPo CustomerPo?
 
   // Money, in whole taka
   subtotal        Int
@@ -384,6 +387,43 @@ model Quotation {
   @@index([customerId])
   @@index([quoteRequestId])
   @@map("quotations")
+}
+
+/// A purchase order received from a customer against one quotation. The sales order,
+/// challans, invoices and receipts all reach it through the quotation, so it's entered once.
+/// Website orders have none.
+model CustomerPo {
+  id     String   @id @default(uuid(7))
+  /// The customer's own PO number, as written on it.
+  number String
+  /// The date on the PO.
+  date   DateTime @db.Date
+
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  quotationId String    @unique
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Restrict)
+
+  /// The uploaded copy: a private Cloudinary file (sirc/purchase-orders), only served to
+  /// signed-in staff through /admin/purchase-orders/<id>/file.
+  filePublicId String?
+  /// "pdf", "jpg", "png" or "webp".
+  fileFormat   String?
+  /// Name it was uploaded with.
+  fileName     String?
+
+  receivedById String?
+  receivedBy   Staff?  @relation("PoReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
+
+  /// Advances paid against it.
+  payments PaymentReceived[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([number])
+  @@map("customer_pos")
 }
 
 model QuotationItem {

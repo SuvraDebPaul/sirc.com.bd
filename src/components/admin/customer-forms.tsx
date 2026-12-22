@@ -12,7 +12,14 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   type CustomerFormState,
   completeFollowUp,
@@ -24,6 +31,7 @@ import {
 } from "@/lib/admin/customer-actions";
 import { formatPhone } from "@/lib/admin/format";
 import { paymentTermOptions } from "@/lib/admin/labels";
+import { type QuoteContact, salutations } from "@/lib/quotations/contacts";
 import { cn } from "@/lib/utils";
 import { DeleteDialog, Field } from "./content-form-parts";
 import { Dialog } from "./dialog";
@@ -289,8 +297,6 @@ export type ContactPerson = {
   email: string | null;
 };
 
-const salutations = ["Mr.", "Ms.", "Mrs.", "Dr.", "Prof.", "Engr."];
-
 export function ContactPersons({
   customerId,
   contacts,
@@ -393,24 +399,32 @@ export function ContactPersons({
   );
 }
 
-function ContactDialog({
+export function ContactDialog({
   customerId,
   contact,
+  start,
+  onSaved,
   onClose,
 }: {
   customerId: string;
   contact: ContactPerson | null;
+  /** What to fill in for a new contact. */
+  start?: Partial<ContactPerson>;
+  onSaved?: (contact: QuoteContact) => void;
   onClose: () => void;
 }) {
   const [state, action, pending] = useActionState<CustomerFormState, FormData>(
-    saveContact,
+    async (prev, data) => {
+      const res = await saveContact(prev, data);
+      if (res.ok) {
+        if (res.contact) onSaved?.(res.contact);
+        onClose();
+      }
+      return res;
+    },
     {},
   );
-  const [last, setLast] = useState(state);
-  if (state !== last) {
-    setLast(state);
-    if (state.ok) onClose();
-  }
+  const from = contact ?? start;
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   const errors = state.fieldErrors ?? {};
@@ -428,7 +442,7 @@ function ContactDialog({
         required={extra.required}
         maxLength={max}
         placeholder={extra.placeholder}
-        defaultValue={contact?.[name] ?? ""}
+        defaultValue={from?.[name] ?? ""}
         aria-invalid={Boolean(errors[name])}
         className={input}
       />
@@ -439,7 +453,15 @@ function ContactDialog({
       title={contact ? "Edit contact person" : "Add contact person"}
       onClose={onClose}
     >
-      <form action={action} className="space-y-5">
+      <form
+        // Not action={…}: that would empty the boxes when something needs fixing
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => action(data));
+        }}
+        className="space-y-5"
+      >
         <input type="hidden" name="customerId" value={customerId} />
         <input type="hidden" name="contactId" value={contact?.id ?? ""} />
         <div className="grid gap-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
@@ -449,7 +471,7 @@ function ContactDialog({
               name="salutation"
               maxLength={12}
               list={id("salutations")}
-              defaultValue={contact?.salutation ?? ""}
+              defaultValue={from?.salutation ?? ""}
               className={input}
             />
             <datalist id={id("salutations")}>

@@ -1,10 +1,11 @@
 // src/lib/quotations/pdf.tsx
-// The quotation as an A4 PDF, laid out like SIRC's Zoho Books quotations. Two styles:
-//   "letterhead": logo, maroon side bar, footer stripes and a faded logo watermark;
-//   "pad": no branding, with blank space top and bottom (set in Settings) for printing
-//          on paper that already has the letterhead printed on it.
+// Every document SIRC sends, as an A4 PDF in one design: quotation, invoice, money receipt
+// and delivery challan. Two styles:
+//   "letterhead": the uploaded letterhead artwork (or a built-in drawing) behind each page;
+//   "pad": the same layout without it, for paper that has the letterhead already printed.
+// The clear space at the top and bottom comes from Settings (pad margins) in both.
 // Built with @react-pdf/renderer on the server. The PDF's built-in Helvetica has no ৳
-// sign, so amounts read "BDT 153,500.00" as on the printed quotations.
+// sign, so amounts read "BDT 153,500.00".
 import "server-only";
 import {
   Document,
@@ -20,12 +21,22 @@ import {
   Text,
   View,
 } from "@react-pdf/renderer";
+import type { ReactNode } from "react";
+import { type PoRef, poLabel } from "@/lib/customer-po/po";
 import type { DeliveryDoc } from "../deliveries/document";
+import type { DocSigner } from "../documents/signer";
 import type { ReceiptDoc } from "../payments/document";
 import { formatDay } from "./dates";
 import type { QuotationDoc } from "./document";
 import { pdfThumbUrl } from "./form";
 import { LOGO_PNG_BASE64 } from "./logo";
+import {
+  addressee,
+  DEFAULT_ORIGIN,
+  plainLabel,
+  qtyShort,
+  splitLines,
+} from "./text";
 import { formatPercent, money2, quotationTotals, takaInWords } from "./totals";
 import { WATERMARK_PNG_BASE64, WATERMARK_RATIO } from "./watermark";
 
@@ -68,119 +79,45 @@ export type PrintDoc = Pick<
   paid?: number;
   /** Uploaded letterhead artwork (full page); else the built-in drawing. */
   letterhead?: string | null;
+  /** Invoices: the customer's purchase order. */
+  po?: PoRef | null;
 };
 
 const BRAND = "#962926";
 const ACCENT = "#f0a32f";
 const INK = "#222222";
 const MUTED = "#555555";
-const HEAD = "#3c3c3c";
 const RULE = "#c9c9c9";
-const SOFT = "#f2f2f2";
 
 // Never break words with hyphens ("Hun-dred"): wrap whole words only
 Font.registerHyphenationCallback((word) => [word]);
 
+const LINE = "#e6e0de";
+const TINT = "#f8f4f3";
+const SOFT_INK = "#454545";
+
 const PAGE_W = 595.28;
 const PAGE_H = 841.89;
 const MM = 2.8346;
+/** Clear of the letterhead's side bar on the left. */
+const PAD_LEFT = 52;
+const PAD_RIGHT = 40;
 
 const s = StyleSheet.create({
   page: {
     fontFamily: "Helvetica",
-    fontSize: 9.5,
+    fontSize: 9,
     color: INK,
-    lineHeight: 1.35,
+    lineHeight: 1.4,
   },
   bold: { fontFamily: "Helvetica-Bold" },
-  muted: { color: MUTED },
-  // Top
-  head: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  sellerName: { fontFamily: "Helvetica-Bold", fontSize: 15, marginBottom: 3 },
-  titleBox: { width: 220, alignItems: "flex-end" },
-  title: { fontSize: 28, letterSpacing: 1, lineHeight: 1.1 },
-  number: { fontFamily: "Helvetica-Bold", marginTop: 4 },
-  // Customer + dates
-  forRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginTop: 22,
-  },
-  forLabel: { color: MUTED, marginBottom: 2 },
-  forName: { fontFamily: "Helvetica-Bold", fontSize: 12.5, marginBottom: 2 },
-  dates: { width: 200 },
-  dateRow: { flexDirection: "row", marginTop: 5 },
-  dateLabel: { flex: 1, textAlign: "right", color: MUTED, paddingRight: 10 },
-  dateValue: { width: 78, textAlign: "right" },
-  // Subject / attention
-  subject: { marginTop: 16 },
-  attention: { marginTop: 12 },
-  // Table
-  table: { marginTop: 14 },
-  tHead: {
-    flexDirection: "row",
-    backgroundColor: HEAD,
-    color: "#ffffff",
-    paddingVertical: 6,
-  },
-  tRow: {
-    flexDirection: "row",
-    borderBottomWidth: 0.75,
-    borderBottomColor: RULE,
-    paddingVertical: 7,
-  },
-  cNo: { width: 24, paddingLeft: 8 },
-  cDesc: { flex: 1, paddingHorizontal: 8 },
-  cQty: { width: 48, textAlign: "right" },
-  cUnit: { width: 76, textAlign: "right" },
-  cAmt: { width: 82, textAlign: "right", paddingRight: 8 },
-  itemName: { fontFamily: "Helvetica-Bold", marginBottom: 2 },
   itemDetails: { color: MUTED, fontSize: 8.75 },
-  thumb: {
-    width: 38,
-    height: 38,
-    marginRight: 8,
-    objectFit: "contain",
-    borderWidth: 0.5,
-    borderColor: RULE,
-  },
   detailHead: {
     fontFamily: "Helvetica-Bold",
     fontSize: 8.5,
-    marginTop: 3,
+    marginTop: 4,
     color: INK,
   },
-  subRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 6,
-    paddingHorizontal: 4,
-  },
-  // Totals
-  totals: { marginTop: 6, marginLeft: "auto", width: 260 },
-  totalRow: { flexDirection: "row", paddingVertical: 4 },
-  totalLabel: { flex: 1, textAlign: "right", paddingRight: 14 },
-  totalValue: { width: 92, textAlign: "right", paddingRight: 8 },
-  grand: {
-    flexDirection: "row",
-    backgroundColor: SOFT,
-    paddingVertical: 7,
-    marginTop: 3,
-  },
-  words: { flexDirection: "row", marginTop: 7, marginLeft: "auto", width: 300 },
-  // Text sections
-  section: { marginTop: 18 },
-  sectionTitle: { fontSize: 10.5, marginBottom: 6 },
-  termHead: { fontFamily: "Helvetica-Bold", marginTop: 4 },
-  quick: { flexDirection: "row", marginTop: 2 },
-  quickLabel: { width: 90, color: MUTED },
-  // Sign-off
-  sign: { marginTop: 24 },
   /** Trimmed signature image: at most 40pt tall, left-aligned above the name. */
   signature: {
     height: 40,
@@ -189,520 +126,10 @@ const s = StyleSheet.create({
     objectPosition: "left",
     marginBottom: 4,
   },
-});
-
-/* ------------------------------------------------------------ letterhead */
-
-/** Faded logo behind the page, maroon bar down the left, stripes along the bottom, logo top right. */
-function Letterhead() {
-  return (
-    <View
-      fixed
-      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-    >
-      <Image
-        src={`data:image/png;base64,${WATERMARK_PNG_BASE64}`}
-        style={{
-          position: "absolute",
-          width: 390,
-          height: 390 * WATERMARK_RATIO,
-          left: (PAGE_W - 390) / 2 + 10,
-          top: (PAGE_H - 390 * WATERMARK_RATIO) / 2 + 20,
-        }}
-      />
-      <Svg
-        width={PAGE_W}
-        height={PAGE_H}
-        style={{ position: "absolute", top: 0, left: 0 }}
-      >
-        {/* side bar */}
-        <Polygon points="0,108 15,118 15,712 0,722" fill={BRAND} />
-        {/* bottom stripes with two light cuts */}
-        <Polygon
-          points={`0,812 ${PAGE_W},812 ${PAGE_W},824 0,824`}
-          fill={BRAND}
-        />
-        <Polygon
-          points={`0,824 ${PAGE_W},824 ${PAGE_W},${PAGE_H} 0,${PAGE_H}`}
-          fill={ACCENT}
-        />
-        <Polygon points="452,824 466,812 474,812 460,824" fill="#ffffff" />
-        <Polygon
-          points={`124,${PAGE_H} 140,824 147,824 131,${PAGE_H}`}
-          fill="#ffffff"
-        />
-      </Svg>
-      <Image
-        src={`data:image/png;base64,${LOGO_PNG_BASE64}`}
-        style={{ position: "absolute", top: 20, right: 38, width: 84 }}
-      />
-    </View>
-  );
-}
-
-/* --------------------------------------------------------------- helpers */
-
-/** Terms text: a short line ending in ":" is a heading, the rest are paragraphs. */
-function TermsText({
-  text,
-  headStyle = s.termHead,
-}: {
-  text: string;
-  headStyle?: (typeof s)["termHead"];
-}) {
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  return (
-    <View>
-      {lines.map((line, i) =>
-        /:$/.test(line) && line.length <= 80 ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-          <Text key={i} style={headStyle} minPresenceAhead={24}>
-            {line}
-          </Text>
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-          <Text key={i}>{line}</Text>
-        ),
-      )}
-    </View>
-  );
-}
-
-/** Address text to lines, as typed (long lines wrap on their own). */
-const addressLines = (text: string) =>
-  text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-const qty = (n: number) => n.toFixed(2);
-
-type Item = QuotationDoc["items"][number];
-
-const splitLines = (text: string | null) =>
-  (text ?? "")
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^[\s•\-–*]+/, "").trim())
-    .filter(Boolean);
-
-/** Rough height of a line item, to let very long ones break across pages. */
-const lineCount = (item: Item) =>
-  splitLines(item.highlights).length +
-  splitLines(item.inTheBox).length +
-  splitLines(item.details).length +
-  6;
-
-/**
- * Under the item name, in this order: highlights, in the box, model, brand, country of
- * origin, then anything else. Empty parts are left out.
- */
-function ItemDetails({
-  item,
-  modern = false,
-}: {
-  item: Item;
-  /** Quotation layout: highlights without a heading, "Includes", origin in its own column. */
-  modern?: boolean;
-}) {
-  const highlights = splitLines(item.highlights);
-  const inTheBox = splitLines(item.inTheBox);
-  const facts = (
-    [
-      ["Model No", item.model],
-      ["Brand", item.brand],
-      ...(modern ? [] : [["Country of Origin", item.origin]]),
-    ] as [string, string | null][]
-  ).filter(([, v]) => v);
-  return (
-    <View style={s.itemDetails}>
-      {highlights.length ? (
-        <>
-          {modern ? null : <Text style={s.detailHead}>Highlights</Text>}
-          {highlights.map((h, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            <Text key={i}>• {h}</Text>
-          ))}
-        </>
-      ) : null}
-      {inTheBox.length ? (
-        <>
-          <Text style={[s.detailHead, modern ? { marginTop: 4 } : {}]}>
-            {modern ? "Includes" : "In the Box"}
-          </Text>
-          {inTheBox.map((h, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            <Text key={i}>• {h}</Text>
-          ))}
-        </>
-      ) : null}
-      {facts.length ? (
-        <View
-          style={{ marginTop: highlights.length || inTheBox.length ? 3 : 0 }}
-        >
-          {facts.map(([label, value]) => (
-            <Text
-              key={label}
-              // Quotations: model and brand stand out, in bold dark ink
-              style={modern ? { fontFamily: "Helvetica-Bold", color: INK } : {}}
-            >
-              {label}: {value}
-            </Text>
-          ))}
-        </View>
-      ) : null}
-      {item.details ? (
-        <Text style={{ marginTop: facts.length ? 2 : 0 }}>{item.details}</Text>
-      ) : null}
-    </View>
-  );
-}
-
-/* ------------------------------------------------------------- document */
-
-function DocumentPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
-  const letterhead = style === "letterhead";
-  const pagePadding = letterhead
-    ? { paddingTop: 92, paddingBottom: 62, paddingLeft: 46, paddingRight: 40 }
-    : {
-        paddingTop: Math.max(20, q.pad.topMm * MM),
-        paddingBottom: Math.max(28, q.pad.bottomMm * MM),
-        paddingLeft: 46,
-        paddingRight: 40,
-      };
-
-  const itemCount = q.items.reduce((n, i) => n + i.quantity, 0);
-  const taxed = q.vatAmount > 0 || q.aitAmount > 0;
-  // When only some lines carry VAT/AIT, say what it was worked out on
-  const { taxBase } = quotationTotals(q.items, {
-    discount: q.discount,
-    deliveryFee: 0,
-    vatPercent: 0,
-    aitPercent: 0,
-  });
-  const taxNote =
-    taxBase !== q.subtotal - q.discount ? ` on ${money2(taxBase)}` : "";
-  const adjusted = q.discount > 0 || q.deliveryFee > 0;
-  const beforeTax = q.subtotal - q.discount + q.deliveryFee;
-  const quickTerms = q.quick.filter(([, v]) => v);
-  const dates = q.dates;
-
-  return (
-    <Document
-      title={`${q.kind} ${q.number}`}
-      author={q.seller.name}
-      subject={q.subject ?? `${q.kind} for ${q.to.company || q.to.name}`}
-      creator={q.seller.name}
-      producer={q.seller.name}
-    >
-      <Page size="A4" style={[s.page, pagePadding]}>
-        {letterhead ? <Letterhead /> : null}
-
-        {/* Seller and title */}
-        <View style={s.head}>
-          {letterhead ? (
-            <View style={{ maxWidth: 280 }}>
-              <Text style={s.sellerName}>{q.seller.name}</Text>
-              {addressLines(q.seller.address).map((line) => (
-                <Text key={line}>{line}</Text>
-              ))}
-              <Text>{q.seller.website}</Text>
-              {q.seller.tradeLicence ? (
-                <Text style={s.muted}>
-                  Trade licence / BIN: {q.seller.tradeLicence}
-                </Text>
-              ) : null}
-            </View>
-          ) : (
-            <View />
-          )}
-          <View style={s.titleBox}>
-            <Text style={s.title}>{q.kind.toUpperCase()}</Text>
-            <Text style={s.number}># {q.number}</Text>
-          </View>
-        </View>
-
-        {/* Customer and dates */}
-        <View style={s.forRow}>
-          <View style={{ maxWidth: 290 }}>
-            <Text style={s.forLabel}>{q.forLabel}</Text>
-            <Text style={s.forName}>{q.to.company || q.to.name}</Text>
-            {addressLines(q.to.address ?? "").map((line, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-              <Text key={i}>{line}</Text>
-            ))}
-            {q.to.company && !q.attention ? <Text>{q.to.name}</Text> : null}
-            <Text style={s.muted}>
-              {[q.to.phone, q.to.email].filter(Boolean).join("  ·  ")}
-            </Text>
-          </View>
-          <View style={s.dates}>
-            {dates.map(([label, value]) => (
-              <View key={label} style={s.dateRow}>
-                <Text style={s.dateLabel}>{label}</Text>
-                <Text style={s.dateValue}>{value}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {q.subject ? (
-          <View style={s.subject}>
-            <Text>Subject :</Text>
-            <Text style={{ marginTop: 3 }}>{q.subject}</Text>
-          </View>
-        ) : null}
-        {q.attention ? (
-          <Text style={s.attention}>Kind Attention: {q.attention}</Text>
-        ) : null}
-
-        {/* Lines */}
-        <View style={s.table}>
-          <View style={s.tHead}>
-            <Text style={s.cNo}>#</Text>
-            <Text style={s.cDesc}>Item &amp; Description</Text>
-            <Text style={s.cQty}>Qty</Text>
-            <Text style={s.cUnit}>Unit Price</Text>
-            <Text style={s.cAmt}>Total Price</Text>
-          </View>
-          {q.items.map((item, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            <View key={i} style={s.tRow} wrap={lineCount(item) > 45}>
-              <Text style={s.cNo}>{i + 1}</Text>
-              <View style={[s.cDesc, { flexDirection: "row" }]}>
-                {item.imageUrl ? (
-                  <Image src={pdfThumbUrl(item.imageUrl)} style={s.thumb} />
-                ) : null}
-                <View style={{ flex: 1 }}>
-                  <Text style={s.itemName}>{item.name}</Text>
-                  <ItemDetails item={item} />
-                </View>
-              </View>
-              <Text style={s.cQty}>
-                {qty(item.quantity)}
-                {item.unit ? `\n${item.unit}` : ""}
-              </Text>
-              <Text style={s.cUnit}>{money2(item.unitPrice)}</Text>
-              <Text style={s.cAmt}>{money2(item.lineTotal)}</Text>
-            </View>
-          ))}
-          <View style={s.subRow} wrap={false}>
-            <Text>
-              Items in Total <Text style={s.muted}>{qty(itemCount)}</Text>
-            </Text>
-            <View style={{ flexDirection: "row" }}>
-              <Text style={{ paddingRight: 30 }}>Sub Total Price BDT</Text>
-              <Text style={{ width: 82, textAlign: "right", paddingRight: 4 }}>
-                {money2(q.subtotal)}
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Totals */}
-        <View wrap={false}>
-          <View style={s.totals}>
-            {q.discount > 0 ? (
-              <View style={s.totalRow}>
-                <Text style={s.totalLabel}>
-                  Discount
-                  {q.discountPercent
-                    ? ` (${formatPercent(q.discountPercent)}%)`
-                    : ""}
-                </Text>
-                <Text style={s.totalValue}>-{money2(q.discount)}</Text>
-              </View>
-            ) : null}
-            {q.deliveryFee > 0 ? (
-              <View style={s.totalRow}>
-                <Text style={s.totalLabel}>Delivery</Text>
-                <Text style={s.totalValue}>{money2(q.deliveryFee)}</Text>
-              </View>
-            ) : null}
-            {taxed || adjusted ? (
-              <View style={s.totalRow}>
-                <Text style={s.totalLabel}>Total Price BDT</Text>
-                <Text style={s.totalValue}>{money2(beforeTax)}</Text>
-              </View>
-            ) : null}
-            {q.vatPercent > 0 ? (
-              <View style={s.totalRow}>
-                <Text style={s.totalLabel}>
-                  VAT ({formatPercent(q.vatPercent)}%{taxNote})
-                </Text>
-                <Text style={s.totalValue}>{money2(q.vatAmount)}</Text>
-              </View>
-            ) : null}
-            {q.aitPercent > 0 ? (
-              <View style={s.totalRow}>
-                <Text style={s.totalLabel}>
-                  AIT ({formatPercent(q.aitPercent)}%{taxNote})
-                </Text>
-                <Text style={s.totalValue}>{money2(q.aitAmount)}</Text>
-              </View>
-            ) : null}
-            {q.adjustment ? (
-              <View style={s.totalRow}>
-                <Text style={s.totalLabel}>
-                  {q.adjustmentLabel || "Adjustment"}
-                </Text>
-                <Text style={s.totalValue}>
-                  {q.adjustment < 0 ? "-" : ""}
-                  {money2(Math.abs(q.adjustment))}
-                </Text>
-              </View>
-            ) : null}
-            <View style={s.grand}>
-              <Text style={[s.totalLabel, s.bold]}>Grand Total Price</Text>
-              <Text style={[s.totalValue, s.bold, { width: 100 }]}>
-                BDT {money2(q.total)}
-              </Text>
-            </View>
-            {q.paid !== undefined ? (
-              <>
-                <View style={s.totalRow}>
-                  <Text style={s.totalLabel}>Payment Made (-)</Text>
-                  <Text style={s.totalValue}>{money2(q.paid)}</Text>
-                </View>
-                <View style={s.grand}>
-                  <Text style={[s.totalLabel, s.bold]}>Balance Due</Text>
-                  <Text style={[s.totalValue, s.bold, { width: 100 }]}>
-                    BDT {money2(Math.max(0, q.total - q.paid))}
-                  </Text>
-                </View>
-              </>
-            ) : null}
-          </View>
-          <View style={s.words}>
-            <Text style={{ width: 82, textAlign: "right", paddingRight: 6 }}>
-              Total In Words:
-            </Text>
-            <Text style={{ flex: 1, fontFamily: "Helvetica-BoldOblique" }}>
-              {takaInWords(q.total)}
-            </Text>
-          </View>
-        </View>
-
-        {q.notes ? (
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>Notes</Text>
-            <Text>{q.notes}</Text>
-          </View>
-        ) : null}
-
-        {quickTerms.length ? (
-          <View style={s.section} wrap={false}>
-            {quickTerms.map(([label, value]) => (
-              <View key={label} style={s.quick}>
-                <Text style={s.quickLabel}>{label}</Text>
-                <Text style={{ flex: 1 }}>{value}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        {q.terms ? (
-          <View style={s.section}>
-            <Text style={s.sectionTitle} minPresenceAhead={40}>
-              Terms &amp; Conditions
-            </Text>
-            <TermsText text={q.terms} />
-          </View>
-        ) : null}
-
-        {/* Sign-off */}
-        <View style={s.sign} wrap={false}>
-          <Text
-            style={[s.bold, { marginBottom: q.signer?.signatureUrl ? 4 : 12 }]}
-          >
-            With Best Regards,
-          </Text>
-          {q.signer?.signatureUrl ? (
-            <Image src={q.signer.signatureUrl} style={s.signature} />
-          ) : null}
-          <Text style={s.bold}>{q.signer?.name ?? "Sales team"}</Text>
-          {q.signer?.designation ? (
-            <Text style={s.bold}>{q.signer.designation}</Text>
-          ) : null}
-          <Text style={s.bold}>
-            Contact No.: {q.signer?.phone || q.seller.phone}
-          </Text>
-          <Text style={s.bold}>Email: {q.signer?.email || q.seller.email}</Text>
-          {q.closing ? (
-            <Text style={{ marginTop: 14 }}>{q.closing}</Text>
-          ) : null}
-        </View>
-      </Page>
-    </Document>
-  );
-}
-
-/** Any priced document (quotation, invoice) as a PDF. */
-export function renderDocumentPdf(
-  d: PrintDoc,
-  style: QuotationPdfStyle = "letterhead",
-) {
-  return renderToBuffer(<DocumentPdf q={d} style={style} />);
-}
-
-/** The quotation in the shared document layout (PDF and on-screen sheet). */
-export const quotationPrintDoc = (q: QuotationDoc): PrintDoc => ({
-  ...q,
-  kind: "Quotation",
-  forLabel: "Quotation For",
-  dates: [
-    ["Quotation Date :", formatDay(q.quoteDate)],
-    ["Valid Until :", formatDay(q.validUntil)],
-    ["Quotation Number :", q.number],
-    // The customer's own number, else the lead it answers
-    ...(q.reference || q.requestRef
-      ? [
-          ["Customer Reference :", (q.reference || q.requestRef) as string] as [
-            string,
-            string,
-          ],
-        ]
-      : []),
-  ],
-  quick: [
-    ["Delivery", q.deliveryTime],
-    ["Warranty", q.warranty],
-    ["Payment", q.paymentTerms],
-  ],
-});
-
-export function renderQuotationPdf(
-  q: QuotationDoc,
-  style: QuotationPdfStyle = "letterhead",
-) {
-  return renderToBuffer(
-    <QuotationPdf q={quotationPrintDoc(q)} style={style} />,
-  );
-}
-
-/* ------------------------------------------------- quotation (modern) */
-// Sits inside the letterhead: the uploaded artwork (or the built-in drawing) carries the
-// logo, side bar and contact footer, so the page itself only adds the title beside the
-// logo, a light summary strip, hairline table rules, the grand total as the single maroon
-// block, and page numbers above the footer. "Pad" leaves the letterhead out and keeps the
-// same layout, for paper with it already printed. The clear space at the top and bottom
-// comes from Settings (pad margins).
-
-const LINE = "#e6e0de";
-const TINT = "#f8f4f3";
-const SOFT_INK = "#454545";
-/** Clear of the letterhead's side bar on the left. */
-const QPAD_LEFT = 52;
-const QPAD_RIGHT = 40;
-
-const qs = StyleSheet.create({
-  page: {
-    fontFamily: "Helvetica",
-    fontSize: 9,
-    color: INK,
-    lineHeight: 1.4,
+  signLine: {
+    borderTopWidth: 0.6,
+    borderTopColor: RULE,
+    paddingTop: 2,
   },
   label: {
     fontFamily: "Helvetica-Bold",
@@ -713,7 +140,7 @@ const qs = StyleSheet.create({
     marginBottom: 4,
   },
   // Title, beside the letterhead's logo
-  titleBlock: { position: "absolute", left: QPAD_LEFT, top: 40 },
+  titleBlock: { position: "absolute", left: PAD_LEFT, top: 40 },
   title: { fontSize: 24, letterSpacing: 4, color: BRAND, lineHeight: 1 },
   titleRule: { width: 34, height: 2, backgroundColor: ACCENT, marginTop: 7 },
   number: {
@@ -724,8 +151,8 @@ const qs = StyleSheet.create({
   },
   continued: {
     position: "absolute",
-    left: QPAD_LEFT,
-    right: QPAD_RIGHT,
+    left: PAD_LEFT,
+    right: PAD_RIGHT,
     fontFamily: "Helvetica-Bold",
     fontSize: 7,
     letterSpacing: 1.2,
@@ -801,9 +228,11 @@ const qs = StyleSheet.create({
   cAmt: { width: 78, textAlign: "right" },
   itemName: { fontFamily: "Helvetica-Bold", fontSize: 9.5, marginBottom: 2 },
   thumb: {
+    position: "absolute",
+    left: 0,
+    top: 0,
     width: 40,
     height: 40,
-    marginRight: 10,
     objectFit: "contain",
     borderWidth: 0.5,
     borderColor: LINE,
@@ -863,12 +292,54 @@ const qs = StyleSheet.create({
   body: { color: SOFT_INK },
   terms: { fontSize: 8.2, color: SOFT_INK, lineHeight: 1.5 },
   termHead: { fontFamily: "Helvetica-Bold", color: INK, marginTop: 5 },
+  // Money receipt
+  received: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    marginTop: 20,
+    borderWidth: 0.75,
+    borderColor: LINE,
+    borderRadius: 4,
+  },
+  receivedWords: { flex: 1, paddingVertical: 12, paddingHorizontal: 14 },
+  receivedAmount: {
+    width: 210,
+    justifyContent: "center",
+    alignItems: "flex-end",
+    backgroundColor: BRAND,
+    color: "#ffffff",
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  cDate: { width: 90 },
+  cMoney: { width: 104, textAlign: "right" },
+  // Delivery challan
+  cCount: { width: 80, textAlign: "right" },
+  countRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+  },
+  attnRule: {
+    borderLeftWidth: 0.75,
+    borderLeftColor: "#ecd9b6",
+    paddingLeft: 14,
+  },
   // Sign-off
+  signRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 26,
+  },
   signName: { fontFamily: "Helvetica-Bold", fontSize: 10, marginTop: 2 },
   pageNo: {
     position: "absolute",
-    left: QPAD_LEFT,
-    right: QPAD_RIGHT,
+    left: PAD_LEFT,
+    right: PAD_RIGHT,
     flexDirection: "row",
     justifyContent: "space-between",
     fontSize: 7.2,
@@ -876,12 +347,167 @@ const qs = StyleSheet.create({
   },
 });
 
-/** Strips the trailing " :" and "#" the on-screen labels carry. */
-const plainLabel = (label: string) => label.replace(/[\s:#]+$/, "");
+/* ------------------------------------------------------------ letterhead */
 
-/** "2", "2.5": no trailing zeros. */
-const qtyShort = (n: number) =>
-  Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "");
+/** Faded logo behind the page, maroon bar down the left, stripes along the bottom, logo top right. */
+function Letterhead() {
+  return (
+    <View
+      fixed
+      style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+    >
+      <Image
+        src={`data:image/png;base64,${WATERMARK_PNG_BASE64}`}
+        style={{
+          position: "absolute",
+          width: 390,
+          height: 390 * WATERMARK_RATIO,
+          left: (PAGE_W - 390) / 2 + 10,
+          top: (PAGE_H - 390 * WATERMARK_RATIO) / 2 + 20,
+        }}
+      />
+      <Svg
+        width={PAGE_W}
+        height={PAGE_H}
+        style={{ position: "absolute", top: 0, left: 0 }}
+      >
+        {/* side bar */}
+        <Polygon points="0,108 15,118 15,712 0,722" fill={BRAND} />
+        {/* bottom stripes with two light cuts */}
+        <Polygon
+          points={`0,812 ${PAGE_W},812 ${PAGE_W},824 0,824`}
+          fill={BRAND}
+        />
+        <Polygon
+          points={`0,824 ${PAGE_W},824 ${PAGE_W},${PAGE_H} 0,${PAGE_H}`}
+          fill={ACCENT}
+        />
+        <Polygon points="452,824 466,812 474,812 460,824" fill="#ffffff" />
+        <Polygon
+          points={`124,${PAGE_H} 140,824 147,824 131,${PAGE_H}`}
+          fill="#ffffff"
+        />
+      </Svg>
+      <Image
+        src={`data:image/png;base64,${LOGO_PNG_BASE64}`}
+        style={{ position: "absolute", top: 20, right: 38, width: 84 }}
+      />
+    </View>
+  );
+}
+
+/* --------------------------------------------------------------- helpers */
+
+/** Terms text: a short line ending in ":" is a heading, the rest are paragraphs. */
+function TermsText({ text }: { text: string }) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return (
+    <View>
+      {lines.map((line, i) =>
+        /:$/.test(line) && line.length <= 80 ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+          <Text key={i} style={s.termHead} minPresenceAhead={24}>
+            {line}
+          </Text>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+          <Text key={i}>{line}</Text>
+        ),
+      )}
+    </View>
+  );
+}
+
+/** Address text to lines, as typed (long lines wrap on their own). */
+const addressLines = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+type Item = QuotationDoc["items"][number];
+
+/** Rough height of a line item, to let very long ones break across pages. */
+const lineCount = (item: Item) =>
+  splitLines(item.highlights).length +
+  splitLines(item.inTheBox).length +
+  splitLines(item.details).length +
+  6;
+
+/** Model and brand stand out, in bold dark ink. */
+function ModelBrand({
+  item,
+  top = 0,
+  inline = false,
+}: {
+  item: { model: string | null; brand: string | null };
+  top?: number;
+  /** Both on one line, for the challan. */
+  inline?: boolean;
+}) {
+  const facts = (
+    [
+      ["Model No", item.model],
+      ["Brand", item.brand],
+    ] as [string, string | null][]
+  ).filter(([, v]) => v);
+  if (!facts.length) return null;
+  if (inline)
+    return (
+      <Text style={{ fontFamily: "Helvetica-Bold", color: INK }}>
+        {facts.map(([label, value]) => `${label}: ${value}`).join("   ·   ")}
+      </Text>
+    );
+  return (
+    <View style={{ marginTop: top }}>
+      {facts.map(([label, value]) => (
+        <Text key={label} style={{ fontFamily: "Helvetica-Bold", color: INK }}>
+          {label}: {value}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Under the item name, in this order: highlights, what it includes, model and brand, then
+ * anything else. Empty parts are left out; country of origin has its own column.
+ */
+function ItemDetails({ item }: { item: Item }) {
+  const highlights = splitLines(item.highlights);
+  const inTheBox = splitLines(item.inTheBox);
+  return (
+    <View style={s.itemDetails}>
+      {highlights.length
+        ? highlights.map((h, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+            <Text key={i}>• {h}</Text>
+          ))
+        : null}
+      {inTheBox.length ? (
+        <>
+          <Text style={s.detailHead}>Includes</Text>
+          {inTheBox.map((h, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+            <Text key={i}>• {h}</Text>
+          ))}
+        </>
+      ) : null}
+      <ModelBrand
+        item={item}
+        top={highlights.length || inTheBox.length ? 3 : 0}
+      />
+      {item.details ? (
+        <Text style={{ marginTop: item.model || item.brand ? 2 : 0 }}>
+          {item.details}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
 
 /** The letterhead behind every page: the uploaded artwork, else the built-in drawing. */
 function LetterheadLayer({ image }: { image?: string | null }) {
@@ -904,8 +530,8 @@ function ContactLine({ icon, text }: { icon: "phone" | "mail"; text: string }) {
   if (!text) return null;
   const stroke = { stroke: BRAND, strokeWidth: 2, fill: "none" } as const;
   return (
-    <View style={qs.contactLine}>
-      <Svg viewBox="0 0 24 24" style={qs.contactIcon}>
+    <View style={s.contactLine}>
+      <Svg viewBox="0 0 24 24" style={s.contactIcon}>
         {icon === "phone" ? (
           <>
             <Rect
@@ -934,34 +560,226 @@ function ContactLine({ icon, text }: { icon: "phone" | "mail"; text: string }) {
           </>
         )}
       </Svg>
-      <Text style={qs.quiet}>{text}</Text>
+      <Text style={s.quiet}>{text}</Text>
     </View>
   );
 }
 
 function TotalLine({ label, value }: { label: string; value: string }) {
   return (
-    <View style={qs.totalRow}>
-      <Text style={qs.quiet}>{label}</Text>
+    <View style={s.totalRow}>
+      <Text style={s.quiet}>{label}</Text>
       <Text>{value}</Text>
     </View>
   );
 }
 
-function QuotationPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
-  const letterhead = style === "letterhead";
+/** Page frame every document shares: letterhead, title, later-page marker, page numbers. */
+function DocFrame({
+  kind,
+  number,
+  subject,
+  seller,
+  pad,
+  letterhead,
+  style,
+  children,
+}: {
+  kind: string;
+  number: string;
+  subject: string;
+  seller: QuotationDoc["seller"];
+  pad: QuotationDoc["pad"];
+  letterhead?: string | null;
+  style: QuotationPdfStyle;
+  children: ReactNode;
+}) {
   // The letterhead's clear area, the same with or without the artwork
-  const top = Math.max(20, q.pad.topMm * MM);
-  const bottom = Math.max(28, q.pad.bottomMm * MM);
-  const pagePadding = {
-    paddingTop: top,
-    paddingBottom: bottom,
-    paddingLeft: QPAD_LEFT,
-    paddingRight: QPAD_RIGHT,
-  };
+  const top = Math.max(20, pad.topMm * MM);
+  const bottom = Math.max(28, pad.bottomMm * MM);
   // With room above the content, the title sits up beside the logo
   const titleUp = top >= 100;
+  return (
+    <Document
+      title={`${kind} ${number}`}
+      author={seller.name}
+      subject={subject}
+      creator={seller.name}
+      producer={seller.name}
+    >
+      <Page
+        size="A4"
+        style={[
+          s.page,
+          {
+            paddingTop: top,
+            paddingBottom: bottom,
+            paddingLeft: PAD_LEFT,
+            paddingRight: PAD_RIGHT,
+          },
+        ]}
+      >
+        {style === "letterhead" ? <LetterheadLayer image={letterhead} /> : null}
 
+        {/* Title: up beside the logo on page one; a quiet marker on later pages */}
+        <View style={titleUp ? s.titleBlock : { marginBottom: 18 }}>
+          <Text style={s.title}>{kind.toUpperCase()}</Text>
+          <View style={s.titleRule} />
+          <Text style={s.number}>{number}</Text>
+        </View>
+        {titleUp ? (
+          <View fixed style={[s.continued, { top: top - 28 }]}>
+            <Text
+              render={({ pageNumber }) =>
+                pageNumber > 1
+                  ? `${kind.toUpperCase()} ${number}  ·  CONTINUED`
+                  : ""
+              }
+            />
+          </View>
+        ) : null}
+
+        {children}
+
+        {/* Page numbers, just above the letterhead's footer */}
+        <View
+          fixed
+          style={[s.pageNo, { top: PAGE_H - Math.max(14, bottom - 22) - 10 }]}
+        >
+          <Text>
+            {kind} {number}
+          </Text>
+          <Text
+            render={({ pageNumber, totalPages }) =>
+              `Page ${pageNumber} of ${totalPages}`
+            }
+          />
+        </View>
+      </Page>
+    </Document>
+  );
+}
+
+/** Tinted strip of dates and references under the title. */
+function MetaStrip({ cells }: { cells: [string, string][] }) {
+  return (
+    <View style={s.meta}>
+      {cells.map(([label, value], i) => (
+        <View key={label} style={[s.metaCell, i > 0 ? s.metaRule : {}]}>
+          <Text style={s.label}>{plainLabel(label)}</Text>
+          <Text style={s.metaValue}>{value}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The customer's purchase order, set apart: they match our papers to it. */
+function PoStrip({ po }: { po: PoRef | null | undefined }) {
+  if (!po) return null;
+  return (
+    <View style={[s.attn, { marginTop: 14, paddingVertical: 7 }]} wrap={false}>
+      <View style={s.attnCell}>
+        <Text style={[s.label, { color: BRAND }]}>Purchase Order No</Text>
+        <Text style={s.subjectText}>{po.number}</Text>
+      </View>
+      <View style={[s.attnSide, s.attnRule]}>
+        <Text style={s.label}>Purchase Order Date</Text>
+        <Text style={s.subjectText}>{formatDay(po.date)}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** The customer on the left, the person to call at SIRC on the right. */
+function Parties({
+  label,
+  to,
+  contactName,
+  signer,
+  seller,
+  licence = false,
+}: {
+  label: string;
+  to: { name: string; company: string | null; address: string | null };
+  /** Person under the company name, when they aren't named elsewhere. */
+  contactName: string | null;
+  signer: DocSigner | null;
+  seller: QuotationDoc["seller"];
+  /** Invoices: the trade licence / BIN, which the letterhead doesn't carry. */
+  licence?: boolean;
+}) {
+  return (
+    <View style={s.parties}>
+      <View style={s.party}>
+        <Text style={[s.label, { color: BRAND }]}>{label}</Text>
+        <Text style={s.partyName}>{to.company || to.name}</Text>
+        {contactName ? <Text>{contactName}</Text> : null}
+        {addressLines(to.address ?? "").map((line, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+          <Text key={i} style={s.quiet}>
+            {line}
+          </Text>
+        ))}
+      </View>
+      <View style={s.contact}>
+        <Text style={[s.label, { color: BRAND }]}>SIRC Contacts</Text>
+        <Text style={s.partyName}>{signer?.name ?? "Sales team"}</Text>
+        {signer?.designation ? <Text>{signer.designation}</Text> : null}
+        <ContactLine icon="phone" text={signer?.phone || seller.phone} />
+        <ContactLine icon="mail" text={signer?.email || seller.email} />
+        {licence && seller.tradeLicence ? (
+          <Text style={[s.quiet, { marginTop: 3 }]}>
+            Trade licence / BIN: {seller.tradeLicence}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Signature over a rule, with who signed under it. Blank space when there's no image. */
+function SignBlock({
+  lead,
+  image,
+  name,
+  lines,
+  width = 170,
+  room = 40,
+}: {
+  lead?: string;
+  image?: string | null;
+  name: string;
+  lines: (string | null | undefined)[];
+  width?: number;
+  /** Space left for signing by hand when there's no image. */
+  room?: number;
+}) {
+  return (
+    <View style={{ width }}>
+      {lead ? <Text style={{ marginBottom: 4 }}>{lead}</Text> : null}
+      {image ? (
+        <Image src={image} style={s.signature} />
+      ) : (
+        <View style={{ height: room }} />
+      )}
+      <View style={s.signLine}>
+        <Text style={s.signName}>{name}</Text>
+        {lines.map((line) =>
+          line ? (
+            <Text key={line} style={s.quiet}>
+              {line}
+            </Text>
+          ) : null,
+        )}
+      </View>
+    </View>
+  );
+}
+
+/* ----------------------------------------------- quotation and invoice */
+
+function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
   const itemCount = q.items.reduce((n, i) => n + i.quantity, 0);
   const { taxBase } = quotationTotals(q.items, {
     discount: q.discount,
@@ -977,486 +795,381 @@ function QuotationPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
   const quickTerms = q.quick.filter(([, v]) => v);
   const seller = q.seller;
   const signer = q.signer;
-  // "Mr. Ford Roy, Engineering Manager" → name, then the rest on its own line
-  const [attnFirst, ...attnRest] = (q.attention ?? "").split(",");
-  const attnName = attnFirst.trim();
-  const attnRole = attnRest.join(",").trim();
-  // The person named in Kind Attention isn't repeated under the company
-  const sameName = (a: string, b: string) =>
-    a.replace(/\W+/g, "").toLowerCase() === b.replace(/\W+/g, "").toLowerCase();
-  const contactName =
-    q.to.company && !(attnName && sameName(q.to.name, attnName))
-      ? q.to.name
-      : null;
+  const { attentionName, attentionRole, contactName } = addressee(
+    q.to,
+    q.attention,
+  );
 
   return (
-    <Document
-      title={`${q.kind} ${q.number}`}
-      author={seller.name}
+    <DocFrame
+      kind={q.kind}
+      number={q.number}
       subject={q.subject ?? `${q.kind} for ${q.to.company || q.to.name}`}
-      creator={seller.name}
-      producer={seller.name}
+      seller={seller}
+      pad={q.pad}
+      letterhead={q.letterhead}
+      style={style}
     >
-      <Page size="A4" style={[qs.page, pagePadding]}>
-        {letterhead ? <LetterheadLayer image={q.letterhead} /> : null}
+      <MetaStrip cells={q.dates} />
+      <Parties
+        label={q.forLabel}
+        to={q.to}
+        contactName={contactName}
+        signer={signer}
+        seller={seller}
+        licence={q.kind === "Invoice"}
+      />
 
-        {/* Title: up beside the logo on page one; a quiet marker on later pages */}
-        <View style={titleUp ? qs.titleBlock : { marginBottom: 18 }}>
-          <Text style={qs.title}>{q.kind.toUpperCase()}</Text>
-          <View style={qs.titleRule} />
-          <Text style={qs.number}>{q.number}</Text>
-        </View>
-        {titleUp ? (
-          <View fixed style={[qs.continued, { top: top - 28 }]}>
-            <Text
-              render={({ pageNumber }) =>
-                pageNumber > 1
-                  ? `${q.kind.toUpperCase()} ${q.number}  ·  CONTINUED`
-                  : ""
-              }
-            />
-          </View>
-        ) : null}
-
-        {/* Dates and references */}
-        <View style={qs.meta}>
-          {q.dates.map(([label, value], i) => (
-            <View key={label} style={[qs.metaCell, i > 0 ? qs.metaRule : {}]}>
-              <Text style={qs.label}>{plainLabel(label)}</Text>
-              <Text style={qs.metaValue}>{value}</Text>
+      {/* Kind Attention and the subject, set apart */}
+      {q.attention || q.subject ? (
+        <View style={s.attn} wrap={false}>
+          {q.attention ? (
+            <View style={q.subject ? s.attnSide : s.attnCell}>
+              <Text style={[s.label, { color: BRAND }]}>Kind Attention</Text>
+              <Text style={s.attnName}>{attentionName}</Text>
+              {attentionRole ? (
+                <Text style={s.quiet}>{attentionRole}</Text>
+              ) : null}
             </View>
-          ))}
-        </View>
-
-        {/* Customer and our contact */}
-        <View style={qs.parties}>
-          <View style={qs.party}>
-            <Text style={[qs.label, { color: BRAND }]}>{q.forLabel}</Text>
-            <Text style={qs.partyName}>{q.to.company || q.to.name}</Text>
-            {contactName ? <Text>{contactName}</Text> : null}
-            {addressLines(q.to.address ?? "").map((line, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-              <Text key={i} style={qs.quiet}>
-                {line}
-              </Text>
-            ))}
-          </View>
-          <View style={qs.contact}>
-            <Text style={[qs.label, { color: BRAND }]}>SIRC Contacts</Text>
-            <Text style={qs.partyName}>{signer?.name ?? "Sales team"}</Text>
-            {signer?.designation ? <Text>{signer.designation}</Text> : null}
-            <ContactLine icon="phone" text={signer?.phone || seller.phone} />
-            <ContactLine icon="mail" text={signer?.email || seller.email} />
-          </View>
-        </View>
-
-        {/* Kind Attention and the subject, set apart */}
-        {q.attention || q.subject ? (
-          <View style={qs.attn} wrap={false}>
-            {q.attention ? (
-              <View style={q.subject ? qs.attnSide : qs.attnCell}>
-                <Text style={[qs.label, { color: BRAND }]}>Kind Attention</Text>
-                <Text style={qs.attnName}>{attnName}</Text>
-                {attnRole ? <Text style={qs.quiet}>{attnRole}</Text> : null}
-              </View>
-            ) : null}
-            {q.subject ? (
-              <View
-                style={[
-                  qs.attnCell,
-                  q.attention
-                    ? {
-                        borderLeftWidth: 0.75,
-                        borderLeftColor: "#ecd9b6",
-                        paddingLeft: 14,
-                      }
-                    : {},
-                ]}
-              >
-                <Text style={qs.label}>Subject</Text>
-                <Text style={qs.subjectText}>{q.subject}</Text>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-
-        {/* Lines; the header repeats on every page the table runs onto */}
-        <View style={qs.table}>
-          <View style={qs.tHead} fixed>
-            <Text style={[qs.th, qs.cNo]}>#</Text>
-            <Text style={[qs.th, qs.cDesc]}>Item &amp; description</Text>
-            <Text style={[qs.th, qs.cOrigin]}>Country of{"\n"}origin</Text>
-            <Text style={[qs.th, qs.cQty]}>Qty</Text>
-            <Text style={[qs.th, qs.cUnit]}>Unit price</Text>
-            <Text style={[qs.th, qs.cAmt]}>Amount</Text>
-          </View>
-          {q.items.map((item, i) => (
-            <View
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-              key={i}
-              style={qs.tRow}
-              wrap={lineCount(item) > 16}
-              minPresenceAhead={60}
-            >
-              <Text style={[qs.cNo, qs.quiet]}>
-                {String(i + 1).padStart(2, "0")}
-              </Text>
-              <View style={[qs.cDesc, { flexDirection: "row" }]}>
-                {item.imageUrl ? (
-                  <Image src={pdfThumbUrl(item.imageUrl)} style={qs.thumb} />
-                ) : null}
-                <View style={{ flex: 1 }}>
-                  <Text style={qs.itemName}>{item.name}</Text>
-                  <ItemDetails item={item} modern />
-                </View>
-              </View>
-              <Text style={qs.cOrigin}>{item.origin?.trim() || "BD"}</Text>
-              <View style={qs.cQty}>
-                <Text>{qtyShort(item.quantity)}</Text>
-                {item.unit ? <Text style={qs.unit}>{item.unit}</Text> : null}
-              </View>
-              <Text style={qs.cUnit}>{money2(item.unitPrice)}</Text>
-              <Text style={[qs.cAmt, s.bold]}>{money2(item.lineTotal)}</Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Amount in words and totals */}
-        <View style={qs.summary} wrap={false}>
-          <View style={qs.words}>
-            <Text style={qs.label}>Amount in words</Text>
-            <Text style={qs.wordsText}>{takaInWords(q.total)}</Text>
-            <Text style={[qs.quiet, { marginTop: 8, fontSize: 8 }]}>
-              {q.items.length} item{q.items.length === 1 ? "" : "s"} ·{" "}
-              {qtyShort(itemCount)} unit{itemCount === 1 ? "" : "s"} · prices in
-              BDT
-            </Text>
-          </View>
-          <View style={qs.totals}>
-            <TotalLine label="Subtotal" value={money2(q.subtotal)} />
-            {q.discount > 0 ? (
-              <TotalLine
-                label={`Discount${q.discountPercent ? ` (${formatPercent(q.discountPercent)}%)` : ""}`}
-                value={`-${money2(q.discount)}`}
-              />
-            ) : null}
-            {q.deliveryFee > 0 ? (
-              <TotalLine label="Delivery" value={money2(q.deliveryFee)} />
-            ) : null}
-            {taxed && adjusted ? (
-              <TotalLine label="Total before tax" value={money2(beforeTax)} />
-            ) : null}
-            {q.vatPercent > 0 ? (
-              <TotalLine
-                label={`VAT (${formatPercent(q.vatPercent)}%${taxNote})`}
-                value={money2(q.vatAmount)}
-              />
-            ) : null}
-            {q.aitPercent > 0 ? (
-              <TotalLine
-                label={`AIT (${formatPercent(q.aitPercent)}%${taxNote})`}
-                value={money2(q.aitAmount)}
-              />
-            ) : null}
-            {q.adjustment ? (
-              <TotalLine
-                label={q.adjustmentLabel || "Adjustment"}
-                value={`${q.adjustment < 0 ? "-" : ""}${money2(Math.abs(q.adjustment))}`}
-              />
-            ) : null}
-            <View style={qs.grand}>
-              <Text style={qs.grandLabel}>GRAND TOTAL</Text>
-              <Text style={qs.grandValue}>BDT {money2(q.total)}</Text>
-            </View>
-            {q.paid !== undefined ? (
-              <>
-                <View style={{ marginTop: 4 }}>
-                  <TotalLine label="Payment made" value={money2(q.paid)} />
-                </View>
-                <View style={qs.due}>
-                  <Text style={qs.grandLabel}>BALANCE DUE</Text>
-                  <Text style={qs.grandValue}>
-                    BDT {money2(Math.max(0, q.total - q.paid))}
-                  </Text>
-                </View>
-              </>
-            ) : null}
-          </View>
-        </View>
-
-        {quickTerms.length ? (
-          <View style={qs.quick} wrap={false}>
-            {quickTerms.map(([label, value], i) => (
-              <View
-                key={label}
-                style={[
-                  qs.quickCell,
-                  i > 0 ? { ...qs.metaRule, paddingLeft: 12 } : {},
-                ]}
-              >
-                <Text style={qs.label}>{label}</Text>
-                <Text>{value}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        {q.notes ? (
-          <View style={qs.section}>
-            <Text style={qs.label}>Notes</Text>
-            <Text style={qs.body}>{q.notes}</Text>
-          </View>
-        ) : null}
-
-        {q.terms ? (
-          <View style={qs.section}>
-            <Text style={qs.label} minPresenceAhead={40}>
-              Terms &amp; conditions
-            </Text>
-            <View style={qs.terms}>
-              <TermsText text={q.terms} headStyle={qs.termHead} />
-            </View>
-          </View>
-        ) : null}
-
-        {/* Sign-off */}
-        {q.closing ? (
-          <Text style={[qs.body, { marginTop: 22 }]}>{q.closing}</Text>
-        ) : null}
-        <View style={{ marginTop: q.closing ? 12 : 26 }} wrap={false}>
-          <Text style={{ marginBottom: signer?.signatureUrl ? 4 : 22 }}>
-            With best regards,
-          </Text>
-          {signer?.signatureUrl ? (
-            <Image src={signer.signatureUrl} style={s.signature} />
           ) : null}
+          {q.subject ? (
+            <View style={[s.attnCell, q.attention ? s.attnRule : {}]}>
+              <Text style={s.label}>Subject</Text>
+              <Text style={s.subjectText}>{q.subject}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      <PoStrip po={q.po} />
+
+      {/* Lines; the header repeats on every page the table runs onto */}
+      <View style={s.table}>
+        <View style={s.tHead} fixed>
+          <Text style={[s.th, s.cNo]}>#</Text>
+          <Text style={[s.th, s.cDesc]}>Item &amp; description</Text>
+          <Text style={[s.th, s.cOrigin]}>Country of{"\n"}origin</Text>
+          <Text style={[s.th, s.cQty]}>Qty</Text>
+          <Text style={[s.th, s.cUnit]}>Unit price</Text>
+          <Text style={[s.th, s.cAmt]}>Amount</Text>
+        </View>
+        {q.items.map((item, i) => (
           <View
-            style={{
-              width: 170,
-              borderTopWidth: 0.6,
-              borderTopColor: RULE,
-              paddingTop: 2,
-            }}
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+            key={i}
+            style={s.tRow}
+            wrap={lineCount(item) > 16}
+            minPresenceAhead={60}
           >
-            <Text style={qs.signName}>{signer?.name ?? "Sales team"}</Text>
-            {signer?.designation ? (
-              <Text style={qs.quiet}>{signer.designation}</Text>
-            ) : null}
-            <Text style={qs.quiet}>{seller.name}</Text>
+            <Text style={[s.cNo, s.quiet]}>
+              {String(i + 1).padStart(2, "0")}
+            </Text>
+            {/* The photo sits in the left padding, so text keeps its indent on the next page */}
+            <View
+              style={[
+                s.cDesc,
+                item.imageUrl ? { paddingLeft: 50, minHeight: 40 } : {},
+              ]}
+            >
+              {item.imageUrl ? (
+                <Image src={pdfThumbUrl(item.imageUrl)} style={s.thumb} />
+              ) : null}
+              <Text style={s.itemName}>{item.name}</Text>
+              <ItemDetails item={item} />
+            </View>
+            <Text style={s.cOrigin}>
+              {item.origin?.trim() || DEFAULT_ORIGIN}
+            </Text>
+            <View style={s.cQty}>
+              <Text>{qtyShort(item.quantity)}</Text>
+              {item.unit ? <Text style={s.unit}>{item.unit}</Text> : null}
+            </View>
+            <Text style={s.cUnit}>{money2(item.unitPrice)}</Text>
+            <Text style={[s.cAmt, s.bold]}>{money2(item.lineTotal)}</Text>
+          </View>
+        ))}
+      </View>
+
+      {/* Amount in words and totals */}
+      <View style={s.summary} wrap={false}>
+        <View style={s.words}>
+          <Text style={s.label}>Amount in words</Text>
+          <Text style={s.wordsText}>{takaInWords(q.total)}</Text>
+          <Text style={[s.quiet, { marginTop: 8, fontSize: 8 }]}>
+            {q.items.length} item{q.items.length === 1 ? "" : "s"} ·{" "}
+            {qtyShort(itemCount)} unit{itemCount === 1 ? "" : "s"} · prices in
+            BDT
+          </Text>
+        </View>
+        <View style={s.totals}>
+          <TotalLine label="Subtotal" value={money2(q.subtotal)} />
+          {q.discount > 0 ? (
+            <TotalLine
+              label={`Discount${q.discountPercent ? ` (${formatPercent(q.discountPercent)}%)` : ""}`}
+              value={`-${money2(q.discount)}`}
+            />
+          ) : null}
+          {q.deliveryFee > 0 ? (
+            <TotalLine label="Delivery" value={money2(q.deliveryFee)} />
+          ) : null}
+          {taxed && adjusted ? (
+            <TotalLine label="Total before tax" value={money2(beforeTax)} />
+          ) : null}
+          {q.vatPercent > 0 ? (
+            <TotalLine
+              label={`VAT (${formatPercent(q.vatPercent)}%${taxNote})`}
+              value={money2(q.vatAmount)}
+            />
+          ) : null}
+          {q.aitPercent > 0 ? (
+            <TotalLine
+              label={`AIT (${formatPercent(q.aitPercent)}%${taxNote})`}
+              value={money2(q.aitAmount)}
+            />
+          ) : null}
+          {q.adjustment ? (
+            <TotalLine
+              label={q.adjustmentLabel || "Adjustment"}
+              value={`${q.adjustment < 0 ? "-" : ""}${money2(Math.abs(q.adjustment))}`}
+            />
+          ) : null}
+          <View style={s.grand}>
+            <Text style={s.grandLabel}>GRAND TOTAL</Text>
+            <Text style={s.grandValue}>BDT {money2(q.total)}</Text>
+          </View>
+          {q.paid !== undefined ? (
+            <>
+              <View style={{ marginTop: 4 }}>
+                <TotalLine label="Payment made" value={money2(q.paid)} />
+              </View>
+              <View style={s.due}>
+                <Text style={s.grandLabel}>BALANCE DUE</Text>
+                <Text style={s.grandValue}>
+                  BDT {money2(Math.max(0, q.total - q.paid))}
+                </Text>
+              </View>
+            </>
+          ) : null}
+        </View>
+      </View>
+
+      {quickTerms.length ? (
+        <View style={s.quick} wrap={false}>
+          {quickTerms.map(([label, value], i) => (
+            <View
+              key={label}
+              style={[
+                s.quickCell,
+                i > 0 ? { ...s.metaRule, paddingLeft: 12 } : {},
+              ]}
+            >
+              <Text style={s.label}>{label}</Text>
+              <Text>{value}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {q.notes ? (
+        <View style={s.section}>
+          <Text style={s.label}>Notes</Text>
+          <Text style={s.body}>{q.notes}</Text>
+        </View>
+      ) : null}
+
+      {q.terms ? (
+        <View style={s.section}>
+          <Text style={s.label} minPresenceAhead={40}>
+            Terms &amp; conditions
+          </Text>
+          <View style={s.terms}>
+            <TermsText text={q.terms} />
           </View>
         </View>
+      ) : null}
 
-        {/* Page numbers, just above the letterhead's footer */}
-        <View
-          fixed
-          style={[qs.pageNo, { top: PAGE_H - Math.max(14, bottom - 22) - 10 }]}
-        >
-          <Text>
-            {q.kind} {q.number}
-          </Text>
-          <Text
-            render={({ pageNumber, totalPages }) =>
-              `Page ${pageNumber} of ${totalPages}`
-            }
-          />
-        </View>
-      </Page>
-    </Document>
+      {/* Sign-off */}
+      {q.closing ? (
+        <Text style={[s.body, { marginTop: 22 }]}>{q.closing}</Text>
+      ) : null}
+      <View style={{ marginTop: q.closing ? 12 : 26 }} wrap={false}>
+        <SignBlock
+          lead={
+            q.kind === "Invoice" ? `For ${seller.name},` : "With best regards,"
+          }
+          image={signer?.signatureUrl}
+          name={signer?.name ?? "Sales team"}
+          room={q.kind === "Invoice" ? 30 : 18}
+          lines={[
+            signer?.designation,
+            q.kind === "Invoice" ? "Authorised signature" : seller.name,
+          ]}
+        />
+      </View>
+    </DocFrame>
   );
+}
+
+/** Any priced document (quotation, invoice) as a PDF. */
+export function renderDocumentPdf(
+  d: PrintDoc,
+  style: QuotationPdfStyle = "letterhead",
+) {
+  return renderToBuffer(<PricedPdf q={d} style={style} />);
+}
+
+/** The quotation in the shared document layout (PDF and on-screen sheet). */
+export const quotationPrintDoc = (q: QuotationDoc): PrintDoc => ({
+  ...q,
+  kind: "Quotation",
+  forLabel: "Quotation For",
+  dates: [
+    ["Quotation Date :", formatDay(q.quoteDate)],
+    ["Valid Until :", formatDay(q.validUntil)],
+    ["Quotation Number :", q.number],
+    // The customer's own number, else the lead it answers
+    ...(q.reference || q.requestRef
+      ? [
+          ["Customer Reference :", (q.reference || q.requestRef) as string] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
+  ],
+  quick: [
+    ["Delivery", q.deliveryTime],
+    ["Warranty", q.warranty],
+    ["Payment", q.paymentTerms],
+  ],
+});
+
+export function renderQuotationPdf(
+  q: QuotationDoc,
+  style: QuotationPdfStyle = "letterhead",
+) {
+  return renderDocumentPdf(quotationPrintDoc(q), style);
 }
 
 /* --------------------------------------------------------- money receipt */
 
 function ReceiptPdf({ r, style }: { r: ReceiptDoc; style: QuotationPdfStyle }) {
-  const letterhead = style === "letterhead";
-  const pagePadding = letterhead
-    ? { paddingTop: 92, paddingBottom: 62, paddingLeft: 46, paddingRight: 40 }
-    : {
-        paddingTop: Math.max(20, r.pad.topMm * MM),
-        paddingBottom: Math.max(28, r.pad.bottomMm * MM),
-        paddingLeft: 46,
-        paddingRight: 40,
-      };
-  const facts: [string, string][] = [
-    ["Payment Date :", formatDay(r.date)],
-    ["Payment Mode :", r.mode],
-    ...(r.reference ? [["Reference# :", r.reference] as [string, string]] : []),
-  ];
+  const by = r.receivedBy;
   return (
-    <Document
-      title={`Money Receipt ${r.number}`}
-      author={r.seller.name}
+    <DocFrame
+      kind="Money Receipt"
+      number={r.number}
       subject={`Payment from ${r.from.company || r.from.name}`}
-      creator={r.seller.name}
-      producer={r.seller.name}
+      seller={r.seller}
+      pad={r.pad}
+      letterhead={r.letterhead}
+      style={style}
     >
-      <Page size="A4" style={[s.page, pagePadding]}>
-        {letterhead ? <Letterhead /> : null}
+      <MetaStrip
+        cells={[
+          ["Payment Date", formatDay(r.date)],
+          ["Payment Mode", r.mode],
+          ...(r.reference
+            ? [["Reference", r.reference] as [string, string]]
+            : []),
+          ["Receipt Number", r.number],
+        ]}
+      />
+      <Parties
+        label="Received From"
+        to={r.from}
+        contactName={r.from.company ? r.from.name : null}
+        signer={by}
+        seller={r.seller}
+      />
 
-        <View style={s.head}>
-          {letterhead ? (
-            <View style={{ maxWidth: 280 }}>
-              <Text style={s.sellerName}>{r.seller.name}</Text>
-              {addressLines(r.seller.address).map((line) => (
-                <Text key={line}>{line}</Text>
-              ))}
-              <Text>{r.seller.website}</Text>
-            </View>
-          ) : (
-            <View />
-          )}
-          <View style={s.titleBox}>
-            <Text style={[s.title, { fontSize: 24 }]}>MONEY RECEIPT</Text>
-            <Text style={s.number}># {r.number}</Text>
-          </View>
-        </View>
-
-        <View style={s.forRow}>
-          <View style={{ maxWidth: 290 }}>
-            <Text style={s.forLabel}>Received From</Text>
-            <Text style={s.forName}>{r.from.company || r.from.name}</Text>
-            {addressLines(r.from.address ?? "").map((line, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-              <Text key={i}>{line}</Text>
-            ))}
-            {r.from.company ? <Text>{r.from.name}</Text> : null}
-            <Text style={s.muted}>
-              {[r.from.phone, r.from.email].filter(Boolean).join("  ·  ")}
+      {/* The amount: the one maroon block, with the words beside it */}
+      <View style={s.received} wrap={false}>
+        <View style={s.receivedWords}>
+          <Text style={s.label}>Amount in words</Text>
+          <Text style={s.wordsText}>{takaInWords(r.amount)}</Text>
+          {r.bankCharges > 0 ? (
+            <Text style={[s.quiet, { marginTop: 5, fontSize: 8 }]}>
+              Bank charges deducted: BDT {money2(r.bankCharges)}
             </Text>
+          ) : null}
+        </View>
+        <View style={s.receivedAmount}>
+          <Text style={s.grandLabel}>AMOUNT RECEIVED</Text>
+          <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 17 }}>
+            BDT {money2(r.amount)}
+          </Text>
+        </View>
+      </View>
+
+      {r.allocations.length ? (
+        <View style={s.table}>
+          <View style={s.tHead} fixed>
+            <Text style={[s.th, { flex: 1 }]}>Payment for invoice</Text>
+            <Text style={[s.th, s.cDate]}>Invoice date</Text>
+            <Text style={[s.th, s.cMoney]}>Invoice amount</Text>
+            <Text style={[s.th, s.cMoney]}>Amount paid</Text>
           </View>
-          <View style={s.dates}>
-            {facts.map(([label, value]) => (
-              <View key={label} style={s.dateRow}>
-                <Text style={s.dateLabel}>{label}</Text>
-                <Text style={s.dateValue}>{value}</Text>
+          {r.allocations.map((a) => (
+            <View key={a.invoiceId} style={s.tRow} wrap={false}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={s.bold}>{a.invoiceNumber}</Text>
+                {a.po ? (
+                  <Text style={[s.quiet, { fontSize: 8, marginTop: 2 }]}>
+                    PO No: {poLabel(a.po)}
+                  </Text>
+                ) : null}
               </View>
-            ))}
-          </View>
-        </View>
-
-        <View
-          style={{
-            marginTop: 22,
-            flexDirection: "row",
-            alignItems: "center",
-            backgroundColor: BRAND,
-            color: "#ffffff",
-            paddingVertical: 12,
-            paddingHorizontal: 14,
-          }}
-        >
-          <Text style={{ flex: 1, fontSize: 10.5 }}>Amount Received</Text>
-          <Text style={[s.bold, { fontSize: 16 }]}>BDT {money2(r.amount)}</Text>
-        </View>
-        <View style={[s.words, { width: "100%", marginTop: 8 }]}>
-          <Text style={{ width: 82 }}>In Words:</Text>
-          <Text style={{ flex: 1, fontFamily: "Helvetica-BoldOblique" }}>
-            {takaInWords(r.amount)}
-          </Text>
-        </View>
-        {r.bankCharges > 0 ? (
-          <Text style={[s.muted, { marginTop: 4 }]}>
-            Bank charges deducted: BDT {money2(r.bankCharges)}
-          </Text>
-        ) : null}
-
-        {r.allocations.length ? (
-          <View style={s.table}>
-            <Text style={[s.sectionTitle, { marginBottom: 4 }]}>
-              Payment For
-            </Text>
-            <View style={s.tHead}>
-              <Text style={[s.cDesc, { paddingLeft: 8 }]}>Invoice Number</Text>
-              <Text style={{ width: 90 }}>Invoice Date</Text>
-              <Text
-                style={{ width: 100, textAlign: "right", paddingRight: 14 }}
-              >
-                Invoice Amount
+              <Text style={s.cDate}>{formatDay(a.invoiceDate)}</Text>
+              <Text style={s.cMoney}>{money2(a.invoiceTotal)}</Text>
+              <Text style={[s.cMoney, s.bold]}>{money2(a.amount)}</Text>
+            </View>
+          ))}
+          {r.unused > 0 ? (
+            <View style={s.tRow} wrap={false}>
+              <Text style={{ flex: 1 }}>
+                {r.po
+                  ? `Advance against PO No: ${poLabel(r.po)}`
+                  : "Advance, to be adjusted against future invoices"}
               </Text>
-              <Text style={s.cAmt}>Payment Amount</Text>
+              <Text style={[s.cMoney, s.bold]}>{money2(r.unused)}</Text>
             </View>
-            {r.allocations.map((a) => (
-              <View key={a.invoiceId} style={s.tRow} wrap={false}>
-                <Text style={[s.cDesc, { paddingLeft: 8 }]}>
-                  {a.invoiceNumber}
-                </Text>
-                <Text style={{ width: 90 }}>{formatDay(a.invoiceDate)}</Text>
-                <Text
-                  style={{ width: 100, textAlign: "right", paddingRight: 14 }}
-                >
-                  {money2(a.invoiceTotal)}
-                </Text>
-                <Text style={s.cAmt}>{money2(a.amount)}</Text>
-              </View>
-            ))}
-            {r.unused > 0 ? (
-              <View style={s.tRow} wrap={false}>
-                <Text style={[s.cDesc, { paddingLeft: 8 }]}>
-                  Advance (not yet applied to an invoice)
-                </Text>
-                <Text style={s.cAmt}>{money2(r.unused)}</Text>
-              </View>
-            ) : null}
-          </View>
-        ) : (
-          <Text style={{ marginTop: 14 }}>
-            Received as an advance, to be adjusted against future invoices.
-          </Text>
-        )}
-
-        {r.notes ? (
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>Notes</Text>
-            <Text>{r.notes}</Text>
-          </View>
-        ) : null}
-
-        <View
-          style={[
-            s.sign,
-            { flexDirection: "row", justifyContent: "space-between" },
-          ]}
-          wrap={false}
-        >
-          <View>
-            <Text
-              style={[
-                s.bold,
-                { marginBottom: r.receivedBy?.signatureUrl ? 4 : 26 },
-              ]}
-            >
-              Received by,
-            </Text>
-            {r.receivedBy?.signatureUrl ? (
-              <Image src={r.receivedBy.signatureUrl} style={s.signature} />
-            ) : null}
-            <Text style={s.bold}>{r.receivedBy?.name ?? r.seller.name}</Text>
-            {r.receivedBy?.designation ? (
-              <Text>{r.receivedBy.designation}</Text>
-            ) : null}
-            {r.receivedBy?.phone ? (
-              <Text>Contact No.: {r.receivedBy.phone}</Text>
-            ) : null}
-          </View>
-          <View style={{ width: 170, alignItems: "center" }}>
-            <View
-              style={{
-                borderTopWidth: 0.75,
-                borderTopColor: INK,
-                width: "100%",
-                marginTop: 40,
-              }}
-            />
-            <Text style={{ marginTop: 3 }}>Authorised Signature</Text>
-          </View>
+          ) : null}
         </View>
-        {r.receiptNote ? (
-          <Text style={[s.muted, { marginTop: 18, fontSize: 8.5 }]}>
-            {r.receiptNote}
-          </Text>
-        ) : null}
-      </Page>
-    </Document>
+      ) : (
+        <Text style={[s.body, { marginTop: 18 }]}>
+          {r.po
+            ? `Received as an advance against PO No: ${poLabel(r.po)}.`
+            : "Received as an advance, to be adjusted against future invoices."}
+        </Text>
+      )}
+
+      {r.notes ? (
+        <View style={s.section}>
+          <Text style={s.label}>Notes</Text>
+          <Text style={s.body}>{r.notes}</Text>
+        </View>
+      ) : null}
+
+      <View style={s.signRow} wrap={false}>
+        <SignBlock
+          lead="Received by,"
+          image={by?.signatureUrl}
+          name={by?.name ?? r.seller.name}
+          lines={[by?.designation, by ? r.seller.name : null]}
+        />
+        <SignBlock
+          lead=" "
+          name="Authorised signature"
+          lines={[`For ${r.seller.name}`]}
+        />
+      </View>
+      {r.receiptNote ? (
+        <Text style={[s.quiet, { marginTop: 20, fontSize: 8 }]}>
+          {r.receiptNote}
+        </Text>
+      ) : null}
+    </DocFrame>
   );
 }
 
@@ -1467,9 +1180,12 @@ export function renderReceiptPdf(
   return renderToBuffer(<ReceiptPdf r={r} style={style} />);
 }
 
-/* ------------------------------------------------------------- challan */
+/* ------------------------------------------------------- delivery challan */
 
-/** Delivery challan: what left with this delivery, no prices. Two signature blocks. */
+/**
+ * What left with this delivery, without prices: every item with its serial numbers (a
+ * blank to write in when missing) and what it includes, then any extra accessories.
+ */
 function DeliveryPdf({
   d,
   style,
@@ -1477,174 +1193,149 @@ function DeliveryPdf({
   d: DeliveryDoc;
   style: QuotationPdfStyle;
 }) {
-  const letterhead = style === "letterhead";
-  const pagePadding = letterhead
-    ? { paddingTop: 92, paddingBottom: 62, paddingLeft: 46, paddingRight: 40 }
-    : {
-        paddingTop: Math.max(20, d.pad.topMm * MM),
-        paddingBottom: Math.max(28, d.pad.bottomMm * MM),
-        paddingLeft: 46,
-        paddingRight: 40,
-      };
-  const facts: [string, string][] = [
-    ["Challan Date :", formatDay(d.date)],
-    ["Sales Order# :", d.orderNumber],
-    ...(d.quotation
-      ? [["Quotation# :", d.quotation.number] as [string, string]]
-      : []),
-    ...(d.method ? [["Delivery By :", d.method] as [string, string]] : []),
-    ...(d.trackingRef
-      ? [["Ref / Vehicle# :", d.trackingRef] as [string, string]]
-      : []),
-  ];
+  const by = d.preparedBy;
   return (
-    <Document
-      title={`Delivery Challan ${d.number}`}
-      author={d.seller.name}
+    <DocFrame
+      kind="Delivery Challan"
+      number={d.number}
       subject={`Delivery to ${d.shipTo.company || d.shipTo.name}`}
-      creator={d.seller.name}
-      producer={d.seller.name}
+      seller={d.seller}
+      pad={d.pad}
+      letterhead={d.letterhead}
+      style={style}
     >
-      <Page size="A4" style={[s.page, pagePadding]}>
-        {letterhead ? <Letterhead /> : null}
+      <MetaStrip
+        cells={[
+          ["Challan Date", formatDay(d.date)],
+          ["Challan Number", d.number],
+          ["Sales Order", d.orderNumber],
+          ...(d.quotation
+            ? [["Quotation Number", d.quotation.number] as [string, string]]
+            : []),
+        ]}
+      />
+      <Parties
+        label="Deliver To"
+        to={d.shipTo}
+        contactName={d.shipTo.company ? d.shipTo.name : null}
+        signer={by}
+        seller={d.seller}
+      />
+      <PoStrip po={d.po} />
 
-        <View style={s.head}>
-          {letterhead ? (
-            <View style={{ maxWidth: 280 }}>
-              <Text style={s.sellerName}>{d.seller.name}</Text>
-              {addressLines(d.seller.address).map((line) => (
-                <Text key={line}>{line}</Text>
-              ))}
-              <Text>{d.seller.website}</Text>
-            </View>
-          ) : (
-            <View />
-          )}
-          <View style={s.titleBox}>
-            <Text style={[s.title, { fontSize: 22 }]}>DELIVERY CHALLAN</Text>
-            <Text style={s.number}># {d.number}</Text>
-          </View>
+      <View style={s.table}>
+        <View style={s.tHead} fixed>
+          <Text style={[s.th, s.cNo]}>#</Text>
+          <Text style={[s.th, s.cDesc]}>Item &amp; description</Text>
+          <Text style={[s.th, s.cCount]}>Quantity</Text>
         </View>
-
-        <View style={s.forRow}>
-          <View style={{ maxWidth: 270 }}>
-            <Text style={s.forLabel}>Deliver To</Text>
-            <Text style={s.forName}>{d.shipTo.company || d.shipTo.name}</Text>
-            {d.shipTo.company ? <Text>Attn: {d.shipTo.name}</Text> : null}
-            {addressLines(d.shipTo.address).map((line, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-              <Text key={i}>{line}</Text>
-            ))}
-            <Text style={s.muted}>{d.shipTo.phone}</Text>
-          </View>
-          <View style={[s.dates, { width: 230 }]}>
-            {facts.map(([label, value]) => (
-              <View key={label} style={s.dateRow}>
-                <Text style={s.dateLabel}>{label}</Text>
-                <Text style={[s.dateValue, { width: 108 }]}>{value}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        <View style={s.table}>
-          <View style={s.tHead} fixed>
-            <Text style={s.cNo}>#</Text>
-            <Text style={s.cDesc}>Item &amp; Description</Text>
-            <Text style={{ width: 70, textAlign: "right", paddingRight: 8 }}>
-              Qty
-            </Text>
-          </View>
-          {d.items.map((item, i) => (
-            <View key={item.id} style={s.tRow} wrap={false}>
-              <Text style={s.cNo}>{i + 1}</Text>
-              <View style={s.cDesc}>
-                <Text style={s.itemName}>{item.name}</Text>
-                {item.brand || item.model ? (
-                  <Text style={s.itemDetails}>
-                    {[
-                      item.brand && `Brand: ${item.brand}`,
-                      item.model && `Model: ${item.model}`,
-                    ]
-                      .filter(Boolean)
-                      .join("   ")}
-                  </Text>
-                ) : null}
-                {item.serials.length ? (
-                  <Text style={[s.itemDetails, { marginTop: 2 }]}>
-                    S/N: {item.serials.join(", ")}
-                  </Text>
-                ) : null}
-              </View>
-              <Text style={{ width: 70, textAlign: "right", paddingRight: 8 }}>
-                {item.quantity} {item.unit ?? ""}
-              </Text>
-            </View>
-          ))}
-          <View style={[s.subRow, { justifyContent: "flex-end" }]}>
-            <Text style={s.bold}>Total quantity: {d.units}</Text>
-          </View>
-        </View>
-
-        {d.notes ? (
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>Notes</Text>
-            <Text>{d.notes}</Text>
-          </View>
-        ) : null}
-
-        <View style={[s.sign, { marginTop: 34 }]} wrap={false}>
-          {d.deliveryNote ? (
-            <Text style={[s.muted, { marginBottom: 30 }]}>
-              {d.deliveryNote}
-            </Text>
-          ) : null}
+        {d.items.map((item, i) => (
           <View
-            style={{ flexDirection: "row", justifyContent: "space-between" }}
+            key={item.id}
+            style={[s.tRow, { paddingVertical: 7 }]}
+            wrap={item.serials.length + item.includes.length * 6 > 60}
+            minPresenceAhead={i === d.items.length - 1 ? 30 : 0}
           >
-            <View style={{ width: 190 }}>
-              {d.preparedBy?.signatureUrl ? (
-                <Image src={d.preparedBy.signatureUrl} style={s.signature} />
-              ) : (
-                <View style={{ height: 40 }} />
-              )}
-              <View
-                style={{
-                  borderTopWidth: 0.75,
-                  borderTopColor: INK,
-                  width: "100%",
-                }}
-              />
-              <Text style={[s.bold, { marginTop: 3 }]}>
-                For {d.seller.name}
-              </Text>
-              {d.preparedBy ? (
-                <Text>
-                  {d.preparedBy.name}
-                  {d.preparedBy.designation
-                    ? `, ${d.preparedBy.designation}`
-                    : ""}
+            <Text style={[s.cNo, s.quiet]}>
+              {String(i + 1).padStart(2, "0")}
+            </Text>
+            <View style={s.cDesc}>
+              <Text style={s.itemName}>{item.name}</Text>
+              <View style={s.itemDetails}>
+                <ModelBrand item={item} inline />
+                <Text style={{ marginTop: 2, color: INK }}>
+                  <Text style={s.bold}>
+                    Serial No{item.serials.length > 1 ? "s" : ""}:{" "}
+                  </Text>
+                  {item.serials.length
+                    ? item.serials.join(", ")
+                    : "_____________________________"}
                 </Text>
-              ) : null}
+                {item.includes.length ? (
+                  <>
+                    <Text style={s.detailHead}>Includes</Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                      {item.includes.map((line, n) => (
+                        <Text
+                          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+                          key={n}
+                          // Longer lists go in two columns, to keep the signatures on the page
+                          style={{
+                            width: item.includes.length > 3 ? "50%" : "100%",
+                            paddingRight: 8,
+                          }}
+                        >
+                          • {line}
+                        </Text>
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+              </View>
             </View>
-            <View style={{ width: 190 }}>
-              <View style={{ height: 40 }} />
-              <View
-                style={{
-                  borderTopWidth: 0.75,
-                  borderTopColor: INK,
-                  width: "100%",
-                }}
-              />
-              <Text style={[s.bold, { marginTop: 3 }]}>
-                Received by (name, signature &amp; seal)
-              </Text>
-              <Text style={s.muted}>Date:</Text>
+            <Text style={[s.cCount, s.bold]}>
+              {[qtyShort(item.quantity), item.unit].filter(Boolean).join(" ")}
+            </Text>
+          </View>
+        ))}
+        <View style={s.countRow} wrap={false}>
+          <Text style={s.quiet}>
+            {d.items.length} item{d.items.length === 1 ? "" : "s"}
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text style={[s.grandLabel, { color: BRAND, marginRight: 14 }]}>
+              TOTAL QUANTITY
+            </Text>
+            <Text style={[s.bold, { fontSize: 11 }]}>{qtyShort(d.units)}</Text>
+          </View>
+        </View>
+      </View>
+
+      {d.accessories.length ? (
+        <View style={[s.attn, { marginTop: 10 }]} wrap={false}>
+          <View style={s.attnCell}>
+            <Text style={[s.label, { color: BRAND }]}>Extra Accessories</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+              {d.accessories.map((a, n) => (
+                <Text
+                  // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+                  key={n}
+                  style={{ width: "50%", paddingRight: 10 }}
+                >
+                  • {a}
+                </Text>
+              ))}
             </View>
           </View>
         </View>
-      </Page>
-    </Document>
+      ) : null}
+
+      {d.notes ? (
+        <View style={s.section}>
+          <Text style={s.label}>Notes</Text>
+          <Text style={s.body}>{d.notes}</Text>
+        </View>
+      ) : null}
+
+      <View wrap={false}>
+        {d.deliveryNote ? (
+          <Text style={[s.body, { marginTop: 16 }]}>{d.deliveryNote}</Text>
+        ) : null}
+        <View style={[s.signRow, { marginTop: 14 }]}>
+          <SignBlock
+            width={200}
+            image={by?.signatureUrl}
+            name={`For ${d.seller.name}`}
+            lines={[by?.name, by?.designation]}
+          />
+          <SignBlock
+            width={200}
+            name="Received by"
+            lines={["Name, signature & seal", "Date:"]}
+          />
+        </View>
+      </View>
+    </DocFrame>
   );
 }
 

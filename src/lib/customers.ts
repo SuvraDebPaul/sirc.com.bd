@@ -17,7 +17,38 @@ export type Contact = {
   address?: string | null;
 };
 
-export async function linkCustomer(c: Contact): Promise<string> {
+/**
+ * A document for a customer staff picked: it stays with them whoever the contact person is
+ * and whatever number was typed. Null when the record is gone.
+ */
+async function keepCustomer(id: string, c: Contact): Promise<string | null> {
+  const existing = await prisma.customer.findUnique({
+    where: { id },
+    select: { phone: true, company: true, email: true },
+  });
+  if (!existing) return null;
+  await prisma.customer.update({
+    where: { id },
+    data: {
+      lastSeenAt: new Date(),
+      ...(!existing.company && c.company ? { company: c.company } : {}),
+      // Another person's email isn't the main contact's
+      ...(!existing.email && c.email && c.phone === existing.phone
+        ? { email: c.email }
+        : {}),
+      ...(c.address ? { address: c.address } : {}),
+    },
+  });
+  return id;
+}
+
+export async function linkCustomer(
+  c: Contact,
+  /** The customer picked in the back office; without one, the phone number decides. */
+  customerId: string | null = null,
+): Promise<string> {
+  const kept = customerId ? await keepCustomer(customerId, c) : null;
+  if (kept) return kept;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const select = {

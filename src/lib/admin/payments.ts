@@ -10,7 +10,7 @@ import { getSalesSettings } from "@/lib/settings";
 import type { Prisma } from "../../../generated/prisma/client";
 import { activeMoneyAccounts } from "./money-accounts";
 import { peekDocumentCounter } from "./numbering";
-import { openInvoicesFor } from "./payment-actions";
+import { customerPoChoices, openInvoicesFor } from "./payment-actions";
 import { PAGE_SIZE } from "./queries";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -28,6 +28,7 @@ export async function listPayments(params: {
   const term = params.q?.trim().slice(0, 100);
   const phone = term ? normalisePhone(term) : null;
   const mode = params.mode?.trim().slice(0, 40) || undefined;
+  const byPo = { number: { contains: term, mode: "insensitive" as const } };
   const where: Prisma.PaymentReceivedWhereInput = {
     ...(mode ? { mode } : {}),
     ...(term
@@ -46,9 +47,18 @@ export async function listPayments(params: {
             },
             {
               allocations: {
-                some: { invoice: { number: { contains: term.toUpperCase() } } },
+                some: {
+                  invoice: {
+                    OR: [
+                      { number: { contains: term.toUpperCase() } },
+                      { quotation: { customerPo: byPo } },
+                      { order: { quotation: { customerPo: byPo } } },
+                    ],
+                  },
+                },
               },
             },
+            { po: byPo },
           ],
         }
       : {}),
@@ -113,6 +123,8 @@ export async function paymentFormValues(from: {
   id?: string;
   invoice?: string;
   customer?: string;
+  /** An advance against this customer PO. */
+  po?: string;
 }): Promise<PaymentFormValues | null> {
   await requireStaff();
   const [sales, accounts] = await Promise.all([
@@ -155,6 +167,8 @@ export async function paymentFormValues(from: {
       reference: p.reference ?? "",
       notes: p.notes ?? "",
       invoices: await openInvoicesFor(p.customerId, p.id),
+      poId: p.poId,
+      pos: await customerPoChoices(p.customerId),
     };
   }
 
@@ -171,6 +185,8 @@ export async function paymentFormValues(from: {
     reference: "",
     notes: "",
     invoices: [],
+    poId: null,
+    pos: [],
   };
 
   const invoice =
@@ -183,23 +199,39 @@ export async function paymentFormValues(from: {
           },
         })
       : null;
-  const customer = invoice
-    ? invoice.customer
-    : from.customer && UUID.test(from.customer)
-      ? await prisma.customer.findUnique({
-          where: { id: from.customer },
-          select: { id: true, name: true, company: true },
+  const po =
+    !invoice && from.po && UUID.test(from.po)
+      ? await prisma.customerPo.findUnique({
+          where: { id: from.po },
+          select: {
+            id: true,
+            customer: { select: { id: true, name: true, company: true } },
+          },
         })
       : null;
+  const customer =
+    (invoice ?? po)
+      ? (invoice ?? po)?.customer
+      : from.customer && UUID.test(from.customer)
+        ? await prisma.customer.findUnique({
+            where: { id: from.customer },
+            select: { id: true, name: true, company: true },
+          })
+        : null;
   if (!customer) return blank;
 
-  const invoices = await openInvoicesFor(customer.id);
+  const [invoices, pos] = await Promise.all([
+    openInvoicesFor(customer.id),
+    customerPoChoices(customer.id),
+  ]);
   // Paying one invoice: its balance is the amount, applied to it in full
   const target = invoice ? invoices.find((i) => i.id === invoice.id) : null;
   return {
     ...blank,
     customer: { id: customer.id, label: label(customer) },
     amount: target?.balance ?? 0,
+    poId: po?.id ?? null,
+    pos,
     invoices: invoices.map((i) =>
       i.id === target?.id ? { ...i, applied: i.balance } : i,
     ),

@@ -14,6 +14,8 @@ export type DeliveryLineInput = {
   delivered: number;
   /** On this challan. */
   quantity: number;
+  /** What the item includes, one per line. */
+  inTheBox: string;
   /** Serial numbers, one per line. */
   serials: string;
 };
@@ -33,6 +35,8 @@ export type DeliveryFormValues = {
   method: string;
   trackingRef: string;
   notes: string;
+  /** Extra accessories supplied, one per line; empty hides the box. */
+  accessories: string;
   lines: DeliveryLineInput[];
   /** Choices from Settings. */
   methods: string[];

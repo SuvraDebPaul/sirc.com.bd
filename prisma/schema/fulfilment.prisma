@@ -38,6 +38,8 @@ model Delivery {
   /// Courier consignment number, vehicle number…
   trackingRef String?
   notes       String?
+  /// Extra accessories supplied with this delivery, one per line; empty hides the box.
+  accessories String?
 
   dispatchedAt DateTime?
   deliveredAt  DateTime?
@@ -73,6 +75,8 @@ model DeliveryItem {
   brand       String?
   unit        String?
   quantity    Int
+  /// What the item includes, one per line (from the quotation or the catalogue).
+  inTheBox    String?
   /// Serial numbers, one per line (for instruments and warranty).
   serials     String?
 

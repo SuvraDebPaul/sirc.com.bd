@@ -7,6 +7,7 @@ import {
   BellRing,
   Building2,
   ChevronDown,
+  ClipboardCheck,
   FilePlus2,
   FileSignature,
   FileText,
@@ -60,6 +61,7 @@ import {
 } from "@/lib/admin/labels";
 import { getActivities } from "@/lib/admin/queries";
 import { formatCount, formatPrice } from "@/lib/catalog/format";
+import { poFileHref } from "@/lib/customer-po/po";
 import { formatDay, formatDhakaDay } from "@/lib/quotations/dates";
 import { cn } from "@/lib/utils";
 
@@ -278,6 +280,76 @@ async function CustomerView({ params, searchParams }: Props) {
               })}
             />
           </Panel>
+
+          {c.purchaseOrders.length ? (
+            <Panel
+              title="Purchase orders"
+              icon={ClipboardCheck}
+              description="Received from this customer, and how far each one has come."
+            >
+              <ul className="-my-2 divide-y">
+                {c.purchaseOrders.map((po) => (
+                  <li key={po.id} className="space-y-2 py-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                      <p className="min-w-0">
+                        <Link
+                          href={
+                            po.order
+                              ? `/admin/orders/${po.order.id}`
+                              : `/admin/quotations/${po.quotation.id}`
+                          }
+                          className="font-mono text-[13px] font-semibold text-primary hover:underline"
+                        >
+                          {po.number}
+                        </Link>
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {formatDay(po.date)} ·{" "}
+                          <Link
+                            href={`/admin/quotations/${po.quotation.id}`}
+                            className="hover:text-primary hover:underline"
+                          >
+                            {po.quotation.number}
+                          </Link>
+                        </span>
+                      </p>
+                      {po.fileName ? (
+                        <a
+                          href={poFileHref(po.id)}
+                          target="_blank"
+                          rel="noopener"
+                          className="text-xs font-medium text-primary hover:underline"
+                        >
+                          Open PO
+                        </a>
+                      ) : (
+                        <span className="text-xs text-amber-700">
+                          No copy uploaded
+                        </span>
+                      )}
+                    </div>
+                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-5">
+                      {(
+                        [
+                          ["PO amount", formatPrice(po.total)],
+                          ["Delivered", `${po.delivered} of ${po.ordered}`],
+                          ["Invoiced", formatPrice(po.invoiced)],
+                          ["Received", formatPrice(po.received)],
+                          ["Due", formatPrice(po.due)],
+                        ] as const
+                      ).map(([label, value]) => (
+                        <div key={label}>
+                          <dt className="text-xs text-muted-foreground">
+                            {label}
+                          </dt>
+                          <dd className="font-medium tabular-nums">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
 
           <Panel
             title="Invoices"

@@ -4,11 +4,9 @@
 
 import {
   Eye,
-  FileText,
   History,
   Link2,
   PencilLine,
-  Printer,
   ReceiptText,
   Send,
   ShoppingBag,
@@ -21,6 +19,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DealFlowPanel } from "@/components/admin/deal-flow";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { PoPanel } from "@/components/admin/po-panel";
 import {
   ConvertToOrder,
   CopyAndDelete,
@@ -32,8 +31,10 @@ import { btn, primary, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import {
   DetailList,
+  OriginWarning,
   PageHeader,
   Panel,
+  PdfButtons,
   StatusBadge,
 } from "@/components/admin/ui";
 import { QuotationSheet } from "@/components/quotations/quotation-sheet";
@@ -44,6 +45,7 @@ import {
   invoiceStatusName,
   leadStatusName,
   orderStatusName,
+  quotationEditable,
   quotationState,
   quotationStatusName,
 } from "@/lib/admin/labels";
@@ -51,6 +53,7 @@ import { getActivities } from "@/lib/admin/queries";
 import { getQuotation } from "@/lib/admin/quotations";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { toPo } from "@/lib/customer-po/po";
 import { quotationUrl } from "@/lib/mail/alerts";
 import { mailConfigured } from "@/lib/mail/send";
 import { formatDay } from "@/lib/quotations/dates";
@@ -88,6 +91,10 @@ async function QuotationView({ params, searchParams }: Props) {
 
   const state = quotationState(q.status, q.validUntil);
   const editable = q.status === "DRAFT" || q.status === "SENT";
+  const canEdit = quotationEditable({
+    ...q,
+    _count: { invoices: q.invoices.length },
+  });
   const link = quotationUrl(q.publicToken);
   const whatsapp = whatsappTo(
     q.phone,
@@ -115,25 +122,7 @@ async function QuotationView({ params, searchParams }: Props) {
         description={`${q.company || q.name} · ${formatPrice(q.total)} · valid until ${formatDay(q.validUntil)}`}
         actions={
           <>
-            <a
-              href={`/admin/quotations/${q.id}/pdf`}
-              target="_blank"
-              rel="noopener"
-              className={btn}
-            >
-              <FileText className="size-4" aria-hidden="true" />
-              PDF
-            </a>
-            <a
-              href={`/admin/quotations/${q.id}/pdf?style=pad`}
-              target="_blank"
-              rel="noopener"
-              className={btn}
-              title="No letterhead, with blank space at the top and bottom for printing on the pre-printed pad"
-            >
-              <Printer className="size-4" aria-hidden="true" />
-              Pad print
-            </a>
+            <PdfButtons href={`/admin/quotations/${q.id}/pdf`} />
             {q.status === "SENT" ||
             q.status === "ACCEPTED" ||
             q.status === "INVOICED" ? (
@@ -145,7 +134,7 @@ async function QuotationView({ params, searchParams }: Props) {
                 {q.invoices.length ? "Another invoice" : "Convert to invoice"}
               </Link>
             ) : null}
-            {editable ? (
+            {canEdit ? (
               <Link href={`/admin/quotations/${q.id}/edit`} className={btn}>
                 <PencilLine className="size-4" aria-hidden="true" />
                 Edit
@@ -184,6 +173,10 @@ async function QuotationView({ params, searchParams }: Props) {
                     : undefined
               }
             >
+              <OriginWarning
+                items={doc.items}
+                editHref={`/admin/quotations/${q.id}/edit`}
+              />
               <ShareTools
                 id={q.id}
                 draft={q.status === "DRAFT"}
@@ -223,8 +216,15 @@ async function QuotationView({ params, searchParams }: Props) {
             </Panel>
           ) : null}
 
+          {q.order || q.customerPo ? (
+            <PoPanel
+              quotationId={q.id}
+              po={toPo(q.customerPo)}
+              canDelete={staff.role === "ADMIN"}
+            />
+          ) : null}
           {q.order ? (
-            <Panel title="Order" icon={ShoppingBag}>
+            <Panel title="Sales order" icon={ShoppingBag}>
               <div className="flex items-center justify-between gap-3">
                 <Link
                   href={`/admin/orders/${q.order.id}`}
@@ -245,12 +245,12 @@ async function QuotationView({ params, searchParams }: Props) {
               icon={ThumbsUp}
               description={
                 q.status === "INVOICED"
-                  ? "Invoiced. Turn it into an order to arrange delivery."
+                  ? "Invoiced. Receive their PO to create the sales order and arrange delivery."
                   : q.status === "ACCEPTED"
-                    ? `Accepted${q.acceptedAt ? ` ${formatAgo(q.acceptedAt)}` : ""}. Arrange delivery, then turn it into an order.`
+                    ? `Accepted${q.acceptedAt ? ` ${formatAgo(q.acceptedAt)}` : ""}. Receive their PO to create the sales order.`
                     : q.status === "DECLINED"
                       ? "The customer said no."
-                      : "Record it when they reply by phone or email. They can also accept online."
+                      : "When their PO arrives, record it here: it creates the sales order."
               }
             >
               <div className="space-y-4">
@@ -270,6 +270,7 @@ async function QuotationView({ params, searchParams }: Props) {
                     total={formatPrice(q.total)}
                     address={q.address ?? ""}
                     district={district}
+                    editHref={canEdit ? `/admin/quotations/${q.id}/edit` : null}
                   />
                 ) : null}
                 {q.status !== "INVOICED" ? (
@@ -349,8 +350,8 @@ async function QuotationView({ params, searchParams }: Props) {
               canDelete={staff.role === "ADMIN" && !q.order}
             />
             <p className="mt-3 text-xs text-muted-foreground">
-              To revise a sent, accepted or declined quotation, make a copy: it
-              becomes a new draft with a new number.
+              Edit works until the quotation is ordered or invoiced. To keep the
+              original as it is, make a copy: a new draft with a new number.
             </p>
           </Panel>
         </div>

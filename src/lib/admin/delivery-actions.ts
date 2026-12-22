@@ -13,6 +13,7 @@ import { normalisePhone, optionalText } from "@/lib/forms/fields";
 import { isUniqueClash } from "@/lib/forms/request-info";
 import { prisma } from "@/lib/prisma";
 import { dhakaToday } from "@/lib/quotations/dates";
+import { splitLines } from "@/lib/quotations/text";
 import type { AdminActionState } from "./actions";
 import { logActivity } from "./activity-log";
 import { type DocSaveState, dayField, parsePayload } from "./document-input";
@@ -43,11 +44,13 @@ const saveSchema = z.object({
   method: optionalText(80),
   trackingRef: optionalText(80),
   notes: optionalText(1000),
+  accessories: optionalText(2000),
   lines: z
     .array(
       z.object({
         orderItemId: z.string().uuid(),
         quantity: z.coerce.number().int().min(0).max(1_000_000),
+        inTheBox: z.string().max(3000).default(""),
         serials: z.string().max(8000).default(""),
       }),
     )
@@ -102,6 +105,7 @@ export async function saveDelivery(
     brand: string | null;
     unit: string | null;
     quantity: number;
+    inTheBox: string | null;
     serials: string | null;
   }[] = [];
   for (const [index, l] of lines.entries()) {
@@ -132,6 +136,7 @@ export async function saveDelivery(
       brand: l.brand || null,
       unit: l.unit || null,
       quantity: sent.quantity,
+      inTheBox: splitLines(sent.inTheBox).join("\n") || null,
       serials: serials.length ? serials.join("\n") : null,
     });
   }
@@ -150,6 +155,7 @@ export async function saveDelivery(
     method: v.method ?? null,
     trackingRef: v.trackingRef ?? null,
     notes: v.notes ?? null,
+    accessories: splitLines(v.accessories ?? null).join("\n") || null,
   };
   const dispatchNow = v.dispatch && (!existing || existing.status === "DRAFT");
 

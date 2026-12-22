@@ -8,6 +8,11 @@ import { requireStaff } from "@/lib/auth/session";
 import { normalisePhone } from "@/lib/forms/fields";
 import { dueDateFor } from "@/lib/invoices/terms";
 import { prisma } from "@/lib/prisma";
+import {
+  contactLabel,
+  contactSelect,
+  contactsOf,
+} from "@/lib/quotations/contacts";
 import { addDays, dayOf, dhakaToday } from "@/lib/quotations/dates";
 import {
   productLineFields,
@@ -20,12 +25,7 @@ import type { Prisma } from "../../../generated/prisma/client";
 import type { InvoiceStatus } from "../../../generated/prisma/enums";
 import { type InvoiceState, invoiceStatuses } from "./labels";
 import { PAGE_SIZE } from "./queries";
-import {
-  attentionOptions,
-  attentionSelect,
-  choicesFrom,
-  emptyLine,
-} from "./quotations";
+import { choicesFrom, emptyLine } from "./quotations";
 
 const day = (d: string) => new Date(`${d}T00:00:00Z`);
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -68,6 +68,11 @@ export async function listInvoices(params: {
           OR: [
             { number: { contains: term.toUpperCase() } },
             { orderNumber: { contains: term, mode: "insensitive" } },
+            {
+              quotation: {
+                customerPo: { number: { contains: term, mode: "insensitive" } },
+              },
+            },
             { name: { contains: term, mode: "insensitive" } },
             { company: { contains: term, mode: "insensitive" } },
             { phone: phone ?? { contains: term.replace(/\D/g, "") || term } },
@@ -204,7 +209,7 @@ export async function newInvoiceValues(from: {
     email: "",
     address: "",
     attention: "",
-    attentionOptions: [],
+    contacts: [],
     subject: "",
     reference: "",
     quoteDate: today,
@@ -228,7 +233,7 @@ export async function newInvoiceValues(from: {
   };
   const baseInvoice = invoiceFields(sales.invoiceTermDays);
   const customerSelect = {
-    ...attentionSelect,
+    ...contactSelect,
     id: true,
     paymentTermDays: true,
   } as const;
@@ -238,10 +243,10 @@ export async function newInvoiceValues(from: {
       name: string;
       company: string | null;
       paymentTermDays: number;
-    } & Parameters<typeof attentionOptions>[0],
+    } & Parameters<typeof contactsOf>[0],
   ) => ({
     customer: { id: c.id, label: c.company || c.name },
-    attentionOptions: attentionOptions(c),
+    contacts: contactsOf(c),
     invoice: invoiceFields(c.paymentTermDays || sales.invoiceTermDays),
   });
 
@@ -351,7 +356,7 @@ export async function newInvoiceValues(from: {
   if (from.customer && UUID.test(from.customer)) {
     const c = await prisma.customer.findUnique({
       where: { id: from.customer },
-      select: { ...customerSelect, phone: true, email: true, city: true },
+      select: { ...customerSelect, city: true },
     });
     if (c) {
       const who = forCustomer(c);
@@ -363,7 +368,7 @@ export async function newInvoiceValues(from: {
         phone: formatPhone(c.phone),
         email: c.email ?? "",
         address: c.address ?? c.city ?? "",
-        attention: c.company ? (who.attentionOptions[0] ?? c.name) : "",
+        attention: c.company ? contactLabel(who.contacts[0]) : "",
       };
     }
   }
@@ -382,7 +387,7 @@ export async function invoiceValues(
         orderBy: { position: "asc" },
         include: { product: { select: { price: true } } },
       },
-      customer: { select: { ...attentionSelect, id: true } },
+      customer: { select: { ...contactSelect, id: true } },
     },
   });
   if (!inv) return null;
@@ -404,7 +409,7 @@ export async function invoiceValues(
     email: inv.email ?? "",
     address: inv.address ?? "",
     attention: inv.attention ?? "",
-    attentionOptions: attentionOptions(inv.customer),
+    contacts: contactsOf(inv.customer),
     subject: inv.subject ?? "",
     reference: "",
     quoteDate: dayOf(inv.invoiceDate),

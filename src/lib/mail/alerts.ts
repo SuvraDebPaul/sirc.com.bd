@@ -211,11 +211,16 @@ export async function emailOrderStatus(orderId: string) {
         email: true,
         status: true,
         total: true,
+        quotation: { select: { id: true } },
       },
     }),
     getSiteSettings(),
   ]);
-  const message = o && statusMessage[o.status];
+  // Orders from a quotation are invoiced; only website orders are cash on delivery
+  const message =
+    o?.quotation && o.status === "SHIPPED"
+      ? "Your order is on the way. The delivery person will call before arriving."
+      : o && statusMessage[o.status];
   if (!o?.email || !message) return;
   const track = absoluteUrl(`/track?order=${encodeURIComponent(o.number)}`);
   const label = orderStatusLabel[o.status];
@@ -232,7 +237,10 @@ export async function emailOrderStatus(orderId: string) {
         paragraph(esc(message)),
         facts([
           ["Order", o.number],
-          ["Total", `${formatPrice(o.total)} (cash on delivery)`],
+          [
+            "Total",
+            `${formatPrice(o.total)}${o.quotation ? "" : " (cash on delivery)"}`,
+          ],
         ]),
         o.status === "CANCELLED" ? "" : button("Track your order", track),
       ].join(""),
@@ -539,13 +547,13 @@ export async function alertQuotationAccepted(quotationId: string) {
     to,
     subject: `Quotation ${q.number} accepted by ${q.company || q.name}`,
     html: layout({
-      preheader: `${formatPrice(q.total)}. Turn it into an order in the back office.`,
+      preheader: `${formatPrice(q.total)}. Receive their PO in the back office.`,
       settings,
       forStaff: true,
       body: [
         heading(`Quotation ${q.number} accepted`),
         paragraph(
-          `${esc(q.company || q.name)} accepted the quotation online. Call them to arrange delivery, then turn it into an order.`,
+          `${esc(q.company || q.name)} accepted the quotation online. Ask for their PO, then receive it in the back office to create the sales order.`,
         ),
         facts([
           ["Customer", q.company ? `${q.name}, ${q.company}` : q.name],

@@ -66,12 +66,10 @@ export async function saveInvoice(
 
   const items = await docItems(v.lines);
   const signedById = await activeSigner(v.signedById);
-  const customerId = await linkCustomer({
-    phone: v.phone,
-    name: v.name,
-    company: v.company,
-    email: v.email,
-  });
+  const customerId = await linkCustomer(
+    { phone: v.phone, name: v.name, company: v.company, email: v.email },
+    v.customerId,
+  );
   const data = {
     customerId,
     name: v.name,

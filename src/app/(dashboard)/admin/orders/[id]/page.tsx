@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DealFlowPanel } from "@/components/admin/deal-flow";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { PoPanel } from "@/components/admin/po-panel";
 import {
   NoteForm,
   PrintButton,
@@ -29,7 +30,9 @@ import {
   orderStatusName,
 } from "@/lib/admin/labels";
 import { getActivities, getOrder, otherOrdersFor } from "@/lib/admin/queries";
+import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { toPo } from "@/lib/customer-po/po";
 import { formatDay } from "@/lib/quotations/dates";
 
 type Props = { params: Promise<{ id: string }> };
@@ -53,7 +56,8 @@ async function OrderView({ params }: Props) {
   const order = await getOrder(id);
   if (!order) notFound();
 
-  const [activities, others] = await Promise.all([
+  const [staff, activities, others] = await Promise.all([
+    requireStaff(),
     getActivities("ORDER", order.id),
     otherOrdersFor(order.phone, order.id),
   ]);
@@ -411,6 +415,13 @@ async function OrderView({ params }: Props) {
         </div>
 
         <div className="space-y-6">
+          {order.quotation ? (
+            <PoPanel
+              quotationId={order.quotation.id}
+              po={toPo(order.quotation.customerPo)}
+              canDelete={staff.role === "ADMIN"}
+            />
+          ) : null}
           <Panel
             title="Customer"
             className="print:shadow-none"

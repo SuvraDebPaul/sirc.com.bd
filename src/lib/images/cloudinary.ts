@@ -16,6 +16,7 @@
 //     services/{service}/...                      core service photos
 //     industries/{industry}/...                   industry page photos
 //     brands/{brand}-{id}                         brand logos
+//     purchase-orders/po-{id}                     customers' POs (private files)
 //     site/...                                    logo, gallery, page banners (planned)
 //
 // Folders are named from slugs when the file is uploaded; renaming a product later
@@ -38,6 +39,8 @@ export const UPLOAD_FOLDERS = {
   site: `${IMAGE_ROOT}/site`,
   /** Staff profile pictures and signatures. */
   staff: `${IMAGE_ROOT}/staff`,
+  /** Customers' purchase orders. Private: use createPrivateTicket. */
+  purchaseOrders: `${IMAGE_ROOT}/purchase-orders`,
 } as const;
 
 /** Formats Cloudinary will accept for uploads (signed, so the browser can't change it). */
@@ -131,6 +134,66 @@ export function createUploadTicket(options: {
   };
 }
 
+/* -------------------------------------------------------- private files */
+
+/** Business papers (PDF or photo): kept at full size, never on a public link. */
+const PRIVATE_FORMATS = "pdf,jpg,jpeg,png,webp";
+/** Cloudinary's "authenticated" files refuse any link without a fresh signature. */
+const PRIVATE = "authenticated";
+
+/** Like createUploadTicket, for a file only staff may open. Valid for 1 hour. */
+export function createPrivateTicket(options: {
+  folder: "purchaseOrders";
+  name: string;
+}): UploadTicket | null {
+  const c = config();
+  if (!c) return null;
+  const folder = UPLOAD_FOLDERS[options.folder];
+  const params = {
+    allowed_formats: PRIVATE_FORMATS,
+    asset_folder: folder,
+    public_id: `${folder}/${folderPart(options.name)}-${randomBytes(12).toString("hex")}`,
+    overwrite: "false",
+    timestamp: Math.floor(Date.now() / 1000),
+    type: PRIVATE,
+  };
+  return {
+    url: `https://api.cloudinary.com/v1_1/${c.cloudName}/image/upload`,
+    fields: {
+      ...Object.fromEntries(
+        Object.entries(params).map(([k, v]) => [k, String(v)]),
+      ),
+      api_key: c.apiKey,
+      signature: sign(params, c.apiSecret),
+    },
+  };
+}
+
+/** A one-minute link to a private file, for the server to fetch. Don't send it to browsers. */
+export function privateFileUrl(publicId: string, format: string) {
+  const c = config();
+  if (!c) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const params = {
+    expires_at: now + 60,
+    format,
+    public_id: publicId,
+    timestamp: now,
+    type: PRIVATE,
+  };
+  const query = new URLSearchParams({
+    ...Object.fromEntries(
+      Object.entries(params).map(([k, v]) => [k, String(v)]),
+    ),
+    api_key: c.apiKey,
+    signature: sign(params, c.apiSecret),
+  });
+  return `https://api.cloudinary.com/v1_1/${c.cloudName}/image/download?${query}`;
+}
+
+export const destroyPrivateFile = (publicId: string) =>
+  destroyImage(publicId, PRIVATE);
+
 /** True if `url` is an image in our own Cloudinary account (not any other site). */
 export function isOwnCloudinaryUrl(url: string) {
   const c = config();
@@ -155,13 +218,14 @@ export function publicIdFromUrl(url: string, folder: string) {
  * Deletes a file and clears it from Cloudinary's CDN. Failure is logged, not thrown:
  * the database row is already gone.
  */
-export async function destroyImage(publicId: string) {
+export async function destroyImage(publicId: string, type = "upload") {
   const c = config();
   if (!c) return false;
   const params = {
     invalidate: "true",
     public_id: publicId,
     timestamp: Math.floor(Date.now() / 1000),
+    type,
   };
   const body = new URLSearchParams({
     ...Object.fromEntries(

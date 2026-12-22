@@ -5,11 +5,9 @@
 import {
   ArrowRight,
   Banknote,
-  FileText,
   History,
   Link2,
   PencilLine,
-  Printer,
   Send,
   UserRound,
   Wallet,
@@ -24,13 +22,16 @@ import {
   InvoiceShareTools,
 } from "@/components/admin/invoice-actions";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { poDetail } from "@/components/admin/po-panel";
 import { NoteForm } from "@/components/admin/record-forms";
 import { btn, primary, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import {
   DetailList,
+  OriginWarning,
   PageHeader,
   Panel,
+  PdfButtons,
   StatusBadge,
 } from "@/components/admin/ui";
 import { DocumentSheet } from "@/components/quotations/quotation-sheet";
@@ -167,25 +168,7 @@ async function InvoiceView({ params, searchParams }: Props) {
                 Edit
               </Link>
             ) : null}
-            <a
-              href={`/admin/invoices/${doc.id}/pdf`}
-              target="_blank"
-              rel="noopener"
-              className={btn}
-            >
-              <FileText className="size-4" aria-hidden="true" />
-              PDF
-            </a>
-            <a
-              href={`/admin/invoices/${doc.id}/pdf?style=pad`}
-              target="_blank"
-              rel="noopener"
-              className={btn}
-              title="No letterhead, with blank space at the top and bottom for printing on the pre-printed pad"
-            >
-              <Printer className="size-4" aria-hidden="true" />
-              Pad print
-            </a>
+            <PdfButtons href={`/admin/invoices/${doc.id}/pdf`} />
           </>
         }
       />
@@ -295,6 +278,12 @@ async function InvoiceView({ params, searchParams }: Props) {
                     : undefined
               }
             >
+              <OriginWarning
+                items={doc.items}
+                editHref={
+                  editable ? `/admin/invoices/${doc.id}/edit` : undefined
+                }
+              />
               <InvoiceShareTools
                 id={doc.id}
                 draft={doc.status === "DRAFT"}
@@ -332,6 +321,7 @@ async function InvoiceView({ params, searchParams }: Props) {
                     </Link>
                   ) : null,
                 },
+                poDetail(doc.po),
                 {
                   label: "Order",
                   value: doc.order ? (

@@ -4,16 +4,19 @@
 import {
   ChevronLeft,
   ChevronRight,
+  FileText,
   Inbox,
   type LucideIcon,
+  Printer,
   Search,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { adminSection } from "@/config/admin-nav";
 import { statusTone, toneClass } from "@/lib/admin/labels";
+import { DEFAULT_ORIGIN, missingOrigin } from "@/lib/quotations/text";
 import { cn } from "@/lib/utils";
-import { card, cardHeader, input } from "./styles";
+import { btn, card, cardHeader, input } from "./styles";
 
 /**
  * Page title with the section's icon (from the menu) and, on list pages, the menu group
@@ -447,5 +450,70 @@ export function TableFrame({ children }: { children: ReactNode }) {
         {children}
       </table>
     </div>
+  );
+}
+
+/** Before sending: names the lines that would print as made in Bangladesh by default. */
+export function OriginWarning({
+  items,
+  editHref,
+}: {
+  items: { name: string; origin: string | null }[];
+  /** Left out when the document can't be edited any more. */
+  editHref?: string;
+}) {
+  const missing = missingOrigin(items);
+  if (!missing.length) return null;
+  return (
+    <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-50 p-3 text-sm text-amber-900">
+      <p className="font-semibold">Check the country of origin</p>
+      <p className="mt-0.5">
+        {missing.length === 1 ? "This item has" : "These items have"} none, so
+        the customer will see {DEFAULT_ORIGIN} (Bangladesh):
+      </p>
+      <ul className="mt-1 list-disc pl-5">
+        {missing.slice(0, 5).map((item, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+          <li key={i}>{item.name}</li>
+        ))}
+        {missing.length > 5 ? <li>and {missing.length - 5} more</li> : null}
+      </ul>
+      {editHref ? (
+        <Link
+          href={editHref}
+          className="mt-1.5 inline-block font-semibold underline underline-offset-2"
+        >
+          Edit the items
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+/** The two versions every document prints in. `href` is the document's PDF route. */
+export function PdfButtons({ href }: { href: string }) {
+  return (
+    <>
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener"
+        className={btn}
+        title="With your letterhead, for sending or printing on plain paper"
+      >
+        <FileText className="size-4" aria-hidden="true" />
+        PDF with pad
+      </a>
+      <a
+        href={`${href}?style=pad`}
+        target="_blank"
+        rel="noopener"
+        className={btn}
+        title="No letterhead, for printing on your pre-printed pad"
+      >
+        <Printer className="size-4" aria-hidden="true" />
+        PDF without pad
+      </a>
+    </>
   );
 }

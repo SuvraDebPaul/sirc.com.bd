@@ -3,10 +3,13 @@
 import "server-only";
 import { siteConfig } from "@/config/site";
 import { formatPhone } from "@/lib/admin/format";
+import { type PoRef, poSelect, toPo } from "@/lib/customer-po/po";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
+import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
 import { dayOf } from "@/lib/quotations/dates";
 import type { QuotationDoc } from "@/lib/quotations/document";
+import { splitLines } from "@/lib/quotations/text";
 import { getSalesSettings, getSiteSettings } from "@/lib/settings";
 import type { DeliveryStatus } from "../../../generated/prisma/enums";
 import { serialList } from "./form";
@@ -19,6 +22,8 @@ export type DeliveryDoc = {
   orderId: string;
   orderNumber: string;
   quotation: { id: string; number: string } | null;
+  /** The customer's purchase order this delivery is against. */
+  po: PoRef | null;
   customerId: string | null;
   shipTo: {
     name: string;
@@ -29,6 +34,8 @@ export type DeliveryDoc = {
   method: string | null;
   trackingRef: string | null;
   notes: string | null;
+  /** Extra accessories supplied with this delivery. */
+  accessories: string[];
   dispatchedAt: Date | null;
   deliveredAt: Date | null;
   receivedBy: string | null;
@@ -39,6 +46,7 @@ export type DeliveryDoc = {
     brand: string | null;
     unit: string | null;
     quantity: number;
+    includes: string[];
     serials: string[];
   }[];
   units: number;
@@ -46,6 +54,7 @@ export type DeliveryDoc = {
   createdAt: Date;
   deliveryNote: string;
   pad: QuotationDoc["pad"];
+  letterhead: QuotationDoc["letterhead"];
   seller: QuotationDoc["seller"];
 };
 
@@ -58,7 +67,9 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
         order: {
           select: {
             number: true,
-            quotation: { select: { id: true, number: true } },
+            quotation: {
+              select: { id: true, number: true, customerPo: poSelect },
+            },
           },
         },
         createdBy: signerSelect,
@@ -68,7 +79,7 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     getSalesSettings(),
     prisma.siteSettings.findUnique({
       where: { id: 1 },
-      select: { padTopMm: true, padBottomMm: true },
+      select: { padTopMm: true, padBottomMm: true, letterheadUrl: true },
     }),
   ]);
   if (!d) return null;
@@ -81,6 +92,7 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     orderId: d.orderId,
     orderNumber: d.order.number,
     quotation: d.order.quotation,
+    po: toPo(d.order.quotation?.customerPo),
     customerId: d.customerId,
     shipTo: {
       name: d.name,
@@ -91,6 +103,7 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     method: d.method,
     trackingRef: d.trackingRef,
     notes: d.notes,
+    accessories: splitLines(d.accessories),
     dispatchedAt: d.dispatchedAt,
     deliveredAt: d.deliveredAt,
     receivedBy: d.receivedBy,
@@ -101,6 +114,7 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
       brand: i.brand,
       unit: i.unit,
       quantity: i.quantity,
+      includes: splitLines(i.inTheBox),
       serials: serialList(i.serials ?? ""),
     })),
     units: d.items.reduce((n, i) => n + i.quantity, 0),
@@ -108,6 +122,9 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     createdAt: d.createdAt,
     deliveryNote: sales.deliveryNote,
     pad: { topMm: pad?.padTopMm ?? 45, bottomMm: pad?.padBottomMm ?? 25 },
+    letterhead: pad?.letterheadUrl
+      ? letterheadImageUrl(pad.letterheadUrl)
+      : null,
     seller: {
       name: company.legalName || siteConfig.name,
       address: contact.address,
@@ -122,4 +139,4 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
 
 /** "SIRC-Challan-DC-00001.pdf" */
 export const deliveryFileName = (number: string, pad = false) =>
-  `SIRC-Challan-${number}${pad ? "-pad" : ""}.pdf`;
+  `SIRC-Challan-${number}${pad ? "-without-pad" : ""}.pdf`;

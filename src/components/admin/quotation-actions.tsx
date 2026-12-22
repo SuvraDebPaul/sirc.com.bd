@@ -5,6 +5,7 @@
 
 import {
   Check,
+  ClipboardCheck,
   CopyPlus,
   Download,
   Link2,
@@ -16,7 +17,14 @@ import {
   ThumbsUp,
   Trash2,
 } from "lucide-react";
-import { useActionState, useId, useState, useTransition } from "react";
+import Link from "next/link";
+import {
+  startTransition,
+  useActionState,
+  useId,
+  useState,
+  useTransition,
+} from "react";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { deliveryAreas, districts } from "@/config/commerce";
 import type { AdminActionState } from "@/lib/admin/actions";
@@ -33,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { useConfirm } from "./confirm-dialog";
 import { DeleteDialog, Field } from "./content-form-parts";
 import { Dialog } from "./dialog";
+import { PoFields, usePoFile } from "./po-forms";
 import { area, btn, input, primary } from "./styles";
 
 function ErrorLine({ error }: { error?: string | null }) {
@@ -303,6 +312,7 @@ export function ConvertToOrder({
   total,
   address,
   district,
+  editHref,
 }: {
   id: string;
   /** Formatted, for the dialog text. */
@@ -310,17 +320,27 @@ export function ConvertToOrder({
   address: string;
   /** Best guess from the customer's details, if it's a district name. */
   district: string;
+  /** The quotation's editor, while it can still be changed to match the PO. */
+  editHref: string | null;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"po" | "plain" | null>(null);
   return (
-    <>
+    <div className="space-y-2">
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpen("po")}
         className={cn(primary, "w-full")}
       >
+        <ClipboardCheck className="size-4" aria-hidden="true" />
+        Receive PO
+      </button>
+      <button
+        type="button"
+        onClick={() => setOpen("plain")}
+        className={cn(btn, "w-full")}
+      >
         <ShoppingBag className="size-4" aria-hidden="true" />
-        Turn into order
+        Order without a PO
       </button>
       {open ? (
         <ConvertDialog
@@ -328,10 +348,12 @@ export function ConvertToOrder({
           total={total}
           address={address}
           district={district}
-          onClose={() => setOpen(false)}
+          editHref={editHref}
+          withPo={open === "po"}
+          onClose={() => setOpen(null)}
         />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -340,19 +362,25 @@ function ConvertDialog({
   total,
   address,
   district,
+  editHref,
+  withPo,
   onClose,
 }: {
   id: string;
   total: string;
   address: string;
   district: string;
+  editHref: string | null;
+  withPo: boolean;
   onClose: () => void;
 }) {
   const uid = useId();
-  const [state, action, pending] = useActionState<QuotationSaveState, FormData>(
-    convertQuotationToOrder,
-    {},
-  );
+  const upload = usePoFile();
+  const [state, action, converting] = useActionState<
+    QuotationSaveState,
+    FormData
+  >(convertQuotationToOrder, {});
+  const pending = converting || Boolean(upload.status);
   const errors = state.fieldErrors ?? {};
   const [chosenDistrict, setChosenDistrict] = useState(
     (districts as readonly string[]).includes(district) ? district : "",
@@ -363,12 +391,44 @@ function ConvertDialog({
   const [zone, setZone] = useState<string | null>(null);
   return (
     <Dialog
-      title="Turn into an order"
-      description={`A confirmed cash-on-delivery order for ${total}, at the quoted prices. The customer gets an email if they have one.`}
+      title={withPo ? "Receive purchase order" : "Order without a PO"}
+      description={`Creates a confirmed sales order for ${total}, at the quoted prices. The customer gets an email if they have one.`}
       onClose={onClose}
     >
-      <form action={action} className="space-y-4">
+      <form
+        noValidate
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (pending) return;
+          const data = new FormData(e.currentTarget);
+          if (await upload.addTo(data)) startTransition(() => action(data));
+        }}
+        className="space-y-4"
+      >
         <input type="hidden" name="id" value={id} />
+        {withPo ? (
+          <>
+            <input type="hidden" name="withPo" value="1" />
+            <p className="rounded-lg border border-amber-500/30 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Check the PO against this quotation first: same items, quantities
+              and total ({total}).
+              {editHref ? (
+                <>
+                  {" "}
+                  If they changed something,{" "}
+                  <Link
+                    href={editHref}
+                    className="font-semibold underline underline-offset-2"
+                  >
+                    edit the quotation
+                  </Link>{" "}
+                  to match, then receive the PO.
+                </>
+              ) : null}
+            </p>
+            <PoFields uid={uid} errors={errors} upload={upload} />
+          </>
+        ) : null}
         <Field
           id={`${uid}-address`}
           label="Delivery address"
@@ -452,7 +512,7 @@ function ConvertDialog({
             ) : (
               <ShoppingBag className="size-4" aria-hidden="true" />
             )}
-            Create order
+            {withPo ? "Save PO and create order" : "Create order"}
           </button>
         </div>
       </form>

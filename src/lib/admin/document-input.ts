@@ -74,6 +74,8 @@ export const lineSchema = z.object({
 
 /** Fields every priced document has: who it's for, the lines, the money, notes and terms. */
 export const docBaseSchema = z.object({
+  /** The customer picked in the editor; null links (or adds) one by mobile number. */
+  customerId: z.string().uuid().nullable(),
   name: z
     .string()
     .trim()

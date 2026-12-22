@@ -194,6 +194,6 @@ export async function loadQuotationDoc(
   };
 }
 
-/** "SIRC-Quotation-QT-0011025.pdf", "…-pad.pdf" for the print-on-pad version. */
+/** "SIRC-Quotation-QT-0011025.pdf", "…-without-pad.pdf" for printing on the pre-printed pad. */
 export const quotationFileName = (number: string, pad = false) =>
-  `SIRC-Quotation-${number}${pad ? "-pad" : ""}.pdf`;
+  `SIRC-Quotation-${number}${pad ? "-without-pad" : ""}.pdf`;

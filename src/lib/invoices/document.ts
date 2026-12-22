@@ -5,6 +5,7 @@ import "server-only";
 import { siteConfig } from "@/config/site";
 import { formatPhone } from "@/lib/admin/format";
 import { paymentTermName } from "@/lib/admin/labels";
+import { type PoRef, poSelect, toPo } from "@/lib/customer-po/po";
 import { signerSelect, toSigner } from "@/lib/documents/signer";
 import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
@@ -38,6 +39,8 @@ export type InvoiceDoc = Omit<
   orderNumber: string | null;
   quotation: { id: string; number: string } | null;
   order: { id: string; number: string } | null;
+  /** The customer's purchase order it bills. */
+  po: PoRef | null;
   customerId: string;
   amountPaid: number;
   balance: number;
@@ -65,8 +68,14 @@ export async function loadInvoiceDoc(
         },
         createdBy: signerSelect,
         signedBy: signerSelect,
-        quotation: { select: { id: true, number: true } },
-        order: { select: { id: true, number: true } },
+        quotation: { select: { id: true, number: true, customerPo: poSelect } },
+        order: {
+          select: {
+            id: true,
+            number: true,
+            quotation: { select: { customerPo: poSelect } },
+          },
+        },
         allocations: {
           orderBy: { payment: { date: "asc" } },
           select: {
@@ -103,6 +112,7 @@ export async function loadInvoiceDoc(
     orderNumber: inv.orderNumber,
     quotation: inv.quotation,
     order: inv.order,
+    po: toPo(inv.quotation?.customerPo ?? inv.order?.quotation?.customerPo),
     customerId: inv.customerId,
     publicToken: inv.publicToken,
     sentAt: inv.sentAt,
@@ -177,6 +187,9 @@ export async function loadInvoiceDoc(
 /** The invoice in the shared PDF layout. */
 export const invoicePrintDoc = (inv: InvoiceDoc): PrintDoc => ({
   ...inv,
+  // Invoices don't print these; the contact goes under the company name
+  attention: null,
+  subject: null,
   kind: "Invoice",
   forLabel: "Bill To",
   dates: [
@@ -191,6 +204,6 @@ export const invoicePrintDoc = (inv: InvoiceDoc): PrintDoc => ({
   paid: inv.amountPaid,
 });
 
-/** "SIRC-Invoice-INV-000012.pdf", "…-pad.pdf" for the print-on-pad version. */
+/** "SIRC-Invoice-INV-000012.pdf", "…-without-pad.pdf" for printing on the pre-printed pad. */
 export const invoiceFileName = (number: string, pad = false) =>
-  `SIRC-Invoice-${number}${pad ? "-pad" : ""}.pdf`;
+  `SIRC-Invoice-${number}${pad ? "-without-pad" : ""}.pdf`;

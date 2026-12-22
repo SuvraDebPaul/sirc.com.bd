@@ -14,6 +14,7 @@ import {
   phoneField,
 } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
+import { type QuoteContact, toContact } from "@/lib/quotations/contacts";
 import { formatDay } from "@/lib/quotations/dates";
 import type { AdminActionState } from "./actions";
 import { logActivity } from "./activity-log";
@@ -21,6 +22,8 @@ import { dhakaDayStart } from "./dhaka";
 
 export type CustomerFormState = AdminActionState & {
   fieldErrors?: Record<string, string>;
+  /** The contact person just saved, for the quotation editor. */
+  contact?: QuoteContact;
 };
 
 const idSchema = z.string().uuid();
@@ -234,6 +237,7 @@ export async function saveContact(
     phone: v.phone ?? null,
     email: v.email ?? null,
   };
+  let savedId = contactId;
   if (contactId) {
     const { count } = await prisma.customerContact.updateMany({
       where: { id: contactId, customerId: customerId.data },
@@ -245,9 +249,11 @@ export async function saveContact(
       where: { id: customerId.data },
     });
     if (!exists) return { error: "This customer no longer exists." };
-    await prisma.customerContact.create({
+    const created = await prisma.customerContact.create({
       data: { ...data, customerId: customerId.data },
+      select: { id: true },
     });
+    savedId = created.id;
   }
   await logActivity(
     "CUSTOMER",
@@ -257,7 +263,7 @@ export async function saveContact(
     `${contactId ? "Updated" : "Added"} contact person ${v.name}`,
   );
   refresh();
-  return { ok: true };
+  return { ok: true, contact: toContact({ ...data, id: savedId }) };
 }
 
 /** Admins only, like every other delete. */

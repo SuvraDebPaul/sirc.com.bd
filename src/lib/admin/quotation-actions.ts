@@ -16,6 +16,7 @@ import { isUniqueClash } from "@/lib/forms/request-info";
 import { emailOrderStatus, emailQuotation, sendLater } from "@/lib/mail/alerts";
 import { mailConfigured } from "@/lib/mail/send";
 import { prisma } from "@/lib/prisma";
+import { contactSelect, contactsOf } from "@/lib/quotations/contacts";
 import { addDays, dhakaToday } from "@/lib/quotations/dates";
 import { loadQuotationDoc } from "@/lib/quotations/document";
 import {
@@ -41,10 +42,10 @@ import {
   parsePayload,
 } from "./document-input";
 import { formatPhone } from "./format";
-import { leadStatusName } from "./labels";
+import { leadStatusName, quotationEditable } from "./labels";
 import { nextDocumentNumber } from "./numbering";
+import { type PoData, poNumberTaken, readPoForm } from "./po-input";
 import { productTextWhere } from "./product-search";
-import { attentionOptions, attentionSelect } from "./quotations";
 
 export type QuotationSaveState = DocSaveState;
 
@@ -174,16 +175,13 @@ export async function searchCustomersForQuote(
     orderBy: { lastSeenAt: "desc" },
     take: term ? 12 : 8,
     select: {
-      ...attentionSelect,
+      ...contactSelect,
       id: true,
-      phone: true,
-      email: true,
       city: true,
       paymentTermDays: true,
     },
   });
   return rows.map((c) => {
-    const options = attentionOptions(c);
     return {
       id: c.id,
       label: c.company || c.name,
@@ -192,7 +190,7 @@ export async function searchCustomersForQuote(
       phone: formatPhone(c.phone),
       email: c.email ?? "",
       address: c.address ?? c.city ?? "",
-      attentionOptions: options,
+      contacts: contactsOf(c),
       paymentTermDays: c.paymentTermDays,
     };
   });
@@ -217,12 +215,10 @@ export async function saveQuotation(
   const items = await docItems(v.lines);
   const signedById = await activeSigner(v.signedById);
 
-  const customerId = await linkCustomer({
-    phone: v.phone,
-    name: v.name,
-    company: v.company,
-    email: v.email,
-  });
+  const customerId = await linkCustomer(
+    { phone: v.phone, name: v.name, company: v.company, email: v.email },
+    v.customerId,
+  );
   const data = {
     customerId,
     name: v.name,
@@ -247,19 +243,30 @@ export async function saveQuotation(
   if (v.id) {
     const current = await prisma.quotation.findUnique({
       where: { id: v.id },
-      select: { status: true, total: true },
+      select: {
+        status: true,
+        total: true,
+        orderId: true,
+        _count: { select: { invoices: true } },
+      },
     });
     if (!current) return { error: "This quotation no longer exists." };
-    if (current.status !== "DRAFT" && current.status !== "SENT")
+    if (!quotationEditable(current))
       return {
         error:
-          "Accepted and declined quotations can't be changed. Make a copy to revise it.",
+          "Ordered, invoiced and declined quotations can't be changed. Make a copy to revise it.",
       };
+    // Changed to match their PO: what they accepted before no longer stands
+    const reopened = current.status === "ACCEPTED";
     await prisma.$transaction([
       prisma.quotationItem.deleteMany({ where: { quotationId: v.id } }),
       prisma.quotation.update({
         where: { id: v.id },
-        data: { ...data, items: { create: items } },
+        data: {
+          ...data,
+          ...(reopened ? { status: "SENT", acceptedAt: null } : {}),
+          items: { create: items },
+        },
       }),
     ]);
     await logActivity(
@@ -267,9 +274,11 @@ export async function saveQuotation(
       v.id,
       staff.id,
       "edited",
-      current.status === "SENT"
-        ? "Changed after sending: the customer's link shows the new version"
-        : "Edited the draft",
+      reopened
+        ? "Changed after it was accepted: waiting for their PO or a new go-ahead"
+        : current.status === "SENT"
+          ? "Changed after sending: the customer's link shows the new version"
+          : "Edited the draft",
     );
     redirect(`/admin/quotations/${v.id}?saved=1`);
   }
@@ -505,6 +514,10 @@ const orderSchema = z
       });
   });
 
+/**
+ * "Receive PO" (withPo=1: records the customer's purchase order and creates the sales order
+ * together) and "Order without a PO".
+ */
 export async function convertQuotationToOrder(
   _prev: QuotationSaveState,
   formData: FormData,
@@ -518,11 +531,18 @@ export async function convertQuotationToOrder(
       ]),
     ),
   );
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues)
+  // Checked with the address fields, so every mistake shows at once
+  const poForm = formData.get("withPo") === "1" ? readPoForm(formData) : null;
+  const poFailed = poForm && !("po" in poForm) ? poForm : null;
+  const po: PoData | null = poForm && "po" in poForm ? poForm.po : null;
+  if (!parsed.success || poFailed) {
+    const fieldErrors: Record<string, string> = { ...poFailed?.fieldErrors };
+    for (const issue of parsed.error?.issues ?? [])
       fieldErrors[String(issue.path[0])] ??= issue.message;
-    return { error: "Please fix the highlighted fields.", fieldErrors };
+    return {
+      error: poFailed?.error ?? "Please fix the highlighted fields.",
+      fieldErrors,
+    };
   }
   const v = parsed.data;
   const q = await prisma.quotation.findUnique({
@@ -533,6 +553,10 @@ export async function convertQuotationToOrder(
   if (q.orderId) return { error: "This quotation is already an order." };
   if (q.status !== "SENT" && q.status !== "ACCEPTED" && q.status !== "INVOICED")
     return { error: "Only sent or accepted quotations can become orders." };
+  if (po) {
+    const taken = await poNumberTaken(q.customerId, po.number, q.id);
+    if (taken) return taken;
+  }
 
   let order: { id: string; number: string } | null = null;
   for (let attempt = 0; attempt < 3 && !order; attempt++) {
@@ -581,6 +605,17 @@ export async function convertQuotationToOrder(
           },
         });
         if (!count) throw new Error("already-converted");
+        if (po)
+          await tx.customerPo.upsert({
+            where: { quotationId: q.id },
+            create: {
+              ...po,
+              quotationId: q.id,
+              customerId: q.customerId,
+              receivedById: staff.id,
+            },
+            update: po,
+          });
         return created;
       });
     } catch (e) {
@@ -590,6 +625,7 @@ export async function convertQuotationToOrder(
     }
   }
   if (!order) return { error: "Couldn't create the order. Please try again." };
+  const against = po ? `, purchase order ${po.number}` : "";
 
   await prisma.customer.update({
     where: { id: q.customerId },
@@ -603,21 +639,21 @@ export async function convertQuotationToOrder(
     order.id,
     staff.id,
     "order",
-    `Created from quotation ${q.number}`,
+    `Created from quotation ${q.number}${against}`,
   );
   await logActivity(
     "QUOTATION",
     q.id,
     staff.id,
     "order",
-    `Turned into order ${order.number}`,
+    `Turned into order ${order.number}${against}`,
   );
   await logActivity(
     "CUSTOMER",
     q.customerId,
     staff.id,
     "order",
-    `Order ${order.number} from quotation ${q.number}`,
+    `Order ${order.number} from quotation ${q.number}${against}`,
   );
   await advanceLead(q.quoteRequestId, "WON", staff.id);
   const orderId = order.id;

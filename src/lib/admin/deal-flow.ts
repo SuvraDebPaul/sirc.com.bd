@@ -1,11 +1,13 @@
 // src/lib/admin/deal-flow.ts
 // One deal from first contact to money in the bank:
-//   quote request → quotation(s) → sales order(s) → delivery challans → invoices → payments.
+//   lead → quotation(s) → customer's PO → sales order(s) → delivery challans → invoices →
+//   payments.
 // Start from any document and this finds the rest, works out which steps are done and
-// what to do next. Website orders (no request or quotation) start at the order.
+// what to do next. Website orders (no lead or quotation) only have the last four steps.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { formatDay } from "@/lib/quotations/dates";
 import type {
   DeliveryStatus,
   InvoiceStatus,
@@ -47,6 +49,7 @@ export type FlowDoc = {
 export type FlowStepKey =
   | "request"
   | "quotation"
+  | "po"
   | "order"
   | "delivery"
   | "invoice"
@@ -138,6 +141,21 @@ export async function getDealFlow(
         validUntil: true,
         total: true,
         orderId: true,
+        customerPo: {
+          select: {
+            id: true,
+            number: true,
+            date: true,
+            payments: {
+              select: {
+                id: true,
+                number: true,
+                amount: true,
+                allocations: { select: { amount: true } },
+              },
+            },
+          },
+        },
       },
     }),
   ]);
@@ -212,6 +230,19 @@ export async function getDealFlow(
   const orderTotal = liveOrders.reduce((n, o) => n + o.total, 0);
   const paid = liveInvoices.reduce((n, i) => n + i.amountPaid, 0);
   const due = invoiced - paid;
+  const pos = quotations.flatMap((q) =>
+    q.customerPo ? [{ ...q.customerPo, quotationId: q.id }] : [],
+  );
+  // Paid against a PO and not used on an invoice yet
+  const advances = pos
+    .flatMap((po) => po.payments)
+    .map((p) => ({
+      id: p.id,
+      number: p.number,
+      amount: p.amount - p.allocations.reduce((n, a) => n + a.amount, 0),
+    }))
+    .filter((p) => p.amount > 0);
+  const advance = advances.reduce((n, p) => n + p.amount, 0);
   const quoteReady = quotations.filter((q) =>
     (["SENT", "ACCEPTED", "INVOICED"] as QuotationStatus[]).includes(q.status),
   );
@@ -275,6 +306,33 @@ export async function getDealFlow(
     }),
   };
 
+  const poStep: FlowStep = {
+    key: "po",
+    title: "Customer PO",
+    state: pos.length
+      ? "done"
+      : liveOrders.length
+        ? "skipped"
+        : quoteReady.length
+          ? "active"
+          : "todo",
+    summary: pos.length
+      ? `Dated ${pos.map((po) => formatDay(po.date)).join(", ")}`
+      : liveOrders.length
+        ? "Ordered without a PO"
+        : quoteReady.length
+          ? "Waiting for their PO"
+          : "After the quotation",
+    docs: pos.map((po) => ({
+      id: po.id,
+      number: po.number,
+      href: `/admin/quotations/${po.quotationId}#po`,
+      status: "ACCEPTED",
+      statusLabel: "PO",
+      current: false,
+    })),
+  };
+
   const orderStep: FlowStep = {
     key: "order",
     title: "Sales order",
@@ -282,8 +340,8 @@ export async function getDealFlow(
     summary: liveOrders.length
       ? money(orderTotal)
       : quoteReady.length
-        ? "Waiting for the customer's go-ahead"
-        : "After the quotation",
+        ? "Made when the PO is received"
+        : "After the PO",
     docs: orders.map((o) => ({
       id: o.id,
       number: o.number,
@@ -358,15 +416,28 @@ export async function getDealFlow(
       p.amount += a.amount;
       payments.set(p.id, p);
     }
+  for (const a of advances) {
+    const p = payments.get(a.id) ?? { ...a, amount: 0 };
+    p.amount += a.amount;
+    payments.set(p.id, p);
+  }
   const paymentStep: FlowStep = {
     key: "payment",
     title: "Payment",
-    state: !liveInvoices.length ? "todo" : due <= 0 ? "done" : "active",
+    state: !liveInvoices.length
+      ? advance
+        ? "active"
+        : "todo"
+      : due <= 0
+        ? "done"
+        : "active",
     summary: !liveInvoices.length
-      ? "After the invoice"
+      ? advance
+        ? `${money(advance)} advance received`
+        : "After the invoice"
       : due <= 0
         ? `${money(paid)} received in full`
-        : `${money(paid)} received · ${money(due)} due`,
+        : `${money(paid)} received · ${money(due)} due${advance ? ` · ${money(advance)} advance to apply` : ""}`,
     docs: [...payments.values()].map((p) => ({
       id: p.id,
       number: p.number,
@@ -400,7 +471,7 @@ export async function getDealFlow(
   const convertible = [...quoteReady].reverse().find((q) => !q.orderId);
   if (convertible && !liveOrders.length)
     actions.push({
-      label: `Convert ${convertible.number} to sales order`,
+      label: `Receive PO for ${convertible.number}`,
       href: `/admin/quotations/${convertible.id}#convert`,
       primary: true,
     });
@@ -440,6 +511,12 @@ export async function getDealFlow(
   const unpaid = liveInvoices.find(
     (i) => i.status !== "DRAFT" && i.total > i.amountPaid,
   );
+  if (advances.length && liveInvoices.some((i) => i.total > i.amountPaid))
+    actions.push({
+      label: `Apply advance ${advances[0].number} to the invoice`,
+      href: `/admin/payments/${advances[0].id}/edit`,
+      primary: !actions.some((a) => a.primary),
+    });
   if (unpaid)
     actions.push({
       label: `Record payment for ${unpaid.number}`,
@@ -453,15 +530,12 @@ export async function getDealFlow(
       href: `/admin/invoices/${draftInvoice.id}`,
     });
 
+  const fulfilment = [orderStep, deliveryStep, invoiceStep, paymentStep];
+  const website = !lead && !quotations.length && orders.length > 0;
   return {
-    steps: [
-      request,
-      quotationStep,
-      orderStep,
-      deliveryStep,
-      invoiceStep,
-      paymentStep,
-    ],
+    steps: website
+      ? fulfilment
+      : [request, quotationStep, poStep, ...fulfilment],
     actions: actions.slice(0, 4),
   };
 }

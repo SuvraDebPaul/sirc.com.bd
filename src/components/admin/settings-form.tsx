@@ -871,9 +871,10 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
             <legend className="px-1 text-sm font-semibold">Letterhead</legend>
             <LetterheadEditor url={values.sales.letterheadUrl} />
             <p className="text-sm text-muted-foreground sm:col-span-2">
-              Space kept clear of the letterhead’s header and footer, on both
-              PDFs. “Pad print” leaves the letterhead out, for paper that
-              already has it printed. Measure your pad’s header and footer.
+              Space kept clear of the letterhead’s header and footer, on every
+              PDF (quotation, invoice, money receipt, challan). “PDF without
+              pad” leaves the letterhead out, for paper that already has it
+              printed. Measure your pad’s header and footer.
             </p>
             {text(
               "padTopMm",

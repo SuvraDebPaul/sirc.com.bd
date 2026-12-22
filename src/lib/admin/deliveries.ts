@@ -37,6 +37,15 @@ export async function listDeliveries(params: {
           OR: [
             { number: { contains: term.toUpperCase() } },
             { order: { number: { contains: term.toUpperCase() } } },
+            {
+              order: {
+                quotation: {
+                  customerPo: {
+                    number: { contains: term, mode: "insensitive" },
+                  },
+                },
+              },
+            },
             { trackingRef: { contains: term, mode: "insensitive" } },
             { name: { contains: term, mode: "insensitive" } },
             { company: { contains: term, mode: "insensitive" } },
@@ -176,6 +185,7 @@ export async function newDeliveryValues(
     method: sales.deliveryMethods[0] ?? "",
     trackingRef: "",
     notes: "",
+    accessories: "",
     lines: lines.map((l) => ({
       orderItemId: l.orderItemId,
       name: l.name,
@@ -185,6 +195,7 @@ export async function newDeliveryValues(
       ordered: l.ordered,
       delivered: l.delivered,
       quantity: Math.max(0, l.ordered - l.delivered),
+      inTheBox: l.inTheBox,
       serials: "",
     })),
     methods: sales.deliveryMethods,
@@ -225,6 +236,7 @@ export async function deliveryFormValues(
     method: d.method ?? "",
     trackingRef: d.trackingRef ?? "",
     notes: d.notes ?? "",
+    accessories: d.accessories ?? "",
     lines: lines.map((l) => {
       const mine = d.items.find((i) => i.orderItemId === l.orderItemId);
       return {
@@ -236,6 +248,7 @@ export async function deliveryFormValues(
         ordered: l.ordered,
         delivered: l.delivered,
         quantity: mine?.quantity ?? 0,
+        inTheBox: mine ? (mine.inTheBox ?? "") : l.inTheBox,
         serials: mine?.serials ?? "",
       };
     }),
