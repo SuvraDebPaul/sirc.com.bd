@@ -10,8 +10,19 @@ import {
   type SocialKey,
 } from "@/config/site";
 import { requireAdmin } from "@/lib/auth/session";
+import { mailConfigured } from "@/lib/mail/send";
 import { prisma } from "@/lib/prisma";
-import { companyFromRow, deliveryFromRow, socialFromRow } from "@/lib/settings";
+import {
+  companyFromRow,
+  deliveryFromRow,
+  type SalesSettings,
+  salesFromRow,
+  socialFromRow,
+} from "@/lib/settings";
+import { listMoneyAccounts, type MoneyAccountRow } from "./money-accounts";
+import { peekDocumentCounter } from "./numbering";
+
+type Counter = Awaited<ReturnType<typeof peekDocumentCounter>>;
 
 export type SettingsValues = {
   phone: string;
@@ -22,6 +33,20 @@ export type SettingsValues = {
   delivery: DeliverySettings;
   social: Record<SocialKey, string>;
   company: CompanyDetails;
+  sales: SalesSettings;
+  /** Quotation numbering: the next number and how it's written. */
+  invoiceCounter: Counter;
+  paymentCounter: Counter;
+  deliveryCounter: Counter;
+  quoteCounter: {
+    prefix: string;
+    next: number;
+    digits: number;
+    preview: string;
+  };
+  moneyAccounts: MoneyAccountRow[];
+  /** Whether the server can send email (SMTP settings present). */
+  mailReady: boolean;
   updatedAt: Date | null;
   updatedBy: string | null;
 };
@@ -37,6 +62,13 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
       delivery: defaultDelivery,
       social: socialFromRow(null),
       company: defaultCompany,
+      sales: salesFromRow(null),
+      quoteCounter: await peekDocumentCounter("quotation"),
+      invoiceCounter: await peekDocumentCounter("invoice"),
+      paymentCounter: await peekDocumentCounter("payment"),
+      deliveryCounter: await peekDocumentCounter("delivery"),
+      moneyAccounts: await listMoneyAccounts(),
+      mailReady: mailConfigured(),
       updatedAt: null,
       updatedBy: null,
     };
@@ -56,6 +88,13 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
     delivery: deliveryFromRow(row),
     social: socialFromRow(row),
     company: companyFromRow(row),
+    sales: salesFromRow(row),
+    quoteCounter: await peekDocumentCounter("quotation"),
+    invoiceCounter: await peekDocumentCounter("invoice"),
+    paymentCounter: await peekDocumentCounter("payment"),
+    deliveryCounter: await peekDocumentCounter("delivery"),
+    moneyAccounts: await listMoneyAccounts(),
+    mailReady: mailConfigured(),
     updatedAt: row.updatedAt,
     updatedBy: editor?.name ?? null,
   };

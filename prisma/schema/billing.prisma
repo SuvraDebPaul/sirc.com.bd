@@ -1,0 +1,179 @@
+// Invoices, payments received (with money receipts) and the money accounts payments go into.
+// Amounts are whole taka, like orders and quotations.
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
+/// A bill to a customer. Made from scratch, from a quotation or from an order; payments are
+/// applied to it through PaymentAllocation. "Overdue" isn't stored: it's an unpaid invoice
+/// past its due date.
+model Invoice {
+  id     String        @id @default(uuid(7))
+  /// e.g. INV-000012 (continues from Zoho).
+  number String        @unique
+  status InvoiceStatus @default(DRAFT)
+
+  customerId  String
+  customer    Customer   @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  quotationId String?
+  quotation   Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+  orderId     String?
+  order       Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  /// "Order Number" on the invoice: our quotation number or the customer's PO.
+  orderNumber String?
+
+  // Bill to (copied from the customer, can differ per invoice)
+  name      String
+  company   String?
+  phone     String
+  email     String?
+  address   String?
+  attention String?
+  subject   String?
+
+  invoiceDate     DateTime @db.Date
+  /// Days to pay; -1 = end of the month, -2 = end of next month.
+  paymentTermDays Int      @default(0)
+  dueDate         DateTime @db.Date
+
+  items InvoiceItem[]
+
+  subtotal        Int
+  discount        Int     @default(0)
+  discountPercent Float?
+  deliveryFee     Int     @default(0)
+  adjustment      Int     @default(0)
+  adjustmentLabel String?
+  vatPercent      Float   @default(0)
+  vatAmount       Int     @default(0)
+  aitPercent      Float   @default(0)
+  aitAmount       Int     @default(0)
+  total           Int
+  /// Sum of the payments applied (kept in step by the payment actions).
+  amountPaid      Int     @default(0)
+
+  notes String?
+  terms String?
+
+  publicToken String    @unique
+  sentAt      DateTime?
+  voidedAt    DateTime?
+
+  createdById String?
+  createdBy   Staff?  @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  signedById  String?
+  signedBy    Staff?  @relation("InvoiceSigner", fields: [signedById], references: [id], onDelete: SetNull)
+
+  allocations PaymentAllocation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([quotationId])
+  @@index([orderId])
+  @@index([status, dueDate])
+  @@index([invoiceDate])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id         String   @id @default(uuid(7))
+  invoiceId  String
+  invoice    Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  position   Int
+  name       String
+  imageUrl   String?
+  highlights String?
+  inTheBox   String?
+  model      String?
+  brand      String?
+  origin     String?
+  details    String?
+  unit       String?
+  quantity   Int
+  unitPrice  Int
+  lineTotal  Int
+  taxable    Boolean  @default(true)
+
+  @@index([invoiceId])
+  @@index([productId])
+  @@map("invoice_items")
+}
+
+enum MoneyAccountKind {
+  CASH
+  BANK
+  MOBILE
+}
+
+/// Where received money goes: cash in hand, a bank account, bKash/Nagad. Never deleted once
+/// used (deactivate instead), so past receipts keep their account.
+model MoneyAccount {
+  id       String           @id @default(uuid(7))
+  name     String           @unique
+  kind     MoneyAccountKind @default(BANK)
+  /// Account number, branch, wallet number: shown to staff only.
+  details  String?
+  isActive Boolean          @default(true)
+  position Int              @default(0)
+
+  payments PaymentReceived[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("money_accounts")
+}
+
+/// Money received from a customer; its number is the money receipt number. Applied to one or
+/// more of the customer's invoices; anything not applied is an advance (unused credit).
+model PaymentReceived {
+  id          String        @id @default(uuid(7))
+  number      String        @unique
+  customerId  String
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  date        DateTime      @db.Date
+  amount      Int
+  /// Deducted by the bank; the customer still paid `amount`.
+  bankCharges Int           @default(0)
+  /// "Cash", "Cheque", "Bank transfer", "bKash"… (choices in Settings).
+  mode        String
+  accountId   String?
+  account     MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  /// Cheque, transfer or transaction number.
+  reference   String?
+  notes       String?
+
+  allocations PaymentAllocation[]
+
+  recordedById String?
+  recordedBy   Staff?  @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([date])
+  @@map("payments_received")
+}
+
+model PaymentAllocation {
+  id        String          @id @default(uuid(7))
+  paymentId String
+  payment   PaymentReceived @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoiceId String
+  invoice   Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount    Int
+
+  @@unique([paymentId, invoiceId])
+  @@index([invoiceId])
+  @@map("payment_allocations")
+}

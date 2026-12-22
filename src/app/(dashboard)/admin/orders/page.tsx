@@ -18,7 +18,7 @@ import { orderStatuses, orderStatusName } from "@/lib/admin/labels";
 import { listOrders } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
 
-export const metadata: Metadata = { title: "Orders" };
+export const metadata: Metadata = { title: "Sales orders" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -49,8 +49,8 @@ async function OrdersView({ searchParams }: Props) {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         section="/admin/orders"
-        title="Orders"
-        description="Cash-on-delivery orders placed on the website."
+        title="Sales orders"
+        description="Orders placed on the website and orders made from accepted quotations."
       />
 
       <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">

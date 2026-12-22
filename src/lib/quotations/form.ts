@@ -1,0 +1,177 @@
+// src/lib/quotations/form.ts
+// What the quotation editor works with. Plain types and helpers, safe in client code.
+
+export type QuotationLineInput = {
+  /** Stable key for the editor's list (not stored). */
+  key: string;
+  productId: string | null;
+  name: string;
+  imageUrl: string;
+  /** One point per line. */
+  highlights: string;
+  /** One item per line. */
+  inTheBox: string;
+  model: string;
+  brand: string;
+  origin: string;
+  /** Anything else, e.g. "Problem: …". */
+  details: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  /** Whether VAT and AIT apply to this line. */
+  taxable: boolean;
+  /** Catalogue price when the line was added, shown as a hint. */
+  listPrice: number | null;
+};
+
+/** The parts of a line filled in from a catalogue product. */
+export type ProductLineFields = Pick<
+  QuotationLineInput,
+  "imageUrl" | "highlights" | "inTheBox" | "model" | "brand" | "origin"
+>;
+
+export type QuotationFormValues = {
+  /** Set when editing. */
+  id: string | null;
+  number: string | null;
+  status: "DRAFT" | "SENT" | "PARTIALLY_PAID" | null;
+  quoteRequestId: string | null;
+  requestRef: string | null;
+  /** The customer record this quotation is for, when known (shown, not saved: saving links by phone). */
+  customer: { id: string; label: string } | null;
+  name: string;
+  company: string;
+  phone: string;
+  email: string;
+  address: string;
+  /** "Kind attention": the contact person at the company. */
+  attention: string;
+  /** The customer's people, offered for "Kind attention" (not saved). */
+  attentionOptions: string[];
+  subject: string;
+  /** The customer's own reference (tender, enquiry or PO number). */
+  reference: string;
+  /** YYYY-MM-DD, the date printed on the quotation. */
+  quoteDate: string;
+  lines: QuotationLineInput[];
+  /** In taka; ignored when discountPercent is set. */
+  discount: number;
+  discountPercent: number | null;
+  deliveryFee: number;
+  adjustment: number;
+  adjustmentLabel: string;
+  vatPercent: number;
+  aitPercent: number;
+  /** YYYY-MM-DD */
+  validUntil: string;
+  deliveryTime: string;
+  warranty: string;
+  paymentTerms: string;
+  notes: string;
+  terms: string;
+  signedById: string | null;
+  /** Ready-made choices from Settings (not saved). */
+  choices: QuoteChoices;
+  /** Set when the editor is editing an invoice instead of a quotation. */
+  invoice?: InvoiceFields;
+};
+
+/** The invoice-only fields of the editor. */
+export type InvoiceFields = {
+  /** YYYY-MM-DD */
+  invoiceDate: string;
+  /** Days to pay; -1 end of the month, -2 end of next month. */
+  termDays: number;
+  /** YYYY-MM-DD; follows the date and terms until changed by hand. */
+  dueDate: string;
+  /** "Order Number": our quotation number or the customer's PO. */
+  orderNumber: string;
+  quotationId: string | null;
+  orderId: string | null;
+  /** Already paid (editing a part-paid invoice): the total can't go below it. */
+  amountPaid: number;
+};
+
+/** Delivery time, warranty and payment choices offered in the editor (from Settings). */
+export type QuoteChoices = {
+  delivery: string[];
+  warranty: string[];
+  payment: string[];
+};
+
+/** A customer found by the editor's customer picker. */
+export type QuoteCustomerHit = {
+  id: string;
+  /** Company, or the person's name for individuals. */
+  label: string;
+  name: string;
+  company: string;
+  phone: string;
+  email: string;
+  address: string;
+  attentionOptions: string[];
+  /** Their payment terms (days; -1/-2 end of this/next month). */
+  paymentTermDays: number;
+};
+
+/** Someone who can sign the quotation. */
+export type QuoteSigner = {
+  id: string;
+  name: string;
+  designation: string | null;
+};
+
+/** A product found by the editor's search. */
+export type QuoteProductHit = ProductLineFields & {
+  id: string;
+  name: string;
+  price: number | null;
+  sku: string | null;
+};
+
+/** What a catalogue product fills in on a quotation line (all editable afterwards). */
+export function productLineFields(p: {
+  model?: string | null;
+  brand?: { name: string } | null;
+  features?: string[];
+  includes?: string[];
+  countryOfOrigin?: string | null;
+  images?: { url: string }[];
+}): ProductLineFields {
+  return {
+    imageUrl: p.images?.[0]?.url ?? "",
+    highlights: (p.features ?? []).join("\n"),
+    inTheBox: (p.includes ?? []).join("\n"),
+    model: p.model ?? "",
+    brand: p.brand?.name ?? "",
+    origin: p.countryOfOrigin ?? "",
+  };
+}
+
+/** Prisma select for productLineFields. */
+export const productLineSelect = {
+  model: true,
+  features: true,
+  includes: true,
+  countryOfOrigin: true,
+  brand: { select: { name: true } },
+  images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true } },
+} as const;
+
+/**
+ * A small JPEG of a Cloudinary image for the PDF (which can't read WebP), padded square
+ * on white. Other addresses are returned unchanged.
+ */
+export function pdfThumbUrl(url: string) {
+  if (!/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(url))
+    return url;
+  return url
+    .replace(
+      "/image/upload/",
+      "/image/upload/c_pad,w_160,h_160,b_white,f_jpg,q_80/",
+    )
+    .replace(/\.(webp|png|avif|gif)(\?.*)?$/i, ".jpg");
+}
+
+export const MAX_QUOTE_LINES = 60;

@@ -36,6 +36,8 @@ export const UPLOAD_FOLDERS = {
   gallery: `${IMAGE_ROOT}/gallery`,
   brands: `${IMAGE_ROOT}/brands`,
   site: `${IMAGE_ROOT}/site`,
+  /** Staff profile pictures and signatures. */
+  staff: `${IMAGE_ROOT}/staff`,
 } as const;
 
 /** Formats Cloudinary will accept for uploads (signed, so the browser can't change it). */

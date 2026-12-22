@@ -27,3 +27,37 @@ export const shareImageUrl = (src: string) => {
   const i = src.indexOf(UPLOAD) + UPLOAD.length;
   return `${src.slice(0, i)}c_pad,b_white,w_1200,h_630,f_jpg,q_auto/${src.slice(i)}`;
 };
+
+/** A square, face-centred profile picture. Other URLs pass through. */
+export const avatarUrl = (src: string, size = 96) => {
+  if (!isCloudinaryUrl(src)) return src;
+  const i = src.indexOf(UPLOAD) + UPLOAD.length;
+  return `${src.slice(0, i)}c_fill,g_face,w_${size * 2},h_${size * 2},f_auto,q_auto/${src.slice(i)}`;
+};
+
+/**
+ * A signature for print: blank margins trimmed, as a PNG (the PDF renderer takes PNG/JPEG
+ * only, and PNG keeps a transparent background). Other URLs pass through.
+ */
+export const signatureImageUrl = (src: string) => {
+  if (!isCloudinaryUrl(src)) return src;
+  const i = src.indexOf(UPLOAD) + UPLOAD.length;
+  return `${src.slice(0, i)}e_trim:10/c_limit,h_200,w_600/f_png/${src.slice(i)}`.replace(
+    /\.(webp|avif|jpe?g|gif)(\?.*)?$/i,
+    ".png",
+  );
+};
+
+/**
+ * A full-page letterhead, padded to A4 on white, as a JPEG (the PDF renderer takes PNG/JPEG
+ * only). `width` 1654 is A4 at 200 dpi, sharp enough for print. Other URLs pass through.
+ */
+export const letterheadImageUrl = (src: string, width = 1654) => {
+  if (!isCloudinaryUrl(src)) return src;
+  const i = src.indexOf(UPLOAD) + UPLOAD.length;
+  const height = Math.round(width * Math.SQRT2);
+  return `${src.slice(0, i)}c_pad,b_white,w_${width},h_${height},f_jpg,q_85/${src.slice(i)}`.replace(
+    /\.(webp|avif|png|gif)(\?.*)?$/i,
+    ".jpg",
+  );
+};

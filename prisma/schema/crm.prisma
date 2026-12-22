@@ -18,6 +18,19 @@ enum LeadKind {
   GENERAL
 }
 
+/// Where a lead came from. Website requests are WEBSITE; staff log the rest by hand.
+enum LeadSource {
+  WEBSITE
+  PHONE
+  WHATSAPP
+  EMAIL
+  WALK_IN
+  COLD_VISIT
+  REFERRAL
+  EXHIBITION
+  OTHER
+}
+
 enum ContactPreference {
   WHATSAPP
   PHONE
@@ -47,18 +60,35 @@ model QuoteRequest {
   message          String?
 
   // Where from (no raw IPs stored)
-  sourcePath String?
+  source       LeadSource @default(WEBSITE)
+  /// Who referred them, which event, which salesperson's visit…
+  sourceDetail String?
+  /// Staff who logged a manual lead (null for website requests).
+  createdById  String?
+  createdBy    Staff?     @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  /// The salesperson following it up.
+  assignedToId String?
+  assignedTo   Staff?     @relation("LeadOwner", fields: [assignedToId], references: [id], onDelete: SetNull)
+  sourcePath   String?
   /// SHA-256 of IP + day, only for rate limiting.
-  ipHash     String?
+  ipHash       String?
 
   /// Internal notes from the sales team.
   notes String?
+
+  /// The customer record this request belongs to (matched by phone).
+  customerId String?
+  customer   Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  quotations Quotation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status, createdAt])
   @@index([ipHash, createdAt])
+  @@index([customerId])
+  @@index([assignedToId])
+  @@index([source])
   @@map("quote_requests")
 }
 
@@ -113,8 +143,14 @@ model Order {
   notes        String?
 
   // Money, in whole taka. Prices are re-read from the catalogue when the order is placed.
+  // Discount, VAT and AIT only come from quotations turned into orders.
   subtotal      Int
+  discount      Int           @default(0)
   deliveryFee   Int
+  vatAmount     Int           @default(0)
+  aitAmount     Int           @default(0)
+  /// Plus or minus round-off carried over from a quotation.
+  adjustment    Int           @default(0)
   total         Int
   paymentMethod PaymentMethod @default(COD)
 
@@ -124,11 +160,21 @@ model Order {
   /// Internal notes from the sales team.
   internalNotes String?
 
+  /// The customer record this order belongs to (matched by phone).
+  customerId String?
+  customer   Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Set when the order was made from an accepted quotation.
+  quotation  Quotation?
+
+  invoices   Invoice[]
+  deliveries Delivery[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status, createdAt])
   @@index([phone])
+  @@index([customerId])
   @@index([ipHash, createdAt])
   @@map("orders")
 }
@@ -146,7 +192,230 @@ model OrderItem {
   quantity    Int
   lineTotal   Int
 
+  deliveryItems DeliveryItem[]
+
   @@index([orderId])
   @@index([productId])
   @@map("order_items")
+}
+
+/**
+ * --------------------------------------------------------------- customers
+ */
+
+/// A person or company that has ordered or asked for a price, matched by phone number.
+/// Orders and quote requests link to it automatically; staff add notes and follow-ups.
+enum CustomerType {
+  BUSINESS
+  INDIVIDUAL
+}
+
+/// A customer: a company (with a primary contact and more contact persons) or a person.
+/// Website orders and quote requests find their customer by phone, through the primary
+/// contact's mobile or any contact person's.
+model Customer {
+  id              String       @id @default(uuid(7))
+  type            CustomerType @default(INDIVIDUAL)
+  /// Primary contact's mobile, +8801XXXXXXXXX. One record per number.
+  phone           String       @unique
+  /// Primary contact's name.
+  name            String
+  /// Primary contact's job title, e.g. "Lab In-charge".
+  designation     String?
+  company         String?
+  email           String?
+  /// Office / land line, as typed.
+  workPhone       String?
+  website         String?
+  /// Company ID: BIN, TIN or trade licence number.
+  taxId           String?
+  /// City or district.
+  city            String?
+  /// Billing address (one line per row as it should print). Used on quotations.
+  address         String?
+  /// Delivery address, when different from the billing address.
+  shippingAddress String?
+  /// Days to pay after an invoice; 0 = due on receipt.
+  paymentTermDays Int          @default(0)
+  /// Internal notes about the customer (never printed).
+  remarks         String?
+
+  /// When someone should get back to this customer, and why.
+  followUpAt   DateTime?
+  followUpNote String?
+
+  /// Latest order or quote request, for sorting.
+  lastSeenAt DateTime @default(now())
+
+  contacts      CustomerContact[]
+  invoices      Invoice[]
+  payments      PaymentReceived[]
+  deliveries    Delivery[]
+  orders        Order[]
+  quoteRequests QuoteRequest[]
+  quotations    Quotation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([followUpAt])
+  @@index([lastSeenAt])
+  @@map("customers")
+}
+
+/// More people at a business customer (the primary contact lives on Customer itself).
+model CustomerContact {
+  id          String   @id @default(uuid(7))
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// "Mr.", "Ms.", "Dr.", "Engr." ...
+  salutation  String?
+  name        String
+  designation String?
+  department  String?
+  /// Mobile, +8801XXXXXXXXX when it's a Bangladeshi mobile, else as typed.
+  phone       String?
+  email       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([phone])
+  @@map("customer_contacts")
+}
+
+/**
+ * -------------------------------------------------------------- quotations
+ */
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+  /// Turned into an invoice.
+  INVOICED
+}
+
+/// A priced offer sent to a customer (PDF and an online page). Once accepted it can be
+/// turned into an order at the quoted prices.
+model Quotation {
+  id     String          @id @default(uuid(7))
+  /// Customer-facing number from the "quotation" document counter, e.g. QT-0011025.
+  number String          @unique
+  status QuotationStatus @default(DRAFT)
+
+  customerId     String
+  customer       Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  /// The quote request this answers, if any.
+  quoteRequestId String?
+  quoteRequest   QuoteRequest? @relation(fields: [quoteRequestId], references: [id], onDelete: SetNull)
+  /// The order made from it, once accepted.
+  orderId        String?       @unique
+  order          Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  // Addressed to (copied from the customer, can differ per quotation)
+  name      String
+  company   String?
+  phone     String
+  email     String?
+  address   String?
+  /// "Kind attention": the person at the company it's addressed to.
+  attention String?
+  /// One line under the address, e.g. "Quotation for geotechnical lab instruments repair".
+  subject   String?
+  /// The customer's own reference (tender, enquiry or PO number).
+  reference String?
+  /// Date printed on the quotation (Bangladesh date).
+  quoteDate DateTime @default(now()) @db.Date
+
+  items    QuotationItem[]
+  invoices Invoice[]
+
+  // Money, in whole taka
+  subtotal        Int
+  /// Discount in taka (worked out from discountPercent when that's set).
+  discount        Int     @default(0)
+  /// Set when the discount was given as a percentage of the subtotal.
+  discountPercent Float?
+  deliveryFee     Int     @default(0)
+  /// A final plus or minus amount, e.g. rounding off; label defaults to "Adjustment".
+  adjustment      Int     @default(0)
+  adjustmentLabel String?
+  /// VAT added on top, in percent (7.5, 15); 0 when the prices already include it.
+  vatPercent      Float   @default(0)
+  vatAmount       Int     @default(0)
+  /// Advance income tax added on top, in percent; 0 hides the line.
+  aitPercent      Float   @default(0)
+  aitAmount       Int     @default(0)
+  total           Int
+
+  /// Last day the prices hold (Bangladesh date).
+  validUntil   DateTime @db.Date
+  deliveryTime String?
+  warranty     String?
+  paymentTerms String?
+  /// Short notes printed under the totals.
+  notes        String?
+  /// Terms & conditions. A line ending in ":" prints as a heading.
+  terms        String?
+
+  /// Random token in the customer's link (/quotation/<token>); never shown in lists.
+  publicToken String    @unique
+  sentAt      DateTime?
+  /// First time the customer opened the link.
+  viewedAt    DateTime?
+  acceptedAt  DateTime?
+  /// What the customer wrote when accepting online (e.g. their PO number).
+  acceptNote  String?
+  declinedAt  DateTime?
+
+  createdById String?
+  createdBy   Staff?  @relation("QuotationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Whose name, designation and contact details close the letter.
+  signedById  String?
+  signedBy    Staff?  @relation("QuotationSigner", fields: [signedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([customerId])
+  @@index([quoteRequestId])
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id          String    @id @default(uuid(7))
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// Order on the quotation, from 0.
+  position    Int
+  /// Line title, e.g. the product name or "Calibration certificate".
+  name        String
+  /// Small picture beside the line (the product's first photo, or none).
+  imageUrl    String?
+  /// Printed under the name in this order; each is left out when empty.
+  /// Highlights and in-the-box are one point per line.
+  highlights  String?
+  inTheBox    String?
+  model       String?
+  brand       String?
+  origin      String?
+  /// Anything else, e.g. "Problem: Error 9 + Calibration".
+  details     String?
+  /// e.g. "pcs", "set", "lot"; empty prints the quantity alone.
+  unit        String?
+  quantity    Int
+  unitPrice   Int
+  lineTotal   Int
+  /// Whether VAT and AIT apply to this line.
+  taxable     Boolean   @default(true)
+
+  @@index([quotationId])
+  @@index([productId])
+  @@map("quotation_items")
 }

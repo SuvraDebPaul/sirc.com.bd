@@ -73,23 +73,28 @@ model Product {
   stockStatus    StockStatus   @default(ON_ORDER)
   stockQty       Int?
 
-  specs          Json     @default("[]")
+  specs           Json     @default("[]")
   /// Short selling points shown as bullets under the title ("At a glance").
-  features       String[]
-  includes       String[]
+  features        String[]
+  includes        String[]
   /// Optional accessories, by name (shown in the Accessories tab).
-  accessories    String[]
+  accessories     String[]
   /// Manuals and datasheets: [{ "title": "...", "url": "..." }]
-  documents      Json     @default("[]")
-  warrantyMonths Int?
-  isFeatured     Boolean  @default(false)
+  documents       Json     @default("[]")
+  warrantyMonths  Int?
+  /// Where it's made, e.g. "USA", "Germany", "China"; shown on the product page and quotations.
+  countryOfOrigin String?
+  isFeatured      Boolean  @default(false)
 
   sourceRef String? @unique
 
-  images          ProductImage[]
-  quoteItems      QuoteRequestItem[]
-  orderItems      OrderItem[]
-  heroSlides      HeroSlideProduct[]
+  images         ProductImage[]
+  quoteItems     QuoteRequestItem[]
+  orderItems     OrderItem[]
+  quotationItems QuotationItem[]
+  invoiceItems   InvoiceItem[]
+  deliveryItems  DeliveryItem[]
+  heroSlides     HeroSlideProduct[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -1,0 +1,61 @@
+// src/app/(dashboard)/admin/deliveries/new/page.tsx
+// A delivery challan for a sales order (?order=), pre-filled with everything left to send.
+
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { DeliveryForm } from "@/components/admin/delivery-form";
+import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { btn } from "@/components/admin/styles";
+import { PageHeader } from "@/components/admin/ui";
+import { newDeliveryValues } from "@/lib/admin/deliveries";
+
+export const metadata: Metadata = { title: "New delivery challan" };
+
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export default function NewDeliveryPage(props: Props) {
+  // Session, params and searchParams are read inside <Suspense> so navigation stays instant
+  return (
+    <Suspense fallback={<AdminPageSkeleton />}>
+      <NewDeliveryView {...props} />
+    </Suspense>
+  );
+}
+
+async function NewDeliveryView({ searchParams }: Props) {
+  const sp = await searchParams;
+  const order = one(sp.order);
+  if (!order) notFound();
+  const initial = await newDeliveryValues(order);
+  if (!initial) notFound();
+  const back = { href: `/admin/orders/${order}`, label: "Sales order" };
+  if (initial === "nothing-left")
+    return (
+      <div className="mx-auto max-w-3xl">
+        <PageHeader back={back} title="Nothing left to deliver" />
+        <p className="text-sm text-muted-foreground">
+          Every unit on this order is already on a delivery challan. Cancel a
+          challan to send its items again.
+        </p>
+        <Link href={back.href} className={`${btn} mt-4`}>
+          Back to the order
+        </Link>
+      </div>
+    );
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        back={back}
+        title="New delivery challan"
+        description={`For sales order ${initial.orderNumber}${initial.quotationNumber ? ` (quotation ${initial.quotationNumber})` : ""}. Everything left is filled in; reduce it for a part delivery.`}
+      />
+      <DeliveryForm initial={initial} />
+    </div>
+  );
+}

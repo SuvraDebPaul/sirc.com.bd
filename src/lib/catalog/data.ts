@@ -275,6 +275,7 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
       accessories: true,
       documents: true,
       warrantyMonths: true,
+      countryOfOrigin: true,
       category: {
         select: {
           name: true,
@@ -304,6 +305,7 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
     accessories: p.accessories.filter((a) => !p.includes.includes(a)),
     documents: toDocuments(p.documents),
     warrantyMonths: p.warrantyMonths,
+    countryOfOrigin: p.countryOfOrigin,
     images: p.images.map((img) => ({ url: img.url, alt: img.alt ?? p.name })),
     trail: parent
       ? [parent, { name: p.category.name, slug: p.category.slug }]

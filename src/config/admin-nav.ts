@@ -3,27 +3,43 @@
 // and by page headers, which show the section's icon and group name.
 import {
   ClipboardCheck,
+  Contact,
   Factory,
+  FileSignature,
   FileText,
   FolderTree,
   GalleryHorizontal,
+  HandCoins,
   HardHat,
   Images,
   LayoutDashboard,
   type LucideIcon,
   Newspaper,
   Package,
+  ReceiptText,
   ScrollText,
   Settings,
   ShoppingBag,
   Tags,
+  Truck,
   UserRound,
   Users,
   Wrench,
 } from "lucide-react";
 
 /** Live numbers shown as badges (see getNavCounts). */
-export type NavCounts = { pendingOrders: number; newLeads: number };
+export type NavCounts = {
+  pendingOrders: number;
+  newLeads: number;
+  /** Accepted quotations not yet turned into orders. */
+  acceptedQuotes: number;
+  /** Customers to call back today or earlier. */
+  followUps: number;
+  /** Sent invoices past their due date. */
+  overdueInvoices: number;
+  /** Challans dispatched but not yet confirmed delivered. */
+  inTransit: number;
+};
 
 export type NavItem = {
   href: string;
@@ -54,16 +70,48 @@ export const adminNavGroups: NavGroup[] = [
     label: "Sales",
     items: [
       {
+        href: "/admin/customers",
+        label: "Customers",
+        icon: Contact,
+        badge: { count: "followUps", hint: "to follow up today" },
+      },
+      {
+        href: "/admin/leads",
+        label: "Leads",
+        icon: FileText,
+        badge: { count: "newLeads", hint: "waiting for a reply" },
+      },
+      {
+        href: "/admin/quotations",
+        label: "Quotations",
+        icon: FileSignature,
+        badge: {
+          count: "acceptedQuotes",
+          hint: "accepted, to invoice or turn into orders",
+        },
+      },
+      {
         href: "/admin/orders",
-        label: "Orders",
+        label: "Sales orders",
         icon: ShoppingBag,
         badge: { count: "pendingOrders", hint: "to confirm" },
       },
       {
-        href: "/admin/leads",
-        label: "Quote requests",
-        icon: FileText,
-        badge: { count: "newLeads", hint: "waiting for a reply" },
+        href: "/admin/deliveries",
+        label: "Deliveries",
+        icon: Truck,
+        badge: { count: "inTransit", hint: "on the way" },
+      },
+      {
+        href: "/admin/invoices",
+        label: "Invoices",
+        icon: ReceiptText,
+        badge: { count: "overdueInvoices", hint: "overdue" },
+      },
+      {
+        href: "/admin/payments",
+        label: "Payments received",
+        icon: HandCoins,
       },
     ],
   },

@@ -102,6 +102,7 @@ export function DescriptionPanel({ product }: PanelProps) {
     [
       ["Brand", product.brand?.name],
       ["Model", product.model],
+      ["Country of origin", product.countryOfOrigin],
       ["SKU", product.sku],
       ["Category", product.category.name],
       ["Availability", stockLabel[product.stockStatus]],

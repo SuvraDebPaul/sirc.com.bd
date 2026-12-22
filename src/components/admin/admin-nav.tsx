@@ -24,7 +24,14 @@ import {
 } from "@/config/admin-nav";
 import { cn } from "@/lib/utils";
 
-const NO_COUNTS: NavCounts = { pendingOrders: 0, newLeads: 0 };
+const NO_COUNTS: NavCounts = {
+  pendingOrders: 0,
+  newLeads: 0,
+  acceptedQuotes: 0,
+  followUps: 0,
+  overdueInvoices: 0,
+  inTransit: 0,
+};
 
 /* ------------------------------------------------ folded groups (localStorage) */
 

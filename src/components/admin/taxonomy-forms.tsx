@@ -652,8 +652,8 @@ export function DeleteDialog({
                   </li>
                 ) : null}
                 <li>
-                  Orders and quotation requests keep the product names, so your
-                  sales history stays complete.
+                  Orders and leads keep the product names, so your sales history
+                  stays complete.
                 </li>
               </ul>
             ) : (

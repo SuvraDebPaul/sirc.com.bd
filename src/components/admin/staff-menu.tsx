@@ -5,17 +5,12 @@ import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { logout } from "@/app/(authentication)/login/actions";
+import { StaffAvatar } from "@/components/admin/profile-forms";
 import { getStaffBadge } from "@/lib/auth/session";
 
 export async function StaffMenu() {
   const staff = await getStaffBadge();
   if (!staff) redirect("/login");
-  const initials = staff.name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
   return (
     <div className="flex items-center gap-1">
@@ -24,18 +19,14 @@ export async function StaffMenu() {
         title="Your account"
         className="-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 hover:bg-muted"
       >
-        <span
-          aria-hidden="true"
-          className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-        >
-          {initials}
-        </span>
+        <StaffAvatar name={staff.name} url={staff.avatarUrl} size={36} />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-sm font-medium">
             {staff.name}
           </span>
           <span className="block text-xs text-muted-foreground">
-            {staff.role === "ADMIN" ? "Administrator" : "Staff"}
+            {staff.designation ||
+              (staff.role === "ADMIN" ? "Administrator" : "Staff")}
           </span>
         </span>
       </Link>

@@ -68,6 +68,7 @@ const toFormValues = (p: ProductForEdit): ProductFormValues => ({
   stockStatus: p.stockStatus,
   stockQty: p.stockQty,
   warrantyMonths: p.warrantyMonths,
+  countryOfOrigin: p.countryOfOrigin,
   isFeatured: p.isFeatured,
   features: p.features,
   includes: p.includes,

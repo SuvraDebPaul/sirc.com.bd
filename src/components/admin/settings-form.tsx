@@ -1,11 +1,12 @@
 // src/components/admin/settings-form.tsx
-// /admin/settings: contact details, company facts, About page content, delivery charges and
-// social links in one form. A sticky section menu (with scroll-spy) sits beside the cards and a
+// /admin/settings: contact details, company facts, About page content, delivery charges,
+// quotation defaults and alerts, and social links in one form. A sticky section menu (with scroll-spy) sits beside the cards and a
 // floating save bar tracks unsaved changes.
 "use client";
 
 import {
   BadgeCheck,
+  BellRing,
   Building2,
   CalendarDays,
   Check,
@@ -17,6 +18,7 @@ import {
   MapPin,
   MapPinned,
   Phone,
+  Receipt,
   Share2,
   Sparkles,
   Truck,
@@ -41,6 +43,7 @@ import {
 } from "@/components/icons/social-icons";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { type SocialKey, socialNetworks } from "@/config/site";
+import { paymentTermOptions } from "@/lib/admin/labels";
 import type { SettingsValues } from "@/lib/admin/settings";
 import {
   type SettingsFormState,
@@ -48,7 +51,9 @@ import {
 } from "@/lib/admin/settings-actions";
 import { cn } from "@/lib/utils";
 import { PairsField } from "./content-fields";
-import { btn, card, input, primary } from "./styles";
+import { LetterheadEditor } from "./letterhead-editor";
+import { MoneyAccounts } from "./money-accounts";
+import { area, btn, card, input, primary } from "./styles";
 
 type Icon = LucideIcon | ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -76,6 +81,18 @@ const sections = [
     label: "Delivery",
     hint: "Fees and free delivery",
     icon: Truck,
+  },
+  {
+    id: "sales",
+    label: "Quotations & alerts",
+    hint: "Validity, terms, emails",
+    icon: BellRing,
+  },
+  {
+    id: "billing",
+    label: "Invoices, deliveries & payments",
+    hint: "Numbers, terms, accounts",
+    icon: Receipt,
   },
   { id: "social", label: "Social links", hint: "Footer icons", icon: Share2 },
 ] as const satisfies readonly {
@@ -616,6 +633,450 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
               </Adorned>
             </div>
           </div>
+        </Section>
+
+        <Section
+          id="sales"
+          title="Quotations & alerts"
+          description="Starting values for new quotations, and who is emailed when something comes in."
+        >
+          <div
+            className={cn(
+              "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm",
+              values.mailReady
+                ? "border-emerald-600/20 bg-emerald-50/60 text-emerald-900"
+                : "border-amber-500/30 bg-amber-50/70 text-amber-900",
+            )}
+          >
+            <Mail className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <p>
+              {values.mailReady ? (
+                <>
+                  Email sending is set up. Customers get order and quotation
+                  emails, and the addresses below get the alerts.
+                </>
+              ) : (
+                <>
+                  Email sending isn&apos;t set up yet, so no emails go out. Add
+                  the <span className="font-mono text-xs">SMTP_</span> and{" "}
+                  <span className="font-mono text-xs">MAIL_FROM</span> settings
+                  on the server (see .env.example).
+                </>
+              )}
+            </p>
+          </div>
+          <Field
+            id={id("alertEmails")}
+            label="Alert emails"
+            error={errors.alertEmails}
+            hint="Each address gets an email for every new order, lead and accepted quotation. One per line, up to 10. Leave empty for no alerts."
+          >
+            <textarea
+              id={id("alertEmails")}
+              name="alertEmails"
+              rows={3}
+              defaultValue={values.sales.alertEmails.join("\n")}
+              placeholder="sales@sirc.com.bd"
+              aria-invalid={Boolean(errors.alertEmails)}
+              className={area}
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {text(
+              "quoteValidDays",
+              "Quotations valid for",
+              String(values.sales.quoteValidDays),
+              {
+                inputMode: "numeric",
+                maxLength: 3,
+                autoComplete: "off",
+                icon: CalendarDays,
+                hint: "Days. Can be changed per quotation.",
+              },
+            )}
+            {text(
+              "quoteVatPercent",
+              "VAT on new quotations (%)",
+              values.sales.quoteVatPercent
+                ? String(values.sales.quoteVatPercent)
+                : "",
+              {
+                inputMode: "decimal",
+                maxLength: 5,
+                autoComplete: "off",
+                placeholder: "0",
+                hint: "Empty or 0: no VAT line.",
+              },
+            )}
+            {text(
+              "quoteAitPercent",
+              "AIT on new quotations (%)",
+              values.sales.quoteAitPercent
+                ? String(values.sales.quoteAitPercent)
+                : "",
+              {
+                inputMode: "decimal",
+                maxLength: 5,
+                autoComplete: "off",
+                placeholder: "0",
+                hint: "Empty or 0: no AIT line.",
+              },
+            )}
+          </div>
+
+          <fieldset className="grid gap-5 rounded-xl border p-4">
+            <legend className="px-1 text-sm font-semibold">
+              Delivery, warranty and payment choices
+            </legend>
+            <p className="-mt-1 text-sm text-muted-foreground">
+              Offered as a list on every quotation, and still editable there.
+              The pre-filled one goes on new quotations; leave it empty to start
+              blank.
+            </p>
+            {(
+              [
+                ["Delivery", "delivery", "Delivery"],
+                ["Warranty", "warranty", "Warranty"],
+                ["Payment", "payment", "Payment"],
+              ] as const
+            ).map(([label, key, field]) => {
+              const choice = values.sales.quoteChoices[key];
+              const listName = `quote${field}Options`;
+              const presetName = `quote${field}Default`;
+              return (
+                <div
+                  key={key}
+                  className="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+                >
+                  <Field
+                    id={id(listName)}
+                    label={`${label} choices`}
+                    error={errors[listName]}
+                    hint="One per line."
+                  >
+                    <textarea
+                      id={id(listName)}
+                      name={listName}
+                      rows={4}
+                      maxLength={3000}
+                      defaultValue={choice.options.join("\n")}
+                      aria-invalid={Boolean(errors[listName])}
+                      className={area}
+                    />
+                  </Field>
+                  <div>
+                    {text(presetName, `${label}: pre-filled`, choice.preset, {
+                      maxLength: 160,
+                      autoComplete: "off",
+                      list: id(`${presetName}-list`),
+                      placeholder: "Leave empty",
+                      hint: "Pick from the choices or type your own.",
+                    })}
+                    <datalist id={id(`${presetName}-list`)}>
+                      {choice.options.map((o) => (
+                        <option key={o} value={o} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+              );
+            })}
+          </fieldset>
+
+          <fieldset className="grid gap-4 rounded-xl border p-4 sm:grid-cols-3">
+            <legend className="px-1 text-sm font-semibold">
+              Quotation numbers
+            </legend>
+            {text("quotePrefix", "Prefix", values.quoteCounter.prefix, {
+              maxLength: 12,
+              autoComplete: "off",
+              hint: "e.g. QT-",
+            })}
+            {text(
+              "quoteNext",
+              "Next number",
+              String(values.quoteCounter.next),
+              {
+                inputMode: "numeric",
+                maxLength: 9,
+                autoComplete: "off",
+                hint: "Continue from Zoho: last number + 1.",
+              },
+            )}
+            {text("quoteDigits", "Digits", String(values.quoteCounter.digits), {
+              inputMode: "numeric",
+              maxLength: 2,
+              autoComplete: "off",
+              hint: "Zero-padded, e.g. 7 → 0011025.",
+            })}
+            <p className="text-sm text-muted-foreground sm:col-span-3">
+              The next quotation will be{" "}
+              <span className="font-mono font-semibold text-foreground">
+                {values.quoteCounter.preview}
+              </span>
+              .
+            </p>
+          </fieldset>
+
+          <Field
+            id={id("quoteNotes")}
+            label="Standard customer notes"
+            error={errors.quoteNotes}
+            hint="Filled in under the totals on new quotations."
+          >
+            <textarea
+              id={id("quoteNotes")}
+              name="quoteNotes"
+              rows={2}
+              maxLength={1500}
+              defaultValue={values.sales.quoteNotes}
+              aria-invalid={Boolean(errors.quoteNotes)}
+              className={area}
+            />
+          </Field>
+          <Field
+            id={id("quoteTerms")}
+            label="Standard terms & conditions"
+            error={errors.quoteTerms}
+            hint="Filled in on new quotations; each quotation can change them. A short line ending with “:” prints as a heading."
+          >
+            <textarea
+              id={id("quoteTerms")}
+              name="quoteTerms"
+              rows={12}
+              maxLength={5000}
+              defaultValue={values.sales.quoteTerms}
+              aria-invalid={Boolean(errors.quoteTerms)}
+              className={area}
+            />
+          </Field>
+          <Field
+            id={id("quoteClosing")}
+            label="Closing line"
+            error={errors.quoteClosing}
+            hint="Printed under the signature on every quotation. Leave empty for none."
+          >
+            <textarea
+              id={id("quoteClosing")}
+              name="quoteClosing"
+              rows={2}
+              maxLength={600}
+              defaultValue={values.sales.quoteClosing}
+              aria-invalid={Boolean(errors.quoteClosing)}
+              className={area}
+            />
+          </Field>
+
+          <fieldset className="grid gap-4 rounded-xl border p-4 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-semibold">Letterhead</legend>
+            <LetterheadEditor url={values.sales.letterheadUrl} />
+            <p className="text-sm text-muted-foreground sm:col-span-2">
+              Space kept clear of the letterhead’s header and footer, on both
+              PDFs. “Pad print” leaves the letterhead out, for paper that
+              already has it printed. Measure your pad’s header and footer.
+            </p>
+            {text(
+              "padTopMm",
+              "Blank space at the top (mm)",
+              String(values.sales.padTopMm),
+              {
+                inputMode: "numeric",
+                maxLength: 3,
+                autoComplete: "off",
+              },
+            )}
+            {text(
+              "padBottomMm",
+              "Blank space at the bottom (mm)",
+              String(values.sales.padBottomMm),
+              {
+                inputMode: "numeric",
+                maxLength: 3,
+                autoComplete: "off",
+              },
+            )}
+          </fieldset>
+        </Section>
+
+        <Section
+          id="billing"
+          title="Invoices, deliveries & payments"
+          description="Numbering, starting values for new invoices, delivery challans, payment modes and the accounts money is received into."
+        >
+          {(
+            [
+              [
+                "invoice",
+                "Invoice numbers",
+                values.invoiceCounter,
+                "Continue from Zoho: last number + 1.",
+              ],
+              [
+                "delivery",
+                "Delivery challan numbers",
+                values.deliveryCounter,
+                "Every delivery against a sales order gets the next one.",
+              ],
+              [
+                "payment",
+                "Money receipt numbers",
+                values.paymentCounter,
+                "Every payment received gets the next one.",
+              ],
+            ] as const
+          ).map(([p, title, counter, nextHint]) => (
+            <fieldset
+              key={p}
+              className="grid gap-4 rounded-xl border p-4 sm:grid-cols-3"
+            >
+              <legend className="px-1 text-sm font-semibold">{title}</legend>
+              {text(`${p}Prefix`, "Prefix", counter.prefix, {
+                maxLength: 12,
+                autoComplete: "off",
+              })}
+              {text(`${p}Next`, "Next number", String(counter.next), {
+                inputMode: "numeric",
+                maxLength: 9,
+                autoComplete: "off",
+                hint: nextHint,
+              })}
+              {text(`${p}Digits`, "Digits", String(counter.digits), {
+                inputMode: "numeric",
+                maxLength: 2,
+                autoComplete: "off",
+                hint: "Zero-padded.",
+              })}
+              <p className="text-sm text-muted-foreground sm:col-span-3">
+                The next one will be{" "}
+                <span className="font-mono font-semibold text-foreground">
+                  {counter.preview}
+                </span>
+                .
+              </p>
+            </fieldset>
+          ))}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field
+              id={id("invoiceTermDays")}
+              label="Payment terms on new invoices"
+              error={errors.invoiceTermDays}
+              hint="Customers with their own terms use theirs."
+            >
+              <select
+                id={id("invoiceTermDays")}
+                name="invoiceTermDays"
+                defaultValue={String(values.sales.invoiceTermDays)}
+                className={input}
+              >
+                {paymentTermOptions.map(([d, label]) => (
+                  <option key={d} value={d}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field
+            id={id("invoiceNotes")}
+            label="Customer notes on new invoices"
+            error={errors.invoiceNotes}
+          >
+            <textarea
+              id={id("invoiceNotes")}
+              name="invoiceNotes"
+              rows={2}
+              maxLength={1500}
+              defaultValue={values.sales.invoiceNotes}
+              aria-invalid={Boolean(errors.invoiceNotes)}
+              className={area}
+            />
+          </Field>
+          <Field
+            id={id("invoiceTerms")}
+            label="Terms & conditions on new invoices"
+            error={errors.invoiceTerms}
+            hint="A short line ending with “:” prints as a heading. Invoices made from a quotation keep the quotation's terms."
+          >
+            <textarea
+              id={id("invoiceTerms")}
+              name="invoiceTerms"
+              rows={6}
+              maxLength={5000}
+              defaultValue={values.sales.invoiceTerms}
+              aria-invalid={Boolean(errors.invoiceTerms)}
+              className={area}
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id={id("paymentModes")}
+              label="Payment modes"
+              error={errors.paymentModes}
+              hint="Offered when recording a payment. One per line."
+            >
+              <textarea
+                id={id("paymentModes")}
+                name="paymentModes"
+                rows={6}
+                maxLength={3000}
+                defaultValue={values.sales.paymentModes.join("\n")}
+                aria-invalid={Boolean(errors.paymentModes)}
+                className={area}
+              />
+            </Field>
+            <Field
+              id={id("receiptNote")}
+              label="Note on money receipts"
+              error={errors.receiptNote}
+              hint="Printed at the bottom of every money receipt."
+            >
+              <textarea
+                id={id("receiptNote")}
+                name="receiptNote"
+                rows={6}
+                maxLength={600}
+                defaultValue={values.sales.receiptNote}
+                aria-invalid={Boolean(errors.receiptNote)}
+                className={area}
+              />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id={id("deliveryMethods")}
+              label="Delivery methods"
+              error={errors.deliveryMethods}
+              hint="Offered on delivery challans. One per line."
+            >
+              <textarea
+                id={id("deliveryMethods")}
+                name="deliveryMethods"
+                rows={5}
+                maxLength={3000}
+                defaultValue={values.sales.deliveryMethods.join("\n")}
+                aria-invalid={Boolean(errors.deliveryMethods)}
+                className={area}
+              />
+            </Field>
+            <Field
+              id={id("deliveryNote")}
+              label="Note on delivery challans"
+              error={errors.deliveryNote}
+              hint="Printed above the customer's signature."
+            >
+              <textarea
+                id={id("deliveryNote")}
+                name="deliveryNote"
+                rows={5}
+                maxLength={600}
+                defaultValue={values.sales.deliveryNote}
+                aria-invalid={Boolean(errors.deliveryNote)}
+                className={area}
+              />
+            </Field>
+          </div>
+          <MoneyAccounts accounts={values.moneyAccounts} />
         </Section>
 
         <Section

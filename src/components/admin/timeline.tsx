@@ -1,16 +1,26 @@
 // src/components/admin/timeline.tsx
-// Activity history on an order, lead or product, newest first, ending with when it came in.
+// Activity history on an order, lead, product, customer or quotation, newest first, ending
+// with when it came in.
 import {
   ArrowRightLeft,
+  BellRing,
+  CheckCircle2,
+  Eye,
+  FileSignature,
   GalleryHorizontal,
   ImageIcon,
   Inbox,
   KeyRound,
   LogOut,
   type LucideIcon,
+  Mail,
   MessageSquareText,
   PencilLine,
+  Send,
   ShieldCheck,
+  ShoppingBag,
+  ThumbsDown,
+  ThumbsUp,
   UserCog,
 } from "lucide-react";
 import { formatAgo, formatDateTime } from "@/lib/admin/format";
@@ -23,7 +33,24 @@ type Entry = {
   staff: { name: string } | null;
 };
 
-const kinds: Record<string, { icon: LucideIcon; verb: string | null }> = {
+const kinds: Record<
+  string,
+  {
+    icon: LucideIcon;
+    verb: string | null;
+    /** Who it was when no staff member did it (default: the website). */
+    actor?: string;
+  }
+> = {
+  "follow-up": { icon: BellRing, verb: "set a follow-up" },
+  "follow-up-done": { icon: CheckCircle2, verb: "completed a follow-up" },
+  quotation: { icon: FileSignature, verb: null },
+  sent: { icon: Send, verb: "sent the quotation" },
+  email: { icon: Mail, verb: null },
+  viewed: { icon: Eye, verb: "opened the quotation", actor: "Customer" },
+  accepted: { icon: ThumbsUp, verb: "accepted", actor: "Customer" },
+  declined: { icon: ThumbsDown, verb: "marked it declined" },
+  order: { icon: ShoppingBag, verb: null },
   note: { icon: MessageSquareText, verb: "added a note" },
   status: { icon: ArrowRightLeft, verb: "changed status" },
   edited: { icon: PencilLine, verb: null },
@@ -73,7 +100,7 @@ export function Timeline({
             <div className="min-w-0 flex-1 text-sm">
               <p className="text-muted-foreground">
                 <span className="font-medium text-foreground">
-                  {e.staff?.name ?? e.by ?? "Website"}
+                  {e.staff?.name ?? e.by ?? kind.actor ?? "Website"}
                 </span>{" "}
                 {kind.verb}
                 {" · "}

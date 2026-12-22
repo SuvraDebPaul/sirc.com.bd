@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { StaffAvatar } from "@/components/admin/profile-forms";
 import { primary, successNotice } from "@/components/admin/styles";
 import { PageHeader, Pill, TableFrame } from "@/components/admin/ui";
 import { formatAgo, formatDateTime } from "@/lib/admin/format";
@@ -66,21 +67,38 @@ async function StaffView({ searchParams }: Props) {
               className={cn("relative", !s.isActive && "text-muted-foreground")}
             >
               <td>
-                <Link
-                  href={`/admin/staff/${s.id}`}
-                  className="font-medium after:absolute after:inset-0 hover:text-primary"
-                >
-                  {s.name}
-                </Link>
-                {s.id === me.id ? (
-                  <span className="ml-2 text-xs text-muted-foreground">
-                    (you)
+                <span className="flex items-center gap-3">
+                  <StaffAvatar name={s.name} url={s.avatarUrl} size={36} />
+                  <span className="min-w-0">
+                    <Link
+                      href={`/admin/staff/${s.id}`}
+                      className="font-medium after:absolute after:inset-0 hover:text-primary"
+                    >
+                      {s.name}
+                    </Link>
+                    {s.id === me.id ? (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        (you)
+                      </span>
+                    ) : null}
+                    <span className="block text-xs text-muted-foreground">
+                      {[s.designation, s.username && `@${s.username}`, s.email]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    {!s.designation || !s.phone || !s.signatureUrl ? (
+                      <span className="block text-xs text-amber-700">
+                        Profile incomplete:{" "}
+                        {[
+                          !s.designation && "designation",
+                          !s.phone && "mobile",
+                          !s.signatureUrl && "signature",
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}
-                <span className="block text-xs text-muted-foreground">
-                  {[s.username && `@${s.username}`, s.email]
-                    .filter(Boolean)
-                    .join(" · ")}
                 </span>
               </td>
               <td>

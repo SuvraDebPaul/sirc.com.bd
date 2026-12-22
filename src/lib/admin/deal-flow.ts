@@ -1,0 +1,467 @@
+// src/lib/admin/deal-flow.ts
+// One deal from first contact to money in the bank:
+//   quote request → quotation(s) → sales order(s) → delivery challans → invoices → payments.
+// Start from any document and this finds the rest, works out which steps are done and
+// what to do next. Website orders (no request or quotation) start at the order.
+import "server-only";
+import { requireStaff } from "@/lib/auth/session";
+import { prisma } from "@/lib/prisma";
+import type {
+  DeliveryStatus,
+  InvoiceStatus,
+  LeadSource,
+  LeadStatus,
+  OrderStatus,
+  QuotationStatus,
+} from "../../../generated/prisma/enums";
+import {
+  deliveryStatusName,
+  invoiceState,
+  invoiceStatusName,
+  leadSourceName,
+  leadStatusName,
+  orderStatusName,
+  quotationState,
+  quotationStatusName,
+  type statusTone,
+} from "./labels";
+
+export type FlowAnchor =
+  | { lead: string }
+  | { quotation: string }
+  | { order: string }
+  | { delivery: string }
+  | { invoice: string };
+
+export type FlowDoc = {
+  id: string;
+  number: string;
+  href: string;
+  status: keyof typeof statusTone;
+  statusLabel: string;
+  detail?: string;
+  /** The page being looked at. */
+  current: boolean;
+};
+
+export type FlowStepKey =
+  | "request"
+  | "quotation"
+  | "order"
+  | "delivery"
+  | "invoice"
+  | "payment";
+
+export type FlowStep = {
+  key: FlowStepKey;
+  title: string;
+  state: "done" | "active" | "todo" | "skipped";
+  /** One line under the title, e.g. "2 of 5 units delivered". */
+  summary: string;
+  docs: FlowDoc[];
+};
+
+export type FlowAction = { label: string; href: string; primary?: boolean };
+
+export type DealFlow = { steps: FlowStep[]; actions: FlowAction[] };
+
+const money = (n: number) => `৳${n.toLocaleString("en-US")}`;
+
+export async function getDealFlow(
+  anchor: FlowAnchor,
+): Promise<DealFlow | null> {
+  await requireStaff();
+  let leadId: string | null = null;
+  const qIds = new Set<string>();
+  const oIds = new Set<string>();
+
+  // Up from the anchor
+  if ("invoice" in anchor) {
+    const inv = await prisma.invoice.findUnique({
+      where: { id: anchor.invoice },
+      select: { quotationId: true, orderId: true },
+    });
+    if (!inv) return null;
+    if (inv.quotationId) qIds.add(inv.quotationId);
+    if (inv.orderId) oIds.add(inv.orderId);
+  } else if ("delivery" in anchor) {
+    const d = await prisma.delivery.findUnique({
+      where: { id: anchor.delivery },
+      select: { orderId: true },
+    });
+    if (!d) return null;
+    oIds.add(d.orderId);
+  } else if ("order" in anchor) oIds.add(anchor.order);
+  else if ("quotation" in anchor) qIds.add(anchor.quotation);
+  else leadId = anchor.lead;
+
+  if (oIds.size) {
+    const qs = await prisma.quotation.findMany({
+      where: { orderId: { in: [...oIds] } },
+      select: { id: true },
+    });
+    for (const q of qs) qIds.add(q.id);
+  }
+  if (!leadId && qIds.size) {
+    const q = await prisma.quotation.findFirst({
+      where: { id: { in: [...qIds] }, quoteRequestId: { not: null } },
+      select: { quoteRequestId: true },
+    });
+    leadId = q?.quoteRequestId ?? null;
+  }
+
+  // Down from the top
+  const [lead, quotations] = await Promise.all([
+    leadId
+      ? prisma.quoteRequest.findUnique({
+          where: { id: leadId },
+          select: {
+            id: true,
+            reference: true,
+            status: true,
+            source: true,
+          },
+        })
+      : null,
+    prisma.quotation.findMany({
+      where: {
+        OR: [
+          { id: { in: [...qIds] } },
+          ...(leadId ? [{ quoteRequestId: leadId }] : []),
+        ],
+      },
+      orderBy: { quoteDate: "asc" },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        validUntil: true,
+        total: true,
+        orderId: true,
+      },
+    }),
+  ]);
+  for (const q of quotations) {
+    qIds.add(q.id);
+    if (q.orderId) oIds.add(q.orderId);
+  }
+  const [orders, deliveries, invoices] = await Promise.all([
+    prisma.order.findMany({
+      where: { id: { in: [...oIds] } },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        total: true,
+        items: { select: { quantity: true } },
+      },
+    }),
+    prisma.delivery.findMany({
+      where: { orderId: { in: [...oIds] } },
+      orderBy: [{ date: "asc" }, { number: "asc" }],
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        orderId: true,
+        items: { select: { quantity: true } },
+      },
+    }),
+    prisma.invoice.findMany({
+      where: {
+        OR: [
+          { quotationId: { in: [...qIds] } },
+          { orderId: { in: [...oIds] } },
+        ],
+      },
+      orderBy: [{ invoiceDate: "asc" }, { number: "asc" }],
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        dueDate: true,
+        total: true,
+        amountPaid: true,
+        allocations: {
+          select: {
+            amount: true,
+            payment: { select: { id: true, number: true, date: true } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  const is = (key: string, id: string) =>
+    key in anchor && (anchor as Record<string, string>)[key] === id;
+
+  /* ---------------------------------------------------------- the steps */
+  const liveOrders = orders.filter((o) => o.status !== "CANCELLED");
+  const liveInvoices = invoices.filter((i) => i.status !== "VOID");
+  const ordered = liveOrders.reduce(
+    (n, o) => n + o.items.reduce((m, i) => m + i.quantity, 0),
+    0,
+  );
+  const units = (states: DeliveryStatus[]) =>
+    deliveries
+      .filter((d) => states.includes(d.status))
+      .reduce((n, d) => n + d.items.reduce((m, i) => m + i.quantity, 0), 0);
+  const delivered = units(["DELIVERED"]);
+  const invoiced = liveInvoices.reduce((n, i) => n + i.total, 0);
+  const orderTotal = liveOrders.reduce((n, o) => n + o.total, 0);
+  const paid = liveInvoices.reduce((n, i) => n + i.amountPaid, 0);
+  const due = invoiced - paid;
+  const quoteReady = quotations.filter((q) =>
+    (["SENT", "ACCEPTED", "INVOICED"] as QuotationStatus[]).includes(q.status),
+  );
+
+  const request: FlowStep = lead
+    ? {
+        key: "request",
+        title: "Lead",
+        state: "done",
+        summary: leadSourceName[lead.source as LeadSource],
+        docs: [
+          {
+            id: lead.id,
+            number: lead.reference,
+            href: `/admin/leads/${lead.id}`,
+            status: lead.status,
+            statusLabel: leadStatusName[lead.status as LeadStatus],
+            current: is("lead", lead.id),
+          },
+        ],
+      }
+    : {
+        key: "request",
+        title: "Lead",
+        state: "skipped",
+        summary: quotations.length
+          ? "Quoted directly"
+          : "Ordered on the website",
+        docs: [],
+      };
+
+  const quotationStep: FlowStep = {
+    key: "quotation",
+    title: "Quotation",
+    state: !quotations.length
+      ? orders.length
+        ? "skipped"
+        : "active"
+      : quotations.some(
+            (q) => q.status === "ACCEPTED" || q.status === "INVOICED",
+          ) || liveOrders.length
+        ? "done"
+        : "active",
+    summary: !quotations.length
+      ? orders.length
+        ? "Not needed"
+        : "Not quoted yet"
+      : quotations.length === 1
+        ? money(quotations[0].total)
+        : `${quotations.length} versions`,
+    docs: quotations.map((q) => {
+      const st = quotationState(q.status, q.validUntil);
+      return {
+        id: q.id,
+        number: q.number,
+        href: `/admin/quotations/${q.id}`,
+        status: st,
+        statusLabel: quotationStatusName[st],
+        current: is("quotation", q.id),
+      };
+    }),
+  };
+
+  const orderStep: FlowStep = {
+    key: "order",
+    title: "Sales order",
+    state: liveOrders.length ? "done" : quoteReady.length ? "active" : "todo",
+    summary: liveOrders.length
+      ? money(orderTotal)
+      : quoteReady.length
+        ? "Waiting for the customer's go-ahead"
+        : "After the quotation",
+    docs: orders.map((o) => ({
+      id: o.id,
+      number: o.number,
+      href: `/admin/orders/${o.id}`,
+      status: o.status,
+      statusLabel: orderStatusName[o.status as OrderStatus],
+      current: is("order", o.id),
+    })),
+  };
+
+  const deliveryStep: FlowStep = {
+    key: "delivery",
+    title: "Delivery",
+    state: !liveOrders.length
+      ? "todo"
+      : ordered && delivered >= ordered
+        ? "done"
+        : "active",
+    summary: !liveOrders.length
+      ? "After the order"
+      : `${delivered} of ${ordered} unit${ordered === 1 ? "" : "s"} delivered`,
+    docs: deliveries.map((d) => ({
+      id: d.id,
+      number: d.number,
+      href: `/admin/deliveries/${d.id}`,
+      status: d.status,
+      statusLabel: deliveryStatusName[d.status],
+      detail: `${d.items.reduce((n, i) => n + i.quantity, 0)} units`,
+      current: is("delivery", d.id),
+    })),
+  };
+
+  const invoiceStep: FlowStep = {
+    key: "invoice",
+    title: "Invoice",
+    state:
+      liveInvoices.length && (!liveOrders.length || invoiced >= orderTotal)
+        ? "done"
+        : liveOrders.length || liveInvoices.length
+          ? "active"
+          : "todo",
+    summary: liveInvoices.length
+      ? `${money(invoiced)} invoiced`
+      : liveOrders.length
+        ? "Not invoiced yet"
+        : "After the order",
+    docs: invoices.map((i) => {
+      const st = invoiceState(i.status as InvoiceStatus, i.dueDate);
+      return {
+        id: i.id,
+        number: i.number,
+        href: `/admin/invoices/${i.id}`,
+        status: st,
+        statusLabel: invoiceStatusName[st],
+        detail: money(i.total),
+        current: is("invoice", i.id),
+      };
+    }),
+  };
+
+  const payments = new Map<
+    string,
+    { id: string; number: string; amount: number }
+  >();
+  for (const inv of invoices)
+    for (const a of inv.allocations) {
+      const p = payments.get(a.payment.id) ?? {
+        id: a.payment.id,
+        number: a.payment.number,
+        amount: 0,
+      };
+      p.amount += a.amount;
+      payments.set(p.id, p);
+    }
+  const paymentStep: FlowStep = {
+    key: "payment",
+    title: "Payment",
+    state: !liveInvoices.length ? "todo" : due <= 0 ? "done" : "active",
+    summary: !liveInvoices.length
+      ? "After the invoice"
+      : due <= 0
+        ? `${money(paid)} received in full`
+        : `${money(paid)} received · ${money(due)} due`,
+    docs: [...payments.values()].map((p) => ({
+      id: p.id,
+      number: p.number,
+      href: `/admin/payments/${p.id}`,
+      status: "PAID",
+      statusLabel: money(p.amount),
+      current: false,
+    })),
+  };
+
+  /* -------------------------------------------------------- what's next */
+  const actions: FlowAction[] = [];
+  if (
+    lead &&
+    !quotations.length &&
+    lead.status !== "LOST" &&
+    lead.status !== "SPAM"
+  )
+    actions.push({
+      label: "Create quotation",
+      href: `/admin/quotations/new?lead=${lead.id}`,
+      primary: true,
+    });
+  const draft = quotations.find((q) => q.status === "DRAFT");
+  if (draft && !liveOrders.length && !quoteReady.length)
+    actions.push({
+      label: `Send ${draft.number}`,
+      href: `/admin/quotations/${draft.id}`,
+      primary: true,
+    });
+  const convertible = [...quoteReady].reverse().find((q) => !q.orderId);
+  if (convertible && !liveOrders.length)
+    actions.push({
+      label: `Convert ${convertible.number} to sales order`,
+      href: `/admin/quotations/${convertible.id}#convert`,
+      primary: true,
+    });
+  for (const o of liveOrders) {
+    const onChallans = deliveries
+      .filter((d) => d.orderId === o.id && d.status !== "CANCELLED")
+      .reduce((n, d) => n + d.items.reduce((m, x) => m + x.quantity, 0), 0);
+    const left = o.items.reduce((n, x) => n + x.quantity, 0) - onChallans;
+    if (left > 0)
+      actions.push({
+        label: `Delivery challan for ${o.number}`,
+        href: `/admin/deliveries/new?order=${o.id}`,
+        primary: !actions.some((a) => a.primary),
+      });
+  }
+  const inTransit = deliveries.find((d) => d.status === "DISPATCHED");
+  if (inTransit)
+    actions.push({
+      label: `Confirm ${inTransit.number} delivered`,
+      href: `/admin/deliveries/${inTransit.id}`,
+    });
+  const draftChallan = deliveries.find((d) => d.status === "DRAFT");
+  if (draftChallan)
+    actions.push({
+      label: `Dispatch ${draftChallan.number}`,
+      href: `/admin/deliveries/${draftChallan.id}`,
+    });
+  const toInvoice = invoiced < orderTotal ? liveOrders[0] : null;
+  if (toInvoice)
+    actions.push({
+      label: liveInvoices.length
+        ? "Invoice the rest"
+        : `Invoice ${toInvoice.number}`,
+      href: `/admin/invoices/new?order=${toInvoice.id}`,
+      primary: !actions.some((a) => a.primary),
+    });
+  const unpaid = liveInvoices.find(
+    (i) => i.status !== "DRAFT" && i.total > i.amountPaid,
+  );
+  if (unpaid)
+    actions.push({
+      label: `Record payment for ${unpaid.number}`,
+      href: `/admin/payments/new?invoice=${unpaid.id}`,
+      primary: !actions.some((a) => a.primary),
+    });
+  const draftInvoice = liveInvoices.find((i) => i.status === "DRAFT");
+  if (draftInvoice)
+    actions.push({
+      label: `Send ${draftInvoice.number}`,
+      href: `/admin/invoices/${draftInvoice.id}`,
+    });
+
+  return {
+    steps: [
+      request,
+      quotationStep,
+      orderStep,
+      deliveryStep,
+      invoiceStep,
+      paymentStep,
+    ],
+    actions: actions.slice(0, 4),
+  };
+}

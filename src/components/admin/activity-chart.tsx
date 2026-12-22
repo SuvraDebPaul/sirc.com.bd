@@ -14,7 +14,7 @@ export type ActivityDay = { day: string; orders: number; leads: number };
 
 const SERIES = [
   { key: "orders", label: "Orders", swatch: "bg-(--series-1)" },
-  { key: "leads", label: "Quote requests", swatch: "bg-(--series-2)" },
+  { key: "leads", label: "Leads", swatch: "bg-(--series-2)" },
 ] as const;
 
 // The day strings are calendar dates already in Bangladesh time, so format them as UTC
@@ -75,7 +75,7 @@ export function ActivityChart({ data }: { data: ActivityDay[] }) {
             Activity
           </h2>
           <p className="text-sm text-muted-foreground">
-            Orders and quote requests, last {data.length} days
+            Orders and leads, last {data.length} days
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -142,11 +142,11 @@ export function ActivityChart({ data }: { data: ActivityDay[] }) {
 
             {totals.orders + totals.leads === 0 ? (
               <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
-                No orders or quote requests in the last {data.length} days.
+                No orders or leads in the last {data.length} days.
               </p>
             ) : null}
             <ul
-              aria-label="Orders and quote requests per day"
+              aria-label="Orders and leads per day"
               className="absolute inset-0 flex"
               onPointerLeave={() => setHover(null)}
             >
@@ -159,7 +159,7 @@ export function ActivityChart({ data }: { data: ActivityDay[] }) {
                         keyboard users get the same tooltip as the pointer */}
                     <button
                       type="button"
-                      aria-label={`${date}: ${plural(d.orders, "order", "orders")}, ${plural(d.leads, "quote request", "quote requests")}`}
+                      aria-label={`${date}: ${plural(d.orders, "order", "orders")}, ${plural(d.leads, "lead", "leads")}`}
                       onPointerEnter={() => setHover(i)}
                       onFocus={() => setHover(i)}
                       onBlur={() => setHover(null)}
@@ -246,9 +246,7 @@ export function ActivityChart({ data }: { data: ActivityDay[] }) {
         <div className="relative min-h-60 flex-1">
           <div className="absolute inset-0 overflow-y-auto px-5 pt-4 pb-4">
             <table className="w-full text-sm">
-              <caption className="sr-only">
-                Orders and quote requests per day
-              </caption>
+              <caption className="sr-only">Orders and leads per day</caption>
               <thead className="sticky top-0 bg-background text-xs text-muted-foreground">
                 <tr className="border-b">
                   <th scope="col" className="py-2 text-left font-medium">
@@ -258,7 +256,7 @@ export function ActivityChart({ data }: { data: ActivityDay[] }) {
                     Orders
                   </th>
                   <th scope="col" className="py-2 text-right font-medium">
-                    Quote requests
+                    Leads
                   </th>
                 </tr>
               </thead>

@@ -17,6 +17,8 @@ export default function robots(): MetadataRoute.Robots {
         "/basket",
         "/checkout",
         "/quote",
+        "/quotation",
+        "/invoice",
         "/search",
         "/track",
       ],

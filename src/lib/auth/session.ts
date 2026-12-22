@@ -5,7 +5,7 @@
 // signing out, deactivating an account or deleting a session takes effect at once.
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { cacheLife, io } from "next/cache";
+import { cacheLife, cacheTag, io } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -21,6 +21,9 @@ export type CurrentStaff = {
   username: string | null;
   email: string | null;
   role: StaffRole;
+  /** Profile picture, for the sidebar. */
+  avatarUrl: string | null;
+  designation: string | null;
   /** Signed in with a temporary password: must choose their own first. */
   mustChangePassword: boolean;
 };
@@ -80,6 +83,8 @@ export const getCurrentStaff = cache(async () =>
 export async function getStaffBadge() {
   "use cache: private";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  // Profile changes (picture, name, designation) expire it at once
+  cacheTag("staff-badge");
   return lookupSession((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
@@ -101,6 +106,8 @@ async function lookupSession(
           username: true,
           email: true,
           role: true,
+          avatarUrl: true,
+          designation: true,
           isActive: true,
           mustChangePassword: true,
         },

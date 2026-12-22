@@ -82,8 +82,11 @@ export const lineItemsField = (maxLines: number) =>
 
 const REF_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0/O, 1/I
 
-/** Short, readable references: SQ-261206-7KQ4 (quotes), SO-261206-7KQ4 (orders). */
-export function newReference(prefix: "SQ" | "SO") {
+/**
+ * Short, readable references: SQ-261206-7KQ4 (quote requests), SO-261206-7KQ4 (orders),
+ * QT-261206-7KQ4 (quotations).
+ */
+export function newReference(prefix: "SQ" | "SO" | "QT") {
   const d = new Date();
   const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
   const tail = Array.from(

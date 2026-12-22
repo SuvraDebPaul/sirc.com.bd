@@ -40,6 +40,7 @@ export type ProductDetail = ProductCard & {
   accessories: string[];
   documents: ProductDocument[];
   warrantyMonths: number | null;
+  countryOfOrigin: string | null;
   images: { url: string; alt: string }[];
   /** Breadcrumb trail: top category first, then the sub-category (if any). */
   trail: Ref[];

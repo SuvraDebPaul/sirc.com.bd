@@ -64,6 +64,19 @@ const details = z
         .optional(),
     ),
     role: z.enum(["ADMIN", "STAFF"], { message: "Choose a role" }),
+    designation: z.preprocess(
+      blankToUndefined,
+      z.string().trim().max(80, "Keep it under 80 characters").optional(),
+    ),
+    phone: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .max(30, "Keep it under 30 characters")
+        .regex(/^[\d+\-\s()]+$/, "Digits, spaces, + and - only")
+        .optional(),
+    ),
   })
   .superRefine((v, ctx) => {
     if (!v.username && !v.email) {
@@ -156,6 +169,8 @@ export async function createStaff(
         role: v.role,
         username: v.username ?? null,
         email: v.email ?? null,
+        designation: v.designation ?? null,
+        phone: v.phone ?? null,
         passwordHash: await hashPassword(tempPassword),
         mustChangePassword: true,
       },
@@ -183,7 +198,15 @@ export async function updateStaff(
 ): Promise<StaffFormState> {
   const me = await requireAdmin();
   const id = String(formData.get("id") ?? "");
-  const parsed = details.safeParse(Object.fromEntries(formData));
+  const before = await prisma.staff.findUnique({ where: { id } });
+  if (!before) return { error: "This account no longer exists." };
+  // Name, designation and phone are edited in the Profile panel: keep them unless sent
+  const parsed = details.safeParse({
+    name: before.name,
+    designation: before.designation ?? "",
+    phone: before.phone ?? "",
+    ...Object.fromEntries(formData),
+  });
   if (!parsed.success) {
     return {
       error: "Please fix the highlighted fields.",
@@ -191,8 +214,6 @@ export async function updateStaff(
     };
   }
   const v = parsed.data;
-  const before = await prisma.staff.findUnique({ where: { id } });
-  if (!before) return { error: "This account no longer exists." };
 
   if (before.role !== v.role) {
     if (id === me.id) {
@@ -221,6 +242,8 @@ export async function updateStaff(
         role: v.role,
         username: v.username ?? null,
         email: v.email ?? null,
+        designation: v.designation ?? null,
+        phone: v.phone ?? null,
       },
     });
   } catch (e) {

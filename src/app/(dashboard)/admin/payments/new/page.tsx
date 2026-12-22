@@ -1,0 +1,55 @@
+// src/app/(dashboard)/admin/payments/new/page.tsx
+// Record a payment: blank, for an invoice (?invoice=, its balance pre-filled) or for a
+// customer (?customer=).
+
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { PaymentForm } from "@/components/admin/payment-form";
+import { PageHeader } from "@/components/admin/ui";
+import { paymentFormValues } from "@/lib/admin/payments";
+
+export const metadata: Metadata = { title: "Record payment" };
+
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export default function NewPaymentPage(props: Props) {
+  // Session, params and searchParams are read inside <Suspense> so navigation stays instant
+  return (
+    <Suspense fallback={<AdminPageSkeleton />}>
+      <NewPaymentView {...props} />
+    </Suspense>
+  );
+}
+
+async function NewPaymentView({ searchParams }: Props) {
+  const sp = await searchParams;
+  const invoice = one(sp.invoice);
+  const customer = one(sp.customer);
+  const initial = await paymentFormValues({ invoice, customer });
+  if (!initial) notFound();
+  const back = invoice
+    ? { href: `/admin/invoices/${invoice}`, label: "Invoice" }
+    : customer
+      ? { href: `/admin/customers/${customer}`, label: "Customer" }
+      : { href: "/admin/payments", label: "Payments received" };
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader
+        back={back}
+        title="Record payment"
+        description={
+          initial.customer
+            ? `From ${initial.customer.label}. Check the amount and how it's applied, then save.`
+            : "Pick the customer, enter what they paid, and apply it to their invoices."
+        }
+      />
+      <PaymentForm initial={initial} />
+    </div>
+  );
+}

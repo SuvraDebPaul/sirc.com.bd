@@ -7,13 +7,15 @@ import { cache } from "react";
 import { getStaffBadge, requireStaff } from "@/lib/auth/session";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
+import { dhakaToday } from "@/lib/quotations/dates";
 import type {
   ActivitySubject,
   LeadStatus,
   OrderStatus,
   Prisma,
 } from "../../../generated/prisma/client";
-import { leadStatuses, orderStatuses } from "./labels";
+import { startOfTomorrowDhaka } from "./dhaka";
+import { leadSources, leadStatuses, orderStatuses } from "./labels";
 
 export const PAGE_SIZE = 25;
 
@@ -86,9 +88,39 @@ export async function getOrder(id: string) {
   return prisma.order.findUnique({
     where: { id },
     include: {
+      quotation: { select: { id: true, number: true } },
+      invoices: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          number: true,
+          status: true,
+          dueDate: true,
+          total: true,
+        },
+      },
+      deliveries: {
+        orderBy: [{ date: "asc" }, { number: "asc" }],
+        select: {
+          id: true,
+          number: true,
+          status: true,
+          date: true,
+          items: { select: { quantity: true } },
+        },
+      },
       items: {
         orderBy: { id: "asc" },
-        include: { product: { select: { slug: true } } },
+        include: {
+          product: { select: { slug: true } },
+          deliveryItems: {
+            where: { delivery: { status: { not: "CANCELLED" } } },
+            select: {
+              quantity: true,
+              delivery: { select: { status: true } },
+            },
+          },
+        },
       },
     },
   });
@@ -113,12 +145,14 @@ export async function otherOrdersFor(phone: string, excludeId: string) {
 
 /* ----------------------------------------------------------------- leads */
 
-export async function listLeads(params: ListParams) {
+export async function listLeads(params: ListParams & { source?: string }) {
   await requireStaff();
   const status = leadStatuses.find((s) => s === params.status);
+  const source = leadSources.find((s) => s === params.source);
   const page = pageNumber(params.page);
   const where: Prisma.QuoteRequestWhereInput = {
     ...(status ? { status } : {}),
+    ...(source ? { source } : {}),
     ...(params.q ? { OR: textSearch(params.q, "reference") } : {}),
   };
 
@@ -139,7 +173,9 @@ export async function listLeads(params: ListParams) {
         city: true,
         service: true,
         categorySlug: true,
+        source: true,
         createdAt: true,
+        assignedTo: { select: { name: true } },
         items: { select: { productName: true, quantity: true }, take: 2 },
         _count: { select: { items: true } },
       },
@@ -154,6 +190,7 @@ export async function listLeads(params: ListParams) {
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     status,
+    source,
     counts: Object.fromEntries(
       counts.map((c) => [c.status, c._count]),
     ) as Partial<Record<LeadStatus, number>>,
@@ -165,6 +202,8 @@ export async function getLead(id: string) {
   return prisma.quoteRequest.findUnique({
     where: { id },
     include: {
+      createdBy: { select: { name: true } },
+      assignedTo: { select: { id: true, name: true, designation: true } },
       items: {
         orderBy: { id: "asc" },
         include: {
@@ -291,12 +330,45 @@ async function getCatalogueHealth() {
  */
 export const getNavCounts = cache(async () => {
   await io();
-  if (!(await getStaffBadge())) return { pendingOrders: 0, newLeads: 0 };
-  const [pendingOrders, newLeads] = await Promise.all([
+  if (!(await getStaffBadge()))
+    return {
+      pendingOrders: 0,
+      newLeads: 0,
+      acceptedQuotes: 0,
+      followUps: 0,
+      overdueInvoices: 0,
+      inTransit: 0,
+    };
+  const [
+    pendingOrders,
+    newLeads,
+    acceptedQuotes,
+    followUps,
+    overdueInvoices,
+    inTransit,
+  ] = await Promise.all([
     prisma.order.count({ where: { status: "PENDING" } }),
     prisma.quoteRequest.count({ where: { status: "NEW" } }),
+    prisma.quotation.count({ where: { status: "ACCEPTED", orderId: null } }),
+    prisma.customer.count({
+      where: { followUpAt: { lt: startOfTomorrowDhaka() } },
+    }),
+    prisma.invoice.count({
+      where: {
+        status: { in: ["SENT", "PARTIALLY_PAID"] },
+        dueDate: { lt: new Date(`${dhakaToday()}T00:00:00Z`) },
+      },
+    }),
+    prisma.delivery.count({ where: { status: "DISPATCHED" } }),
   ]);
-  return { pendingOrders, newLeads };
+  return {
+    pendingOrders,
+    newLeads,
+    acceptedQuotes,
+    followUps,
+    overdueInvoices,
+    inTransit,
+  };
 });
 
 export type NavCounts = Awaited<ReturnType<typeof getNavCounts>>;

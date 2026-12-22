@@ -5,6 +5,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
+  AvatarEditor,
+  ProfileDetailsForm,
+  SignatureEditor,
+  StaffAvatar,
+} from "@/components/admin/profile-forms";
+import {
   StaffAccessTools,
   StaffDetailsForm,
   StaffSecurityTools,
@@ -48,6 +54,7 @@ async function StaffMemberView({ params }: Props) {
         back={{ href: "/admin/staff", label: "Staff" }}
         title={
           <span className="flex flex-wrap items-center gap-3">
+            <StaffAvatar name={staff.name} url={staff.avatarUrl} size={40} />
             {staff.name}
             <Pill tone={staff.role === "ADMIN" ? "violet" : "blue"}>
               {staff.role === "ADMIN" ? "Admin" : "Staff"}
@@ -64,7 +71,26 @@ async function StaffMemberView({ params }: Props) {
 
       <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
         <div className="space-y-6 lg:col-span-2">
-          <Panel title="Details">
+          <Panel
+            title="Profile"
+            description="Printed in the signature block of the quotations, invoices and receipts they sign."
+          >
+            <div
+              className="space-y-6"
+              key={`p-${staff.updatedAt.toISOString()}`}
+            >
+              <AvatarEditor staff={staff} />
+              <div className="border-t pt-6">
+                <ProfileDetailsForm staff={staff} />
+              </div>
+            </div>
+          </Panel>
+
+          <Panel title="Signature">
+            <SignatureEditor staff={staff} />
+          </Panel>
+
+          <Panel title="Sign-in and role">
             <StaffDetailsForm
               key={staff.updatedAt.toISOString()}
               staff={{
@@ -72,6 +98,8 @@ async function StaffMemberView({ params }: Props) {
                 name: staff.name,
                 username: staff.username,
                 email: staff.email,
+                designation: staff.designation,
+                phone: staff.phone,
                 role: staff.role,
               }}
               self={self}

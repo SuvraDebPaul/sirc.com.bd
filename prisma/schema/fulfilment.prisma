@@ -1,0 +1,83 @@
+// prisma/schema/fulfilment.prisma
+// Delivery challans: what left the warehouse against a sales order. An order can go out
+// in several deliveries; each line points back to the order line it fulfils, so the
+// remaining quantity is always known. Prices are not on a challan.
+
+enum DeliveryStatus {
+  /// Prepared, goods not yet out
+  DRAFT
+  /// On the way (own vehicle / courier)
+  DISPATCHED
+  /// Received by the customer
+  DELIVERED
+  CANCELLED
+}
+
+model Delivery {
+  id     String         @id @default(uuid(7))
+  /// DC-00001 (document counter "delivery").
+  number String         @unique
+  status DeliveryStatus @default(DRAFT)
+
+  orderId    String
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  /// Challan date.
+  date DateTime @db.Date
+
+  // Ship to (copied from the order, editable)
+  name    String
+  company String?
+  phone   String
+  address String
+
+  /// Own vehicle, courier name, customer pickup… (choices in Settings).
+  method      String?
+  /// Courier consignment number, vehicle number…
+  trackingRef String?
+  notes       String?
+
+  dispatchedAt DateTime?
+  deliveredAt  DateTime?
+  /// The person who received the goods at the customer's end.
+  receivedBy   String?
+
+  items DeliveryItem[]
+
+  createdById String?
+  createdBy   Staff?  @relation("DeliveryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([customerId])
+  @@index([status, date])
+  @@map("deliveries")
+}
+
+model DeliveryItem {
+  id          String     @id @default(uuid(7))
+  deliveryId  String
+  delivery    Delivery   @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  /// The order line this fulfils.
+  orderItemId String?
+  orderItem   OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  productId   String?
+  product     Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  position    Int
+  name        String
+  model       String?
+  brand       String?
+  unit        String?
+  quantity    Int
+  /// Serial numbers, one per line (for instruments and warranty).
+  serials     String?
+
+  @@index([deliveryId])
+  @@index([orderItemId])
+  @@index([productId])
+  @@map("delivery_items")
+}

@@ -121,6 +121,7 @@ export const Pill = ({
 }) => <span className={cn(badge, toneClass[tone])}>{children}</span>;
 
 export function Panel({
+  id,
   title,
   description,
   icon: Icon,
@@ -129,6 +130,8 @@ export function Panel({
   className,
   bodyClassName,
 }: {
+  /** For links to this panel (#id). */
+  id?: string;
   title?: ReactNode;
   description?: ReactNode;
   icon?: LucideIcon;
@@ -138,7 +141,10 @@ export function Panel({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cn(card, "overflow-hidden", className)}>
+    <section
+      id={id}
+      className={cn(card, "overflow-hidden scroll-mt-6", className)}
+    >
       {title ? (
         <div className={cn(cardHeader, "rounded-t-2xl")}>
           <div className="flex min-w-0 items-center gap-2.5">
@@ -204,6 +210,8 @@ export function StatusTabs<S extends string>({
   counts,
   current,
   q,
+  allCount,
+  keep,
 }: {
   base: string;
   statuses: readonly S[];
@@ -211,11 +219,17 @@ export function StatusTabs<S extends string>({
   counts: Partial<Record<S, number>>;
   current?: S;
   q?: string;
+  /** When the tabs overlap or don't cover everything, the "All" figure. */
+  allCount?: number;
+  /** Other filters to keep when switching tabs. */
+  keep?: Query;
 }) {
-  const all = (Object.values(counts) as (number | undefined)[]).reduce<number>(
-    (a, b) => a + (b ?? 0),
-    0,
-  );
+  const all =
+    allCount ??
+    (Object.values(counts) as (number | undefined)[]).reduce<number>(
+      (a, b) => a + (b ?? 0),
+      0,
+    );
   const tabs = [
     { key: undefined, label: "All", count: all },
     ...statuses.map((s) => ({
@@ -235,7 +249,7 @@ export function StatusTabs<S extends string>({
           return (
             <li key={t.label}>
               <Link
-                href={hrefWith(base, { status: t.key, q })}
+                href={hrefWith(base, { ...keep, status: t.key, q })}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
@@ -269,16 +283,22 @@ export function SearchBox({
   q,
   status,
   placeholder,
+  keep,
 }: {
   action: string;
   q?: string;
   status?: string;
   placeholder: string;
+  /** Other filters to keep when searching. */
+  keep?: Query;
 }) {
   return (
     <search className="w-full sm:max-w-xs">
       <form action={action} className="relative">
         {status ? <input type="hidden" name="status" value={status} /> : null}
+        {Object.entries(keep ?? {}).map(([k, v]) =>
+          v ? <input key={k} type="hidden" name={k} value={v} /> : null,
+        )}
         <Search
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
           aria-hidden="true"

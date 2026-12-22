@@ -2,6 +2,7 @@
 "use server";
 
 import { z } from "zod";
+import { linkCustomer } from "@/lib/customers";
 import {
   emailField,
   fieldErrors,
@@ -17,6 +18,7 @@ import {
   rateWindowStart,
   requestInfo,
 } from "@/lib/forms/request-info";
+import { alertNewLead, emailLeadReceived, sendLater } from "@/lib/mail/alerts";
 import { prisma } from "@/lib/prisma";
 import type { QuoteFields, QuoteState } from "./quote-state";
 
@@ -154,13 +156,23 @@ export async function submitQuote(
         ? "SERVICE"
         : "GENERAL";
 
+  const customerId = await linkCustomer({
+    phone: v.phone,
+    name: v.name,
+    company: v.company,
+    email: v.email,
+    city: v.city,
+  });
+
   // References are random; retry on the (very unlikely) clash
   for (let attempt = 0; attempt < 3; attempt++) {
     const reference = newReference("SQ");
     try {
-      await prisma.quoteRequest.create({
+      const lead = await prisma.quoteRequest.create({
+        select: { id: true },
         data: {
           reference,
+          customerId,
           kind,
           name: v.name,
           company: v.company,
@@ -177,6 +189,10 @@ export async function submitQuote(
           items: items.length ? { create: items } : undefined,
         },
       });
+      sendLater(
+        () => alertNewLead(lead.id),
+        () => emailLeadReceived(lead.id),
+      );
       return {
         status: "success",
         reference,

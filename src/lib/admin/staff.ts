@@ -5,6 +5,21 @@ import { io } from "next/cache";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 
+/** Everything the profile editor shows (see components/admin/profile-forms). */
+export const profileSelect = {
+  id: true,
+  name: true,
+  designation: true,
+  department: true,
+  phone: true,
+  officePhone: true,
+  workEmail: true,
+  email: true,
+  avatarUrl: true,
+  signatureUrl: true,
+  signOnDocuments: true,
+} as const;
+
 export async function listStaff() {
   const me = await requireAdmin();
   await io();
@@ -16,6 +31,11 @@ export async function listStaff() {
       name: true,
       username: true,
       email: true,
+      designation: true,
+      department: true,
+      phone: true,
+      avatarUrl: true,
+      signatureUrl: true,
       role: true,
       isActive: true,
       mustChangePassword: true,
@@ -34,10 +54,8 @@ export async function getStaffMember(id: string) {
   const staff = await prisma.staff.findUnique({
     where: { id },
     select: {
-      id: true,
-      name: true,
+      ...profileSelect,
       username: true,
-      email: true,
       role: true,
       isActive: true,
       mustChangePassword: true,
@@ -63,11 +81,17 @@ export type StaffMember = NonNullable<
 export async function getOwnAccount() {
   const me = await requireStaff({ passwordChange: true });
   await io();
-  const otherSessions = await prisma.staffSession.count({
-    where: { staffId: me.id, expiresAt: { gt: new Date() } },
-  });
+  const [otherSessions, profile] = await Promise.all([
+    prisma.staffSession.count({
+      where: { staffId: me.id, expiresAt: { gt: new Date() } },
+    }),
+    prisma.staff.findUniqueOrThrow({
+      where: { id: me.id },
+      select: { ...profileSelect, updatedAt: true },
+    }),
+  ]);
   // The count includes this browser
-  return { me, otherSessions: Math.max(0, otherSessions - 1) };
+  return { me, profile, otherSessions: Math.max(0, otherSessions - 1) };
 }
 
 /** "Chrome on Windows" from a user-agent string; good enough to recognise a device. */

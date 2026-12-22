@@ -24,9 +24,33 @@ model Staff {
   /// their own password before using the back office.
   mustChangePassword Boolean   @default(false)
   lastLoginAt        DateTime?
+  /// For the signature on quotations and letters, e.g. "Manager – Sales & Service".
+  designation        String?
+  /// Contact number printed under the signature.
+  phone              String?
+  /// e.g. "Sales & Service", "Accounts".
+  department         String?
+  /// Office land line or extension.
+  officePhone        String?
+  /// Email printed on documents when it differs from the sign-in email.
+  workEmail          String?
+  /// Profile picture (Cloudinary, sirc/staff).
+  avatarUrl          String?
+  /// Scanned or drawn signature (Cloudinary PNG, sirc/staff), printed above their name.
+  signatureUrl       String?
+  /// Print the signature on quotations, invoices and receipts they sign.
+  signOnDocuments    Boolean   @default(true)
 
-  sessions   StaffSession[]
-  activities Activity[]
+  sessions          StaffSession[]
+  activities        Activity[]
+  quotations        Quotation[]       @relation("QuotationCreator")
+  signedQuotations  Quotation[]       @relation("QuotationSigner")
+  invoicesCreated   Invoice[]         @relation("InvoiceCreator")
+  invoicesSigned    Invoice[]         @relation("InvoiceSigner")
+  paymentsRecorded  PaymentReceived[] @relation("PaymentRecorder")
+  leadsCreated      QuoteRequest[]    @relation("LeadCreator")
+  leadsOwned        QuoteRequest[]    @relation("LeadOwner")
+  deliveriesCreated Delivery[]        @relation("DeliveryCreator")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -69,6 +93,11 @@ enum ActivitySubject {
   LEAD
   PRODUCT
   STAFF
+  CUSTOMER
+  QUOTATION
+  INVOICE
+  PAYMENT
+  DELIVERY
 }
 
 /// Timeline entry on an order or lead: status changes, notes, edits.
@@ -93,34 +122,90 @@ model Activity {
 /// (id = 1, CHECK site_settings_single_row). The storefront reads it through a cache
 /// that is refreshed when the settings are saved.
 model SiteSettings {
-  id               Int      @id @default(1)
+  id                   Int      @id @default(1)
   /// As shown on the site, e.g. "+880 1335-487308"; the tel: link uses the digits.
-  phone            String
+  phone                String
   /// Digits only with the country code, no "+": the format wa.me expects.
-  whatsapp         String
-  email            String
-  address          String
-  hours            String
+  whatsapp             String
+  email                String
+  address              String
+  hours                String
   /// [{ id, fee, eta }] for the zones in config/commerce.ts.
-  deliveryZones    Json
+  deliveryZones        Json
   /// Orders at or above this subtotal (taka) ship free; null switches it off.
-  freeDeliveryFrom Int?
+  freeDeliveryFrom     Int?
   /// { facebook, linkedin, x, instagram, youtube }: profile links, "" hides an icon.
-  socialLinks      Json
+  socialLinks          Json
   /// Registered company name, used in page titles, policies and search results.
-  legalName        String   @default("")
+  legalName            String   @default("")
   /// e.g. "2015"; empty hides the "Since" figure on the About page.
-  foundedYear      String   @default("")
+  foundedYear          String   @default("")
   /// Google Maps link for "Get directions"; empty hides the button.
-  mapUrl           String   @default("")
+  mapUrl               String   @default("")
   /// Trade licence / BIN, shown under the policies and in the footer when set.
-  tradeLicence     String   @default("")
+  tradeLicence         String   @default("")
   /// [{ title: value, body: label }] headline figures on the About page, e.g. "500+" / "Instruments calibrated a year".
-  aboutStats       Json     @default("[]")
+  aboutStats           Json     @default("[]")
   /// [{ title, body }] the "Why SIRC" cards on the About page.
-  aboutValues      Json     @default("[]")
-  updatedAt        DateTime @updatedAt
-  updatedById      String?
+  aboutValues          Json     @default("[]")
+  /// Staff addresses that get an email for each new order, quote request and accepted
+  /// quotation, one per line or comma-separated. Empty: no alerts.
+  alertEmails          String   @default("")
+  /// Days a new quotation's prices hold.
+  quoteValidDays       Int      @default(15)
+  /// Terms & conditions pre-filled on new quotations; a line ending in ":" is a heading.
+  quoteTerms           String   @default("")
+  /// Closing paragraph under the signature on quotations.
+  quoteClosing         String   @default("")
+  /// Notes pre-filled on new quotations (the "customer notes" under the totals).
+  quoteNotes           String   @default("")
+  /// VAT and AIT percentages pre-filled on new quotations (0 = none).
+  quoteVatPercent      Float    @default(0)
+  quoteAitPercent      Float    @default(0)
+  /// Choices offered on quotations for delivery time, warranty and payment, one per line,
+  /// and the one pre-filled on new quotations ("" = left empty).
+  quoteDeliveryOptions String   @default("")
+  quoteDeliveryDefault String   @default("")
+  quoteWarrantyOptions String   @default("")
+  quoteWarrantyDefault String   @default("")
+  quotePaymentOptions  String   @default("")
+  quotePaymentDefault  String   @default("")
+  /// Invoice defaults: terms & conditions, customer notes, payment term in days (-1 end of
+  /// month, -2 end of next month) for customers without their own.
+  invoiceTerms         String   @default("")
+  invoiceNotes         String   @default("")
+  invoiceTermDays      Int      @default(0)
+  /// Payment modes offered when recording a payment, one per line.
+  paymentModes         String   @default("")
+  /// Printed at the bottom of money receipts.
+  receiptNote          String   @default("")
+  /// How goods go out (own vehicle, courier, pickup…), one per line.
+  deliveryMethods      String   @default("")
+  /// Printed above the signatures on delivery challans.
+  deliveryNote         String   @default("")
+  /// Blank space (mm) left at the top and bottom of "pad" prints, made for paper with the
+  /// letterhead already printed on it.
+  padTopMm             Int      @default(45)
+  padBottomMm          Int      @default(25)
+  /// The letterhead artwork (full A4 page), drawn behind "letterhead" PDFs. Uploaded on
+  /// /admin/settings; without it the built-in drawing is used.
+  letterheadUrl        String?
+  updatedAt            DateTime @updatedAt
+  updatedById          String?
 
   @@map("site_settings")
+}
+
+/// Running numbers for documents (quotation, later invoice, challan, receipt, purchase order).
+/// The next document gets prefix + `next` padded to `digits`, then `next` goes up by one.
+/// Edited in Settings, e.g. to continue from the numbers used in Zoho Books.
+model DocumentCounter {
+  /// "quotation", "invoice", ...
+  key       String   @id
+  prefix    String
+  next      Int
+  digits    Int      @default(7)
+  updatedAt DateTime @updatedAt
+
+  @@map("document_counters")
 }

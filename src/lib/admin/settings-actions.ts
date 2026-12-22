@@ -1,5 +1,6 @@
 // src/lib/admin/settings-actions.ts
-// Saves /admin/settings: contact details, company facts, delivery charges and social links.
+// Saves /admin/settings: contact details, company facts, delivery charges, social links,
+// quotation defaults and alert addresses.
 // Admins only. Saving refreshes every storefront page that shows these values.
 "use server";
 
@@ -9,6 +10,13 @@ import { deliveryAreas } from "@/config/commerce";
 import { socialNetworks } from "@/config/site";
 import { requireAdmin } from "@/lib/auth/session";
 import { parsePairs } from "@/lib/content/pairs";
+import {
+  createUploadTicket,
+  destroyImage,
+  publicIdFromUrl,
+  UPLOAD_FOLDERS,
+  type UploadTicket,
+} from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
 
 export type SettingsFormState = {
@@ -36,6 +44,68 @@ const link = z
     (v) => !v || /^https:\/\/\S+$/.test(v),
     "Use the full link, starting with https://",
   );
+
+/** Blank margin for pad prints, in mm. */
+/** Prefix, next number and digits for one kind of document (quotePrefix, quoteNext, …). */
+const counterFields = <P extends string>(p: P) =>
+  ({
+    [`${p}Prefix`]: z
+      .string()
+      .trim()
+      .regex(
+        /^[A-Za-z0-9/_-]{0,12}$/,
+        "Letters, numbers, - / _ only, up to 12",
+      ),
+    [`${p}Next`]: z
+      .string()
+      .trim()
+      .regex(/^\d{1,9}$/, "Enter a whole number, e.g. 11025")
+      .transform(Number)
+      .refine((n) => n >= 1, "Starts at 1 or more"),
+    [`${p}Digits`]: z
+      .string()
+      .trim()
+      .regex(/^\d{1,2}$/, "Enter how many digits, e.g. 7")
+      .transform(Number)
+      .refine((n) => n >= 1 && n <= 10, "Between 1 and 10 digits"),
+  }) as Record<`${P}Prefix`, z.ZodType<string, string>> &
+    Record<`${P}Next` | `${P}Digits`, z.ZodType<number, string>>;
+
+/** A default VAT / AIT percentage: empty = 0, up to 2 decimals. */
+const settingPercent = z
+  .string()
+  .trim()
+  .regex(/^\d{0,2}(\.\d{1,2})?$/, "Enter a percentage, e.g. 7.5")
+  .transform((v) => (v ? Number(v) : 0))
+  .refine((n) => n <= 50, "Up to 50%");
+
+/** Ready-made choices, one per line: tidied, without repeats. */
+const choiceList = z
+  .string()
+  .max(3000, "Keep the list under 3,000 characters")
+  .transform((v) =>
+    [
+      ...new Set(
+        v
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean),
+      ),
+    ].join("\n"),
+  )
+  .refine(
+    (v) => v.split("\n").every((l) => l.length <= 160),
+    "Keep each choice under 160 characters",
+  );
+
+const choicePreset = z.string().trim().max(160, "Keep it under 160 characters");
+
+const mm = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}$/, "Enter millimetres, e.g. 45")
+  .transform(Number)
+  .refine((n) => n >= 5 && n <= 120, "Between 5 and 120 mm");
 
 const schema = z.object({
   phone: text(30, "Enter the phone number").refine(
@@ -66,6 +136,54 @@ const schema = z.object({
   mapUrl: link,
   aboutStats: z.string().max(10_000).default("[]"),
   aboutValues: z.string().max(20_000).default("[]"),
+  alertEmails: z
+    .string()
+    .max(1000, "Too many addresses")
+    .transform((v) =>
+      v
+        .split(/[\s,;]+/)
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .refine(
+      (list) => list.every((e) => z.email().safeParse(e).success),
+      "One of these isn't a valid email address",
+    )
+    .refine((list) => list.length <= 10, "Up to 10 addresses"),
+  quoteValidDays: z
+    .string()
+    .trim()
+    .regex(/^\d{1,3}$/, "Enter a number of days, e.g. 15")
+    .transform(Number)
+    .refine((n) => n >= 1 && n <= 365, "Between 1 and 365 days"),
+  quoteTerms: z.string().trim().max(5000, "Keep it under 5,000 characters"),
+  quoteClosing: z.string().trim().max(600, "Keep it under 600 characters"),
+  quoteNotes: z.string().trim().max(1500, "Keep it under 1,500 characters"),
+  quoteVatPercent: settingPercent,
+  quoteAitPercent: settingPercent,
+  quoteDeliveryOptions: choiceList,
+  quoteDeliveryDefault: choicePreset,
+  quoteWarrantyOptions: choiceList,
+  quoteWarrantyDefault: choicePreset,
+  quotePaymentOptions: choiceList,
+  quotePaymentDefault: choicePreset,
+  padTopMm: mm,
+  padBottomMm: mm,
+  ...counterFields("quote"),
+  ...counterFields("invoice"),
+  ...counterFields("payment"),
+  ...counterFields("delivery"),
+  invoiceTerms: z.string().trim().max(5000, "Keep it under 5,000 characters"),
+  invoiceNotes: z.string().trim().max(1500, "Keep it under 1,500 characters"),
+  invoiceTermDays: z
+    .string()
+    .regex(/^-?\d{1,3}$/, "Pick the payment terms")
+    .transform(Number)
+    .refine((n) => n >= -2 && n <= 365, "Pick the payment terms"),
+  paymentModes: choiceList,
+  receiptNote: z.string().trim().max(600, "Keep it under 600 characters"),
+  deliveryMethods: choiceList,
+  deliveryNote: z.string().trim().max(600, "Keep it under 600 characters"),
   freeDeliveryFrom: z
     .string()
     .trim()
@@ -135,6 +253,28 @@ export async function saveSettings(
     aboutStats: stats,
     aboutValues: values,
     freeDeliveryFrom: v.freeDeliveryFrom,
+    alertEmails: [...new Set(v.alertEmails)].join("\n"),
+    quoteValidDays: v.quoteValidDays,
+    quoteTerms: v.quoteTerms,
+    quoteClosing: v.quoteClosing,
+    quoteNotes: v.quoteNotes,
+    quoteVatPercent: v.quoteVatPercent,
+    quoteAitPercent: v.quoteAitPercent,
+    quoteDeliveryOptions: v.quoteDeliveryOptions,
+    quoteDeliveryDefault: v.quoteDeliveryDefault,
+    quoteWarrantyOptions: v.quoteWarrantyOptions,
+    quoteWarrantyDefault: v.quoteWarrantyDefault,
+    quotePaymentOptions: v.quotePaymentOptions,
+    quotePaymentDefault: v.quotePaymentDefault,
+    invoiceTerms: v.invoiceTerms,
+    invoiceNotes: v.invoiceNotes,
+    invoiceTermDays: v.invoiceTermDays,
+    paymentModes: v.paymentModes,
+    receiptNote: v.receiptNote,
+    deliveryMethods: v.deliveryMethods,
+    deliveryNote: v.deliveryNote,
+    padTopMm: v.padTopMm,
+    padBottomMm: v.padBottomMm,
     deliveryZones: deliveryAreas.map((a) => ({
       id: a.id,
       fee: Number(zone[`fee_${a.id}`]),
@@ -145,13 +285,132 @@ export async function saveSettings(
     ),
     updatedById: me.id,
   };
-  await prisma.siteSettings.upsert({
-    where: { id: 1 },
-    create: { id: 1, ...data },
-    update: data,
-  });
+  // A lower next number could hand out one that's already used
+  const counters = [
+    {
+      key: "quotation" as const,
+      field: "quote",
+      prefix: v.quotePrefix,
+      next: v.quoteNext,
+      digits: v.quoteDigits,
+      used: (prefix: string) =>
+        prisma.quotation.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "invoice" as const,
+      field: "invoice",
+      prefix: v.invoicePrefix,
+      next: v.invoiceNext,
+      digits: v.invoiceDigits,
+      used: (prefix: string) =>
+        prisma.invoice.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "payment" as const,
+      field: "payment",
+      prefix: v.paymentPrefix,
+      next: v.paymentNext,
+      digits: v.paymentDigits,
+      used: (prefix: string) =>
+        prisma.paymentReceived.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "delivery" as const,
+      field: "delivery",
+      prefix: v.deliveryPrefix,
+      next: v.deliveryNext,
+      digits: v.deliveryDigits,
+      used: (prefix: string) =>
+        prisma.delivery.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+  ];
+  for (const c of counters) {
+    const used = (await c.used(c.prefix))
+      .map((r) => r.number.slice(c.prefix.length))
+      .filter((n) => /^\d+$/.test(n))
+      .map(Number);
+    if (used.length && c.next <= Math.max(...used))
+      return {
+        error: "Please fix the highlighted fields.",
+        fieldErrors: {
+          [`${c.field}Next`]: `${c.prefix}${String(Math.max(...used)).padStart(c.digits, "0")} is already used: start after it`,
+        },
+      };
+  }
+
+  await prisma.$transaction([
+    prisma.siteSettings.upsert({
+      where: { id: 1 },
+      create: { id: 1, ...data },
+      update: data,
+    }),
+    ...counters.map((c) => {
+      const counter = { prefix: c.prefix, next: c.next, digits: c.digits };
+      return prisma.documentCounter.upsert({
+        where: { key: c.key },
+        create: { key: c.key, ...counter },
+        update: counter,
+      });
+    }),
+  ]);
 
   updateTag("settings");
   refresh();
   return { ok: true, savedAt: new Date().toISOString() };
+}
+
+/* ------------------------------------------------------------ letterhead */
+
+/** A signed upload for the letterhead artwork (admins only). */
+export async function getLetterheadTicket(): Promise<
+  UploadTicket | { error: string }
+> {
+  await requireAdmin();
+  return (
+    createUploadTicket({
+      folder: UPLOAD_FOLDERS.site,
+      name: "letterhead",
+      tags: ["letterhead"],
+    }) ?? {
+      error:
+        "Uploads aren't set up yet. Add the Cloudinary keys to the environment.",
+    }
+  );
+}
+
+/** Saves (or clears) the letterhead artwork; the old file is deleted. */
+export async function setLetterhead(
+  url: string | null,
+): Promise<{ ok?: boolean; error?: string }> {
+  const me = await requireAdmin();
+  if (url && !publicIdFromUrl(url, UPLOAD_FOLDERS.site))
+    return { error: "Upload the image here instead of linking to it." };
+  const before = await prisma.siteSettings.findUnique({
+    where: { id: 1 },
+    select: { letterheadUrl: true },
+  });
+  if (!before) return { error: "Save the settings page once first." };
+  await prisma.siteSettings.update({
+    where: { id: 1 },
+    data: { letterheadUrl: url, updatedById: me.id },
+  });
+  const old = before.letterheadUrl;
+  const oldId =
+    old && old !== url ? publicIdFromUrl(old, UPLOAD_FOLDERS.site) : null;
+  if (oldId) await destroyImage(oldId);
+  updateTag("settings");
+  refresh();
+  return { ok: true };
 }

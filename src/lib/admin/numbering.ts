@@ -1,0 +1,43 @@
+// src/lib/admin/numbering.ts
+// Running document numbers (QT-0011025, later INV-…, DC-…). Each call takes the next
+// number atomically, so two staff saving at once never get the same one.
+import "server-only";
+import { prisma } from "@/lib/prisma";
+
+export type CounterKey = "quotation" | "invoice" | "payment" | "delivery";
+
+/** Used when a counter row is missing (a fresh database). */
+const DEFAULTS: Record<CounterKey, { prefix: string; next: number }> = {
+  quotation: { prefix: "QT-", next: 1 },
+  invoice: { prefix: "INV-", next: 1 },
+  payment: { prefix: "MR-", next: 1 },
+  delivery: { prefix: "DC-", next: 1 },
+};
+
+export const formatDocumentNumber = (
+  prefix: string,
+  n: number,
+  digits: number,
+) => `${prefix}${String(n).padStart(digits, "0")}`;
+
+/** Reserve and return the next number for a document type. */
+export async function nextDocumentNumber(key: CounterKey) {
+  const row = await prisma.documentCounter.upsert({
+    where: { key },
+    create: { key, ...DEFAULTS[key], next: DEFAULTS[key].next + 1 },
+    update: { next: { increment: 1 } },
+  });
+  return formatDocumentNumber(row.prefix, row.next - 1, row.digits);
+}
+
+/** What the next document will be numbered, without taking it (for Settings). */
+export async function peekDocumentCounter(key: CounterKey) {
+  const row = await prisma.documentCounter.findUnique({ where: { key } });
+  const c = row ?? { ...DEFAULTS[key], digits: 7 };
+  return {
+    prefix: c.prefix,
+    next: c.next,
+    digits: c.digits,
+    preview: formatDocumentNumber(c.prefix, c.next, c.digits),
+  };
+}

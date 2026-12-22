@@ -83,6 +83,7 @@ export type ProductFormValues = {
   stockStatus: "IN_STOCK" | "ON_ORDER" | "OUT_OF_STOCK";
   stockQty: number | null;
   warrantyMonths: number | null;
+  countryOfOrigin: string | null;
   isFeatured: boolean;
   features: string[];
   includes: string[];
@@ -107,6 +108,24 @@ const statusOptions = [
  * navigation, so two product forms can be in the document at once.
  */
 const FormId = createContext("f");
+
+/** Suggestions for "Country of origin" (any text is allowed). */
+const ORIGINS = [
+  "USA",
+  "UK",
+  "Germany",
+  "Japan",
+  "China",
+  "Taiwan",
+  "South Korea",
+  "Italy",
+  "France",
+  "Switzerland",
+  "India",
+  "Singapore",
+  "Malaysia",
+  "Bangladesh",
+];
 
 export function ProductForm({
   product,
@@ -300,6 +319,28 @@ export function ProductForm({
                   aria-invalid={Boolean(errors.sku)}
                   className={cn(input, "font-mono text-[13px]")}
                 />
+              </Field>
+              <Field
+                label="Country of origin"
+                name="countryOfOrigin"
+                error={errors.countryOfOrigin}
+                hint="Where it's made. Shown on the product page and quotations."
+              >
+                <input
+                  id={fid("countryOfOrigin")}
+                  name="countryOfOrigin"
+                  defaultValue={product?.countryOfOrigin ?? ""}
+                  maxLength={60}
+                  list={fid("origin-list")}
+                  autoComplete="off"
+                  aria-invalid={Boolean(errors.countryOfOrigin)}
+                  className={input}
+                />
+                <datalist id={fid("origin-list")}>
+                  {ORIGINS.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
               </Field>
             </div>
             <Field
@@ -533,7 +574,7 @@ export function ProductForm({
                 ))}
               </ul>
               <p className="mt-3 text-xs text-muted-foreground">
-                As last saved. Complete listings get more quote requests.
+                As last saved. Complete listings get more leads.
               </p>
             </section>
           ) : null}

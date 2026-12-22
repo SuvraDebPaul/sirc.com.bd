@@ -6,8 +6,9 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireStaff } from "@/lib/auth/session";
+import { emailOrderStatus, sendLater } from "@/lib/mail/alerts";
 import { prisma } from "@/lib/prisma";
-import type { ActivitySubject } from "../../../generated/prisma/client";
+import { logActivity } from "./activity-log";
 import {
   leadStatuses,
   leadStatusName,
@@ -47,6 +48,16 @@ export async function setOrderStatus(
     };
   }
 
+  if (to === "CANCELLED") {
+    const challans = await prisma.delivery.count({
+      where: { orderId: id.data, status: { not: "CANCELLED" } },
+    });
+    if (challans)
+      return {
+        error: `This order has ${challans} delivery challan${challans === 1 ? "" : "s"}. Cancel ${challans === 1 ? "it" : "them"} first.`,
+      };
+  }
+
   // Only update if nobody changed it in the meantime
   const { count } = await prisma.order.updateMany({
     where: { id: id.data, status: order.status },
@@ -62,6 +73,7 @@ export async function setOrderStatus(
     "status",
     `${orderStatusName[order.status]} → ${orderStatusName[to]}`,
   );
+  sendLater(() => emailOrderStatus(id.data));
   refresh();
   return { ok: true };
 }
@@ -108,32 +120,36 @@ export async function addNote(
 ): Promise<AdminActionState> {
   const staff = await requireStaff();
   const id = idSchema.safeParse(formData.get("id"));
-  const subject = z.enum(["ORDER", "LEAD"]).safeParse(formData.get("subject"));
+  const subject = z
+    .enum([
+      "ORDER",
+      "LEAD",
+      "CUSTOMER",
+      "QUOTATION",
+      "INVOICE",
+      "PAYMENT",
+      "DELIVERY",
+    ])
+    .safeParse(formData.get("subject"));
   const note = noteSchema.safeParse(formData.get("note"));
   if (!id.success || !subject.success) return { error: "Invalid request." };
   if (!note.success) return { error: note.error.issues[0]?.message };
 
-  const exists =
-    subject.data === "ORDER"
-      ? await prisma.order.count({ where: { id: id.data } })
-      : await prisma.quoteRequest.count({ where: { id: id.data } });
+  const where = { where: { id: id.data } };
+  const exists = await {
+    ORDER: () => prisma.order.count(where),
+    LEAD: () => prisma.quoteRequest.count(where),
+    CUSTOMER: () => prisma.customer.count(where),
+    QUOTATION: () => prisma.quotation.count(where),
+    INVOICE: () => prisma.invoice.count(where),
+    PAYMENT: () => prisma.paymentReceived.count(where),
+    DELIVERY: () => prisma.delivery.count(where),
+  }[subject.data]();
   if (!exists) return { error: "This record no longer exists." };
 
   await logActivity(subject.data, id.data, staff.id, "note", note.data);
   refresh();
   return { ok: true };
-}
-
-function logActivity(
-  subjectType: ActivitySubject,
-  subjectId: string,
-  staffId: string,
-  action: string,
-  detail: string,
-) {
-  return prisma.activity.create({
-    data: { subjectType, subjectId, staffId, action, detail },
-  });
 }
 
 const pick = <T extends string>(

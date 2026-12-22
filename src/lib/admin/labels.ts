@@ -3,13 +3,18 @@
 // Plain module (no server-only) so client forms can use the same lists.
 import type {
   ContactPreference,
+  DeliveryStatus,
+  InvoiceStatus,
   LeadKind,
+  LeadSource,
   LeadStatus,
   OrderStatus,
   PriceMode,
   ProductStatus,
+  QuotationStatus,
   StockStatus,
 } from "../../../generated/prisma/enums";
+import { isExpired } from "../quotations/dates";
 
 export const orderStatuses: OrderStatus[] = [
   "PENDING",
@@ -62,6 +67,32 @@ export const leadKindName: Record<LeadKind, string> = {
   GENERAL: "General",
 };
 
+/** Where a lead came from. Staff pick from the manual ones; WEBSITE is set by the site. */
+export const leadSourceName: Record<LeadSource, string> = {
+  WEBSITE: "Website",
+  PHONE: "Phone call",
+  WHATSAPP: "WhatsApp",
+  EMAIL: "Email",
+  WALK_IN: "Walk-in",
+  COLD_VISIT: "Cold visit",
+  REFERRAL: "Referral",
+  EXHIBITION: "Exhibition / event",
+  OTHER: "Other",
+};
+
+export const manualLeadSources: Exclude<LeadSource, "WEBSITE">[] = [
+  "PHONE",
+  "WHATSAPP",
+  "EMAIL",
+  "WALK_IN",
+  "COLD_VISIT",
+  "REFERRAL",
+  "EXHIBITION",
+  "OTHER",
+];
+
+export const leadSources: LeadSource[] = ["WEBSITE", ...manualLeadSources];
+
 export const contactPreferenceName: Record<ContactPreference, string> = {
   WHATSAPP: "WhatsApp",
   PHONE: "Phone call",
@@ -70,10 +101,114 @@ export const contactPreferenceName: Record<ContactPreference, string> = {
 
 type Tone = "blue" | "amber" | "violet" | "green" | "red" | "gray";
 
+export const quotationStatuses: QuotationStatus[] = [
+  "DRAFT",
+  "SENT",
+  "ACCEPTED",
+  "DECLINED",
+  "INVOICED",
+];
+
+/** "Expired" isn't stored: it's a sent quotation past its last valid day. */
+export type QuotationState = QuotationStatus | "EXPIRED";
+
+/** The status to show: a sent quotation past its last valid day reads "Expired". */
+export const quotationState = (
+  status: QuotationStatus,
+  validUntil: Date | string,
+): QuotationState =>
+  status === "SENT" && isExpired(validUntil) ? "EXPIRED" : status;
+
+export const quotationStatusName: Record<QuotationState, string> = {
+  DRAFT: "Draft",
+  SENT: "Sent",
+  ACCEPTED: "Accepted",
+  DECLINED: "Declined",
+  INVOICED: "Invoiced",
+  EXPIRED: "Expired",
+};
+
+/* ------------------------------------------------------------- invoices */
+
+export const invoiceStatuses: InvoiceStatus[] = [
+  "DRAFT",
+  "SENT",
+  "PARTIALLY_PAID",
+  "PAID",
+  "VOID",
+];
+
+/** "Overdue" isn't stored: a sent or part-paid invoice past its due date. */
+export type InvoiceState = InvoiceStatus | "OVERDUE";
+
+export const invoiceState = (
+  status: InvoiceStatus,
+  dueDate: Date | string,
+): InvoiceState =>
+  (status === "SENT" || status === "PARTIALLY_PAID") && isExpired(dueDate)
+    ? "OVERDUE"
+    : status;
+
+export const invoiceStatusName: Record<InvoiceState, string> = {
+  DRAFT: "Draft",
+  SENT: "Sent",
+  PARTIALLY_PAID: "Partly paid",
+  PAID: "Paid",
+  VOID: "Void",
+  OVERDUE: "Overdue",
+};
+
+/* ----------------------------------------------------------- deliveries */
+
+export const deliveryStatuses: DeliveryStatus[] = [
+  "DRAFT",
+  "DISPATCHED",
+  "DELIVERED",
+  "CANCELLED",
+];
+
+export const deliveryStatusName: Record<DeliveryStatus, string> = {
+  DRAFT: "Draft",
+  DISPATCHED: "Dispatched",
+  DELIVERED: "Delivered",
+  CANCELLED: "Cancelled",
+};
+
+/** Payment terms: days to pay, or -1 / -2 for the end of this / next month. */
+export const paymentTermOptions: [number, string][] = [
+  [0, "Due on receipt"],
+  [7, "Net 7"],
+  [15, "Net 15"],
+  [30, "Net 30"],
+  [45, "Net 45"],
+  [60, "Net 60"],
+  [90, "Net 90"],
+  [-1, "Due end of the month"],
+  [-2, "Due end of next month"],
+];
+
+export const paymentTermName = (days: number) =>
+  paymentTermOptions.find(([d]) => d === days)?.[1] ?? `Net ${days}`;
+
 export const statusTone: Record<
-  OrderStatus | LeadStatus | ProductStatus,
+  | OrderStatus
+  | LeadStatus
+  | ProductStatus
+  | QuotationState
+  | InvoiceState
+  | DeliveryStatus,
   Tone
 > = {
+  DISPATCHED: "violet",
+  INVOICED: "violet",
+  PARTIALLY_PAID: "violet",
+  PAID: "green",
+  VOID: "gray",
+  OVERDUE: "red",
+  SENT: "blue",
+  ACCEPTED: "green",
+  DECLINED: "gray",
+  EXPIRED: "gray",
   PENDING: "amber",
   CONFIRMED: "blue",
   SHIPPED: "violet",

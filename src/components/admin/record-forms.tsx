@@ -46,7 +46,7 @@ export function StatusButtons({
         }
       : {
           title: `Mark as ${o.label.toLowerCase()}`,
-          message: `Mark this quote request as ${o.label.toLowerCase()}?`,
+          message: `Mark this lead as ${o.label.toLowerCase()}?`,
           tip: "You can change its status again at any time.",
           confirmLabel: `Mark as ${o.label.toLowerCase()}`,
           tone: "danger",
@@ -121,7 +121,14 @@ export function NoteForm({
   subject,
   id,
 }: {
-  subject: "ORDER" | "LEAD";
+  subject:
+    | "ORDER"
+    | "LEAD"
+    | "CUSTOMER"
+    | "QUOTATION"
+    | "INVOICE"
+    | "PAYMENT"
+    | "DELIVERY";
   id: string;
 }) {
   const [state, action, pending] = useActionState<AdminActionState, FormData>(

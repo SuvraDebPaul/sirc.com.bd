@@ -29,7 +29,7 @@ import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { StatusBadge } from "@/components/admin/ui";
 import { formatAgo } from "@/lib/admin/format";
 import { leadStatusName, orderStatusName } from "@/lib/admin/labels";
-import { getOverview } from "@/lib/admin/queries";
+import { getNavCounts, getOverview } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +72,7 @@ const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
 async function AdminHomeView() {
-  const o = await getOverview();
+  const [o, counts] = await Promise.all([getOverview(), getNavCounts()]);
   const now = new Date();
   const firstName = o.staff.name.split(/\s+/)[0];
 
@@ -83,11 +83,47 @@ async function AdminHomeView() {
     },
     o.newLeads > 0 && {
       href: "/admin/leads?status=NEW",
-      text: plural(o.newLeads, "new quote request", "new quote requests"),
+      text: plural(o.newLeads, "new lead", "new leads"),
     },
     o.toShip > 0 && {
-      href: "/admin/orders?status=CONFIRMED",
-      text: plural(o.toShip, "order to ship", "orders to ship"),
+      href: "/admin/deliveries",
+      text: plural(
+        o.toShip,
+        "confirmed order to deliver",
+        "confirmed orders to deliver",
+      ),
+    },
+    counts.inTransit > 0 && {
+      href: "/admin/deliveries?status=DISPATCHED",
+      text: plural(
+        counts.inTransit,
+        "delivery on the way: confirm when received",
+        "deliveries on the way: confirm when received",
+      ),
+    },
+    counts.acceptedQuotes > 0 && {
+      href: "/admin/quotations?status=ACCEPTED",
+      text: plural(
+        counts.acceptedQuotes,
+        "accepted quotation to invoice or deliver",
+        "accepted quotations to invoice or deliver",
+      ),
+    },
+    counts.overdueInvoices > 0 && {
+      href: "/admin/invoices?status=OVERDUE",
+      text: plural(
+        counts.overdueInvoices,
+        "overdue invoice to chase",
+        "overdue invoices to chase",
+      ),
+    },
+    counts.followUps > 0 && {
+      href: "/admin/customers?status=due",
+      text: plural(
+        counts.followUps,
+        "customer to follow up",
+        "customers to follow up",
+      ),
     },
   ].filter((t): t is { href: string; text: string } => Boolean(t));
 
@@ -114,7 +150,7 @@ async function AdminHomeView() {
             </h1>
             <p className="mt-2 text-sm text-primary-foreground/85">
               Today so far: {plural(o.ordersToday, "new order", "new orders")}{" "}
-              and {plural(o.leadsToday, "quote request", "quote requests")}.
+              and {plural(o.leadsToday, "lead", "leads")}.
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               {todo.length ? (
@@ -141,7 +177,10 @@ async function AdminHomeView() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <QuickAction href="/admin/products/new" icon={Plus} primary>
+            <QuickAction href="/admin/quotations/new" icon={Plus} primary>
+              New quotation
+            </QuickAction>
+            <QuickAction href="/admin/products/new" icon={Package}>
               Add product
             </QuickAction>
             <QuickAction href="/admin/posts/new" icon={PencilLine}>
@@ -163,7 +202,7 @@ async function AdminHomeView() {
       >
         <Stat
           icon={FileText}
-          label="New quote requests"
+          label="New leads"
           value={o.newLeads}
           href="/admin/leads?status=NEW"
           hint="Waiting for a first reply"
@@ -179,10 +218,10 @@ async function AdminHomeView() {
         />
         <Stat
           icon={PackageCheck}
-          label="Ready to ship"
+          label="Ready to deliver"
           value={o.toShip}
-          href="/admin/orders?status=CONFIRMED"
-          hint="Confirmed, not yet shipped"
+          href="/admin/deliveries"
+          hint="Confirmed, make a delivery challan"
         />
         {o.revenue ? (
           <Stat
@@ -212,7 +251,7 @@ async function AdminHomeView() {
               }))}
             />
             <StatusBars
-              heading="Quote requests"
+              heading="Leads"
               swatch="bg-[#f47230]"
               rows={o.leadsByStatus.map((r) => ({
                 label: leadStatusName[r.status],
@@ -255,7 +294,7 @@ async function AdminHomeView() {
           )}
         </Card>
         <Card
-          title="Latest quote requests"
+          title="Latest leads"
           action={<MoreLink href="/admin/leads" />}
           flush
         >
@@ -279,7 +318,7 @@ async function AdminHomeView() {
               ))}
             </ul>
           ) : (
-            <Empty icon={Inbox} text="No quote requests yet." />
+            <Empty icon={Inbox} text="No leads yet." />
           )}
         </Card>
       </div>

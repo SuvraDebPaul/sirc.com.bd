@@ -70,6 +70,105 @@ export function companyFromRow(row: SettingsRow): CompanyDetails {
   };
 }
 
+/** The quotation fields that offer a list of ready-made choices. */
+export type QuoteChoice = "delivery" | "warranty" | "payment";
+
+/** Non-empty lines of a settings text box, without repeats. */
+const lines = (text: string | null | undefined) => [
+  ...new Set(
+    (text ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean),
+  ),
+];
+
+/** Quotation defaults and who gets the staff alerts (back office only, never cached). */
+export type SalesSettings = {
+  /** Lower-case addresses for new-order, quote-request and accepted-quotation alerts. */
+  alertEmails: string[];
+  /** Days a new quotation's prices hold. */
+  quoteValidDays: number;
+  /** Terms pre-filled on new quotations. */
+  quoteTerms: string;
+  /** Closing paragraph under the signature. */
+  quoteClosing: string;
+  /** Customer notes pre-filled on new quotations. */
+  quoteNotes: string;
+  /** VAT / AIT % pre-filled on new quotations. */
+  quoteVatPercent: number;
+  quoteAitPercent: number;
+  /** Choices offered on quotations, and the one pre-filled on new ones ("" = none). */
+  quoteChoices: Record<QuoteChoice, { options: string[]; preset: string }>;
+  /** Invoice defaults. */
+  invoiceTerms: string;
+  invoiceNotes: string;
+  /** Days to pay (-1 end of month, -2 end of next month) for customers without their own. */
+  invoiceTermDays: number;
+  /** Payment modes offered when recording a payment. */
+  paymentModes: string[];
+  /** Printed at the bottom of money receipts. */
+  receiptNote: string;
+  /** How goods go out, offered on delivery challans. */
+  deliveryMethods: string[];
+  /** Printed above the signatures on delivery challans. */
+  deliveryNote: string;
+  /** Blank margins (mm) on "pad" prints. */
+  padTopMm: number;
+  padBottomMm: number;
+  /** Full-page letterhead artwork, or null for the built-in drawing. */
+  letterheadUrl: string | null;
+};
+
+export function salesFromRow(row: SettingsRow | null): SalesSettings {
+  return {
+    alertEmails: (row?.alertEmails ?? "")
+      .split(/[\s,;]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)),
+    quoteValidDays: row?.quoteValidDays ?? 15,
+    quoteTerms: row?.quoteTerms ?? "",
+    quoteClosing: row?.quoteClosing ?? "",
+    quoteNotes: row?.quoteNotes ?? "",
+    quoteVatPercent: row?.quoteVatPercent ?? 0,
+    quoteAitPercent: row?.quoteAitPercent ?? 0,
+    quoteChoices: {
+      delivery: {
+        options: lines(row?.quoteDeliveryOptions),
+        preset: row?.quoteDeliveryDefault ?? "",
+      },
+      warranty: {
+        options: lines(row?.quoteWarrantyOptions),
+        preset: row?.quoteWarrantyDefault ?? "",
+      },
+      payment: {
+        options: lines(row?.quotePaymentOptions),
+        preset: row?.quotePaymentDefault ?? "",
+      },
+    },
+    invoiceTerms: row?.invoiceTerms ?? "",
+    invoiceNotes: row?.invoiceNotes ?? "",
+    invoiceTermDays: row?.invoiceTermDays ?? 0,
+    paymentModes: lines(row?.paymentModes).length
+      ? lines(row?.paymentModes)
+      : ["Cash", "Cheque", "Bank transfer", "bKash", "Nagad", "Card"],
+    receiptNote: row?.receiptNote ?? "",
+    deliveryMethods: lines(row?.deliveryMethods).length
+      ? lines(row?.deliveryMethods)
+      : ["Own vehicle", "Courier", "Transport agency", "Customer pickup"],
+    deliveryNote: row?.deliveryNote ?? "",
+    padTopMm: row?.padTopMm ?? 45,
+    padBottomMm: row?.padBottomMm ?? 25,
+    letterheadUrl: row?.letterheadUrl ?? null,
+  };
+}
+
+/** Read fresh: alerts and quotation defaults must follow a save immediately. */
+export async function getSalesSettings(): Promise<SalesSettings> {
+  const row = await prisma.siteSettings.findUnique({ where: { id: 1 } });
+  return salesFromRow(row);
+}
+
 /** Every network's link ("" when not set). */
 export function socialFromRow(row: SettingsRow | null) {
   const saved = asRecord(row?.socialLinks);

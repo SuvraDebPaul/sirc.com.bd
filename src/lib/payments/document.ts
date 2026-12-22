@@ -1,0 +1,134 @@
+// src/lib/payments/document.ts
+// A payment received, as its money receipt shows it (PDF and detail page).
+import "server-only";
+import { siteConfig } from "@/config/site";
+import { formatPhone } from "@/lib/admin/format";
+import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
+import { prisma } from "@/lib/prisma";
+import { dayOf } from "@/lib/quotations/dates";
+import type { QuotationDoc } from "@/lib/quotations/document";
+import { getSalesSettings, getSiteSettings } from "@/lib/settings";
+
+export type ReceiptDoc = {
+  id: string;
+  number: string;
+  /** "YYYY-MM-DD" */
+  date: string;
+  amount: number;
+  bankCharges: number;
+  mode: string;
+  reference: string | null;
+  account: { id: string; name: string } | null;
+  notes: string | null;
+  customerId: string;
+  from: {
+    name: string;
+    company: string | null;
+    phone: string;
+    email: string | null;
+    address: string | null;
+  };
+  allocations: {
+    invoiceId: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    invoiceTotal: number;
+    amount: number;
+  }[];
+  /** Not applied to any invoice: an advance the customer can use later. */
+  unused: number;
+  receivedBy: DocSigner | null;
+  recordedAt: Date;
+  receiptNote: string;
+  pad: QuotationDoc["pad"];
+  seller: QuotationDoc["seller"];
+};
+
+export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
+  const [p, settings, sales, pad] = await Promise.all([
+    prisma.paymentReceived.findUnique({
+      where: { id },
+      include: {
+        customer: {
+          select: {
+            name: true,
+            company: true,
+            phone: true,
+            email: true,
+            address: true,
+            city: true,
+          },
+        },
+        account: { select: { id: true, name: true } },
+        recordedBy: signerSelect,
+        allocations: {
+          orderBy: { invoice: { invoiceDate: "asc" } },
+          select: {
+            amount: true,
+            invoice: {
+              select: {
+                id: true,
+                number: true,
+                invoiceDate: true,
+                total: true,
+              },
+            },
+          },
+        },
+      },
+    }),
+    getSiteSettings(),
+    getSalesSettings(),
+    prisma.siteSettings.findUnique({
+      where: { id: 1 },
+      select: { padTopMm: true, padBottomMm: true },
+    }),
+  ]);
+  if (!p) return null;
+  const applied = p.allocations.reduce((n, a) => n + a.amount, 0);
+  const { contact, company } = settings;
+  return {
+    id: p.id,
+    number: p.number,
+    date: dayOf(p.date),
+    amount: p.amount,
+    bankCharges: p.bankCharges,
+    mode: p.mode,
+    reference: p.reference,
+    account: p.account,
+    notes: p.notes,
+    customerId: p.customerId,
+    from: {
+      name: p.customer.name,
+      company: p.customer.company,
+      phone: formatPhone(p.customer.phone),
+      email: p.customer.email,
+      address: p.customer.address ?? p.customer.city,
+    },
+    allocations: p.allocations.map((a) => ({
+      invoiceId: a.invoice.id,
+      invoiceNumber: a.invoice.number,
+      invoiceDate: dayOf(a.invoice.invoiceDate),
+      invoiceTotal: a.invoice.total,
+      amount: a.amount,
+    })),
+    unused: p.amount - applied,
+    receivedBy: toSigner(p.recordedBy),
+    recordedAt: p.createdAt,
+    receiptNote: sales.receiptNote,
+    pad: { topMm: pad?.padTopMm ?? 45, bottomMm: pad?.padBottomMm ?? 25 },
+    seller: {
+      name: company.legalName || siteConfig.name,
+      address: contact.address,
+      phone: contact.phoneDisplay,
+      email: contact.email,
+      website: new URL(siteConfig.url).host,
+      tradeLicence: company.tradeLicence,
+      whatsapp: contact.whatsapp,
+    },
+  };
+}
+
+/** "SIRC-Receipt-MR-00002.pdf" */
+export const receiptFileName = (number: string, pad = false) =>
+  `SIRC-Receipt-${number}${pad ? "-pad" : ""}.pdf`;

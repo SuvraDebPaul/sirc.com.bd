@@ -132,6 +132,8 @@ type Details = {
   name: string;
   username: string | null;
   email: string | null;
+  designation: string | null;
+  phone: string | null;
   role: "ADMIN" | "STAFF";
 };
 
@@ -152,6 +154,8 @@ export function StaffDetailsForm({
     name: staff?.name ?? "",
     username: staff?.username ?? "",
     email: staff?.email ?? "",
+    designation: staff?.designation ?? "",
+    phone: staff?.phone ?? "",
     role: staff?.role ?? "STAFF",
   });
   const uid = useId();
@@ -185,22 +189,24 @@ export function StaffDetailsForm({
     >
       {staff ? <input type="hidden" name="id" value={staff.id} /> : null}
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <Field id={`${uid}-name`} label="Name" error={errors.name}>
-            <input
-              id={`${uid}-name`}
-              name="name"
-              value={values.name}
-              onChange={(e) =>
-                setValues((v) => ({ ...v, name: e.target.value }))
-              }
-              maxLength={100}
-              autoComplete="off"
-              aria-invalid={Boolean(errors.name)}
-              className={input}
-            />
-          </Field>
-        </div>
+        {staff ? null : (
+          <div className="sm:col-span-2">
+            <Field id={`${uid}-name`} label="Name" error={errors.name}>
+              <input
+                id={`${uid}-name`}
+                name="name"
+                value={values.name}
+                onChange={(e) =>
+                  setValues((v) => ({ ...v, name: e.target.value }))
+                }
+                maxLength={100}
+                autoComplete="off"
+                aria-invalid={Boolean(errors.name)}
+                className={input}
+              />
+            </Field>
+          </div>
+        )}
         <Field
           id={`${uid}-username`}
           label="Username"
@@ -242,6 +248,52 @@ export function StaffDetailsForm({
             className={input}
           />
         </Field>
+        {/* Editing: these live in the Profile panel */}
+        {staff ? null : (
+          <>
+            <Field
+              id={`${uid}-designation`}
+              label="Designation"
+              error={errors.designation}
+              hint="Under their name when they sign a quotation."
+            >
+              <input
+                id={`${uid}-designation`}
+                name="designation"
+                value={values.designation}
+                onChange={(e) =>
+                  setValues((v) => ({ ...v, designation: e.target.value }))
+                }
+                maxLength={80}
+                placeholder="e.g. Manager – Sales & Service"
+                autoComplete="off"
+                aria-invalid={Boolean(errors.designation)}
+                className={input}
+              />
+            </Field>
+            <Field
+              id={`${uid}-phone`}
+              label="Contact number"
+              error={errors.phone}
+              hint="Printed with their signature. Empty uses the company number."
+            >
+              <input
+                id={`${uid}-phone`}
+                name="phone"
+                type="tel"
+                value={values.phone}
+                onChange={(e) =>
+                  setValues((v) => ({ ...v, phone: e.target.value }))
+                }
+                maxLength={30}
+                placeholder="+88 01335 487308"
+                autoComplete="off"
+                aria-invalid={Boolean(errors.phone)}
+                className={input}
+              />
+            </Field>
+          </>
+        )}
       </div>
 
       <fieldset className="space-y-2">
@@ -255,7 +307,7 @@ export function StaffDetailsForm({
               [
                 "STAFF",
                 "Staff",
-                "Orders, quote requests, products and the home slider. Can't delete anything except photos.",
+                "Orders, leads, products and the home slider. Can't delete anything except photos.",
               ],
               [
                 "ADMIN",

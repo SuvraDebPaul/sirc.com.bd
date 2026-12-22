@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { deliveryAreas, deliveryFeeFor, districts } from "@/config/commerce";
 import { MAX_LINES } from "@/lib/cart/limits";
+import { linkCustomer } from "@/lib/customers";
 import {
   emailField,
   fieldErrors,
@@ -19,6 +20,11 @@ import {
   rateWindowStart,
   requestInfo,
 } from "@/lib/forms/request-info";
+import {
+  alertNewOrder,
+  emailOrderReceived,
+  sendLater,
+} from "@/lib/mail/alerts";
 import { prisma } from "@/lib/prisma";
 import { getSiteSettings } from "@/lib/settings";
 import type { OrderFields, OrderState } from "./order-state";
@@ -160,12 +166,23 @@ export async function placeOrder(
     };
   }
 
+  const customerId = await linkCustomer({
+    phone: v.phone,
+    name: v.name,
+    company: v.company,
+    email: v.email,
+    city: v.district,
+    address: [v.address, v.area, v.district].filter(Boolean).join(", "),
+  });
+
   for (let attempt = 0; attempt < 3; attempt++) {
     const number = newReference("SO");
     try {
-      await prisma.order.create({
+      const order = await prisma.order.create({
+        select: { id: true },
         data: {
           number,
+          customerId,
           name: v.name,
           company: v.company,
           phone: v.phone,
@@ -182,6 +199,10 @@ export async function placeOrder(
           items: { create: lines },
         },
       });
+      sendLater(
+        () => alertNewOrder(order.id),
+        () => emailOrderReceived(order.id),
+      );
       return { status: "success", number, total };
     } catch (e) {
       if (!isUniqueClash(e)) throw e;

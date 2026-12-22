@@ -150,6 +150,7 @@ export async function getProductForEdit(id: string) {
       accessories: true,
       documents: true,
       warrantyMonths: true,
+      countryOfOrigin: true,
       isFeatured: true,
       createdAt: true,
       updatedAt: true,
