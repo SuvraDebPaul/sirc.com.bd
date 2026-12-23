@@ -2,7 +2,9 @@
 import { ShoppingCart } from "lucide-react";
 import type { Metadata } from "next";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { ReadyToShip } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
+import { getReadyToShip } from "@/lib/catalog/data";
 import { BasketView } from "./basket-view";
 
 export const metadata: Metadata = {
@@ -10,7 +12,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function BasketPage() {
+export default async function BasketPage() {
+  const ready = await getReadyToShip(4);
   return (
     <>
       <CatalogHero
@@ -27,6 +30,7 @@ export default function BasketPage() {
       <Container className="py-8 lg:py-12">
         <BasketView />
       </Container>
+      <ReadyToShip products={ready} />
     </>
   );
 }

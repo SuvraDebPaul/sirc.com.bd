@@ -17,6 +17,7 @@ export type ResourcesMenuData = {
   albums: GalleryAlbumLink[];
 };
 
+import { thumbUrl } from "@/lib/images/cloudinary-url";
 import { cn } from "@/lib/utils";
 import { Column, rowLink } from "./mega-menu";
 
@@ -30,10 +31,12 @@ export function ResourcesMenu({
   albums,
 }: ResourcesMenuData) {
   const { blog, activities, gallery } = resourcesMenu;
-  const posts: ResourceItem[] = useLivePosts().latest.map((p) => ({
+  const { latest, covers } = useLivePosts();
+  const posts: ResourceItem[] = latest.map((p) => ({
     title: p.title,
     meta: `${p.category} · ${p.readMinutes} min read`,
     href: `/blog/${p.slug}`,
+    image: covers[p.slug] ?? null,
   }));
 
   return (
@@ -98,19 +101,46 @@ function ViewAll({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** Title + grey meta line, one row per item (blog posts and activities). */
+/**
+ * Cover thumbnail, title and grey meta line, one row per item (blog posts and activities).
+ * A list where nothing has a cover yet stays text only.
+ */
 function ItemRows({ items }: { items: ResourceItem[] }) {
+  const withCovers = items.some((item) => item.image);
   return (
     <ul>
       {items.map((item) => (
         <li key={item.href} className="border-b last:border-b-0">
           <NavigationMenuLink
             asChild
-            className={cn(rowLink, "flex-col items-start gap-0.5 py-3")}
+            className={cn(rowLink, "flex-row items-center gap-3 py-3")}
           >
             <Link href={item.href} prefetch={false}>
-              <span className="line-clamp-2 font-medium">{item.title}</span>
-              <span className="text-xs text-muted-foreground">{item.meta}</span>
+              {withCovers && (
+                <span className="grid aspect-video w-24 shrink-0 place-items-center overflow-hidden rounded-sm border bg-muted">
+                  {item.image ? (
+                    // biome-ignore lint/performance/noImgElement: sized by Cloudinary
+                    <img
+                      src={thumbUrl(item.image, 96, 54)}
+                      alt=""
+                      width={96}
+                      height={54}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon
+                      className="size-4 text-muted-foreground/50"
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+              )}
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="line-clamp-2 font-medium">{item.title}</span>
+                <span className="text-xs text-muted-foreground">
+                  {item.meta}
+                </span>
+              </span>
             </Link>
           </NavigationMenuLink>
         </li>

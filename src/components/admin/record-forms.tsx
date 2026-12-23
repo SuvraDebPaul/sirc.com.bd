@@ -128,7 +128,10 @@ export function NoteForm({
     | "QUOTATION"
     | "INVOICE"
     | "PAYMENT"
-    | "DELIVERY";
+    | "DELIVERY"
+    | "SUPPLIER"
+    | "PURCHASE"
+    | "SUPPLIER_PAYMENT";
   id: string;
 }) {
   const [state, action, pending] = useActionState<AdminActionState, FormData>(

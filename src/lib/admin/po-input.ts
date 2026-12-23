@@ -2,24 +2,9 @@
 // Reading and checking the purchase order fields, shared by "Receive PO" and the PO editor.
 import "server-only";
 import { z } from "zod";
-import { poFileTypes } from "@/lib/customer-po/po";
-import { UPLOAD_FOLDERS } from "@/lib/images/cloudinary";
+import { badUpload, readPrivateFile } from "@/lib/images/private-files";
 import { prisma } from "@/lib/prisma";
 import { type DocSaveState, dayField } from "./document-input";
-
-const fileSchema = z.object({
-  // Only files uploaded with one of our own tickets
-  publicId: z
-    .string()
-    .max(200)
-    .refine(
-      (id) =>
-        id.startsWith(`${UPLOAD_FOLDERS.purchaseOrders}/`) &&
-        /^[a-z0-9/-]+$/.test(id),
-    ),
-  format: z.string().refine((f) => Object.hasOwn(poFileTypes, f)),
-  name: z.string().trim().min(1).max(160),
-});
 
 const poSchema = z.object({
   poNumber: z
@@ -54,18 +39,12 @@ export function readPoForm(formData: FormData): { po: PoData } | DocSaveState {
     number: parsed.data.poNumber,
     date: new Date(`${parsed.data.poDate}T00:00:00Z`),
   };
-  const raw = formData.get("poFile");
-  if (typeof raw === "string" && raw) {
-    let json: unknown = null;
-    try {
-      json = JSON.parse(raw);
-    } catch {}
-    const file = fileSchema.safeParse(json);
-    if (!file.success)
-      return { error: "The file didn't upload properly. Please try again." };
-    po.filePublicId = file.data.publicId;
-    po.fileFormat = file.data.format;
-    po.fileName = file.data.name;
+  const file = readPrivateFile(formData, "poFile", "purchaseOrders");
+  if (file === null) return { error: badUpload };
+  if (file) {
+    po.filePublicId = file.publicId;
+    po.fileFormat = file.format;
+    po.fileName = file.name;
   }
   return { po };
 }

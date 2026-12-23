@@ -126,6 +126,56 @@ const toDocuments = (raw: unknown): ProductDocument[] =>
       })
     : [];
 
+/* ------------------------------------------------ photos for tiles */
+
+/** Parts and add-ons: poor stand-ins for a whole category. */
+const ACCESSORY =
+  /\b(probe|sensor|adapter|lead|cable|case|kit|software|battery pack|charger|holder|fixture|mirror|insert|accessor)/i;
+
+/**
+ * How well a product stands for its category: words shared with the category's name count
+ * for it, being an accessory counts against it.
+ */
+const standsFor = (product: string, category: string) => {
+  const name = product.toLowerCase();
+  const words = category
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w.length > 3)
+    .map((w) => w.replace(/s$/, ""));
+  const shared = words.filter((w) => name.includes(w)).length;
+  return (
+    shared - (ACCESSORY.test(product) && !ACCESSORY.test(category) ? 2 : 0)
+  );
+};
+
+/** One product photo per category and per brand, for the picture tiles. */
+async function getTilePhotos(): Promise<{
+  category: Record<string, string>;
+  brand: Record<string, string>;
+}> {
+  "use cache";
+  cacheLife("max");
+  cacheTag("catalog");
+
+  const rows = (await prisma.product.findMany({
+    where: { ...ACTIVE, images: { some: {} } },
+    select: { ...cardSelect, categoryId: true, brandId: true },
+  })) as (CardRow & { categoryId: string; brandId: string | null })[];
+  const category: Record<string, string> = {};
+  const brand: Record<string, string> = {};
+  const ranked = rows
+    .map((p) => ({ p, fit: standsFor(p.name, p.category.name) }))
+    .sort((a, b) => b.fit - a.fit || recommended(a.p, b.p));
+  for (const { p } of ranked) {
+    const url = p.images[0]?.url;
+    if (!url) continue;
+    category[p.categoryId] ??= url;
+    if (p.brandId) brand[p.brandId] ??= url;
+  }
+  return { category, brand };
+}
+
 /* ------------------------------------------------------------- categories */
 
 /** Top-level categories with their sub-categories and live product counts. */
@@ -134,7 +184,7 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
   cacheLife("max");
   cacheTag("catalog", "categories");
 
-  const [categories, counts] = await Promise.all([
+  const [categories, counts, photos] = await Promise.all([
     prisma.category.findMany({
       where: { isActive: true },
       select: {
@@ -151,6 +201,7 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
       where: ACTIVE,
       _count: { _all: true },
     }),
+    getTilePhotos(),
   ]);
 
   const countOf = new Map(counts.map((c) => [c.categoryId, c._count._all]));
@@ -164,6 +215,7 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
           name: c.name,
           slug: c.slug,
           count: countOf.get(c.id) ?? 0,
+          photo: photos.category[c.id] ?? null,
         }))
         .filter((c) => c.count > 0);
       return {
@@ -171,6 +223,10 @@ export async function getCategoryTree(): Promise<CategoryNode[]> {
         slug: top.slug,
         description: top.description,
         children,
+        photo:
+          photos.category[top.id] ??
+          children.find((c) => c.photo)?.photo ??
+          null,
         count:
           (countOf.get(top.id) ?? 0) +
           children.reduce((sum, c) => sum + c.count, 0),
@@ -183,7 +239,7 @@ export type CategoryMatch = {
   /** The top-level category (the one whose page shows sub-category chips). */
   top: CategoryNode;
   /** Set when the slug is a sub-category. */
-  sub: (Ref & { count: number }) | null;
+  sub: CategoryNode["children"][number] | null;
 };
 
 /** Finds a top category, or a sub-category under the given parent. */
@@ -221,21 +277,26 @@ export async function getBrands(): Promise<BrandSummary[]> {
   cacheLife("max");
   cacheTag("catalog", "brands");
 
-  const brands = await prisma.brand.findMany({
-    where: { isActive: true },
-    select: {
-      name: true,
-      slug: true,
-      logoUrl: true,
-      _count: { select: { products: { where: ACTIVE } } },
-    },
-  });
+  const [brands, photos] = await Promise.all([
+    prisma.brand.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logoUrl: true,
+        _count: { select: { products: { where: ACTIVE } } },
+      },
+    }),
+    getTilePhotos(),
+  ]);
   return brands
     .map((b) => ({
       name: b.name,
       slug: b.slug,
       logo: b.logoUrl,
       count: b._count.products,
+      photo: photos.brand[b.id] ?? null,
     }))
     .filter((b) => b.count > 0)
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
@@ -340,6 +401,79 @@ export async function getRelatedProducts(
   );
   const seen = new Set(sameSub.map((p) => p.slug));
   return [...sameSub, ...more.filter((p) => !seen.has(p.slug))].slice(0, take);
+}
+
+/**
+ * Instruments to show on a solution or service page, with photos: the ones its text links to,
+ * then others from its categories, taken in turn and from different sub-categories.
+ */
+export async function getInstrumentsFor(
+  linked: string[],
+  categories: string[],
+  take = 4,
+): Promise<ProductCard[]> {
+  "use cache";
+  cacheLife("max");
+  cacheTag("catalog");
+
+  const photo = { images: { some: {} } };
+  const named = linked.length
+    ? await listCards({ slug: { in: linked }, ...photo })
+    : [];
+  const picked = linked
+    .flatMap((slug) => named.find((p) => p.slug === slug) ?? [])
+    .slice(0, take);
+  if (picked.length === take || !categories.length) return picked;
+
+  const lists = await Promise.all(
+    categories.map((slug) =>
+      listCards({
+        OR: [{ category: { slug } }, { category: { parent: { slug } } }],
+        ...photo,
+      }),
+    ),
+  );
+  const usedCategories = new Set(picked.map((p) => p.category.slug));
+  let added = true;
+  while (added && picked.length < take) {
+    added = false;
+    for (const list of lists) {
+      const next = list.find((p) => !usedCategories.has(p.category.slug));
+      if (!next || picked.length === take) continue;
+      usedCategories.add(next.category.slug);
+      picked.push(next);
+      added = true;
+    }
+  }
+  return picked;
+}
+
+/** A few instruments of one type with photos, each from a different brand if possible. */
+export async function getCategoryPicks(
+  top: string,
+  sub: string,
+  take = 3,
+): Promise<ProductCard[]> {
+  "use cache";
+  cacheLife("max");
+  cacheTag("catalog", `category:${top}`);
+
+  const list = (
+    await listCards({
+      category: { slug: sub, parent: { slug: top } },
+      images: { some: {} },
+    })
+  )
+    .map((p) => ({ p, fit: standsFor(p.name, p.category.name) }))
+    // Stable: the recommended order stays within the same fit
+    .sort((a, b) => b.fit - a.fit)
+    .map((x) => x.p);
+  const brands = new Set<string>();
+  const first = list.filter((p) => {
+    const brand = p.brand?.slug ?? "";
+    return !brands.has(brand) && brands.add(brand);
+  });
+  return [...first, ...list.filter((p) => !first.includes(p))].slice(0, take);
 }
 
 /** Priced, in-stock instruments for the "Ready to ship" shelf. */

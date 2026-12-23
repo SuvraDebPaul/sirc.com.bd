@@ -3,7 +3,9 @@
 import { ListChecks } from "lucide-react";
 import type { Metadata } from "next";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { ReadyToShip } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
+import { getReadyToShip } from "@/lib/catalog/data";
 import { QuoteListView } from "./quote-list-view";
 
 export const metadata: Metadata = {
@@ -13,7 +15,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function QuoteListPage() {
+export default async function QuoteListPage() {
+  const ready = await getReadyToShip(4);
   return (
     <>
       <CatalogHero
@@ -30,6 +33,7 @@ export default function QuoteListPage() {
       <Container className="py-8 lg:py-12">
         <QuoteListView />
       </Container>
+      <ReadyToShip products={ready} />
     </>
   );
 }

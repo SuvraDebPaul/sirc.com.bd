@@ -8,6 +8,7 @@ import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { isCategoryIconName } from "@/config/category-icons";
+import { splitServiceLine } from "@/config/menus/solutions-menu";
 import { toSlug } from "@/config/site";
 import { releaseContentImages } from "@/lib/admin/content-images";
 import { renameSolutionLinks } from "@/lib/admin/content-links";
@@ -67,7 +68,10 @@ const schema = z.object({
     .refine((v) => !v || isCategoryIconName(v), "Pick an icon from the list"),
   summary: z.string().trim().max(240, "Keep the summary under 240 characters"),
   intro: z.string().max(300_000, "The introduction is too long to save"),
-  services: lines(30, 80, "line"),
+  services: lines(30, 260, "line").refine(
+    (l) => l.every((x) => splitServiceLine(x).name.length <= 80),
+    "Keep the name of each service (before the colon) under 80 characters",
+  ),
   outcomes: lines(12, 120, "line"),
   coreService: z.string().trim().max(100).default(""),
   highlightCategory: z.string().trim().max(100).default(""),

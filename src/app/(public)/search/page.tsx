@@ -9,10 +9,10 @@ import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { ProductBrowser } from "@/components/catalog/product-browser";
-import { CategoryStrip } from "@/components/home/home-sections";
+import { BrandStrip, CategoryStrip } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
 import { whatsappLink } from "@/config/site";
-import { getCategoryTree } from "@/lib/catalog/data";
+import { getBrands, getCategoryTree } from "@/lib/catalog/data";
 import { formatCount, plural } from "@/lib/catalog/format";
 import {
   getSearchIndex,
@@ -47,9 +47,10 @@ async function SearchView({ searchParams }: SearchProps) {
   const raw = (await searchParams).q;
   const q = (Array.isArray(raw) ? raw[0] : (raw ?? "")).trim().slice(0, 100);
 
-  const [index, tree] = await Promise.all([
+  const [index, tree, brands] = await Promise.all([
     getSearchIndex(),
     getCategoryTree(),
+    getBrands(),
   ]);
   const { products, total } = q
     ? searchProducts(index, q)
@@ -144,6 +145,7 @@ async function SearchView({ searchParams }: SearchProps) {
             </Container>
           ) : null}
           <CategoryStrip tree={tree} />
+          <BrandStrip brands={brands} />
         </>
       )}
     </>

@@ -19,13 +19,15 @@ export type HeroStat = { value: number | string; label: string };
 type CatalogHeroProps = {
   crumbs: Crumb[];
   /** Icon tile or monogram on the left of the title. */
-  badge: ReactNode;
+  badge?: ReactNode;
   eyebrow?: string;
   title: string;
   description?: string;
   stats?: HeroStat[];
   chips?: HeroChip[];
   chipsLabel?: string;
+  /** Picture beside the title, e.g. <HeroPicture>. */
+  image?: ReactNode;
 };
 
 export function CatalogHero({
@@ -37,6 +39,7 @@ export function CatalogHero({
   stats = [],
   chips = [],
   chipsLabel = "Browse by type",
+  image,
 }: CatalogHeroProps) {
   return (
     <section className="relative isolate overflow-hidden border-b bg-muted/40">
@@ -44,7 +47,14 @@ export function CatalogHero({
       <Container className="py-7 lg:py-10">
         <Breadcrumbs items={crumbs} />
 
-        <div className="mt-6 flex flex-col gap-6 lg:mt-8 lg:flex-row lg:items-end lg:justify-between">
+        <div
+          className={cn(
+            "mt-6 flex flex-col gap-6 lg:mt-8",
+            image
+              ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-center lg:gap-x-12 lg:gap-y-7"
+              : "lg:flex-row lg:items-end lg:justify-between",
+          )}
+        >
           <div className="flex items-start gap-4 sm:gap-5">
             {badge}
             <div className="min-w-0">
@@ -64,8 +74,14 @@ export function CatalogHero({
             </div>
           </div>
 
+          {image ? (
+            <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:-my-4">
+              {image}
+            </div>
+          ) : null}
+
           {stats.length ? (
-            <dl className="flex shrink-0 divide-x rounded-xl border bg-background/80 shadow-xs backdrop-blur">
+            <dl className="flex w-fit shrink-0 self-start divide-x rounded-xl border bg-background/80 shadow-xs backdrop-blur">
               {stats.map((s) => (
                 <div key={s.label} className="px-4 py-2.5 sm:px-5">
                   <dt className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
@@ -132,7 +148,7 @@ export function HeroIconBadge({ children }: { children: ReactNode }) {
 }
 
 /** Faint engineering grid + a warm glow in the brand colour. Decorative only. */
-function HeroBackdrop() {
+export function HeroBackdrop() {
   return (
     <div
       aria-hidden="true"

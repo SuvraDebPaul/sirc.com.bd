@@ -52,6 +52,10 @@ model Staff {
   leadsOwned        QuoteRequest[]    @relation("LeadOwner")
   deliveriesCreated Delivery[]        @relation("DeliveryCreator")
   posReceived       CustomerPo[]      @relation("PoReceiver")
+  purchasesCreated  Purchase[]        @relation("PurchaseCreator")
+  purchasesSigned   Purchase[]        @relation("PurchaseSigner")
+  supplierPayments  SupplierPayment[] @relation("SupplierPaymentRecorder")
+  expensesRecorded  Expense[]         @relation("ExpenseRecorder")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -99,6 +103,10 @@ enum ActivitySubject {
   INVOICE
   PAYMENT
   DELIVERY
+  SUPPLIER
+  PURCHASE
+  SUPPLIER_PAYMENT
+  EXPENSE
 }
 
 /// Timeline entry on an order or lead: status changes, notes, edits.
@@ -178,6 +186,8 @@ model SiteSettings {
   invoiceTermDays      Int      @default(0)
   /// Payment modes offered when recording a payment, one per line.
   paymentModes         String   @default("")
+  /// Categories offered when recording an expense, one per line.
+  expenseCategories    String   @default("")
   /// Printed at the bottom of money receipts.
   receiptNote          String   @default("")
   /// How goods go out (own vehicle, courier, pickup…), one per line.

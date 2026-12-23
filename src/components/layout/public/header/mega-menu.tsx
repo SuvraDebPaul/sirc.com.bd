@@ -9,6 +9,7 @@ import { useLivePosts } from "@/components/content/live-posts";
 import { NavigationMenuLink } from "@/components/ui/navigation-menu";
 import { type MenuFeature, resolveStory } from "@/config/menu-features";
 import type { MegaGroup, MegaMenuConfig } from "@/config/menus/types";
+import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import { cn } from "@/lib/utils";
 
 /** Square, full-width rows inside the panel (the shadcn link is rounded by default). */
@@ -242,13 +243,19 @@ function HighlightCard({ feature }: { feature: MenuFeature }) {
   );
 }
 
-/** Large editorial card: a guide that helps the buyer choose. */
+/**
+ * Large editorial card: a guide that helps the buyer choose. Its cover keeps its
+ * 16:9 shape and gives up height on short screens, so the title below stays visible.
+ */
 function StoryCard({ feature: authored }: { feature: MenuFeature }) {
   const feature = resolveStory(authored, useLivePosts());
   return (
     <NavigationMenuLink
       asChild
-      className={cn(rowLink, "group block flex-1 py-5 hover:bg-muted/60")}
+      className={cn(
+        rowLink,
+        "group flex min-h-0 flex-1 flex-col items-stretch gap-0 py-5 hover:bg-muted/60",
+      )}
     >
       <Link href={feature.href} prefetch={false}>
         <span className="flex items-center justify-between">
@@ -260,7 +267,32 @@ function StoryCard({ feature: authored }: { feature: MenuFeature }) {
             aria-hidden="true"
           />
         </span>
-        <span className="mt-6 block font-heading text-xl leading-tight font-semibold tracking-tight">
+        {feature.image && (
+          <span className="relative mt-4 block aspect-video min-h-28 shrink overflow-hidden rounded-sm border bg-muted">
+            {/* biome-ignore lint/performance/noImgElement: sized by Cloudinary */}
+            <img
+              // A new element per article, so the last cover never shows under a new title
+              key={feature.image}
+              src={
+                isCloudinaryUrl(feature.image)
+                  ? cloudinaryLoader({
+                      src: feature.image,
+                      width: 960,
+                      quality: undefined,
+                    })
+                  : feature.image
+              }
+              alt=""
+              className="absolute inset-0 size-full object-cover"
+            />
+          </span>
+        )}
+        <span
+          className={cn(
+            feature.image ? "mt-4" : "mt-6",
+            "block font-heading text-xl leading-tight font-semibold tracking-tight",
+          )}
+        >
           {feature.title}
         </span>
         <span className="mt-2 block text-sm text-muted-foreground">

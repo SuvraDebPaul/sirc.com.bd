@@ -7,6 +7,8 @@ export type ResourceItem = {
   /** Small grey line under the title, e.g. "Calibration · 6 min read". */
   meta: string;
   href: string;
+  /** Cover image; null shows a neutral placeholder. */
+  image: string | null;
 };
 
 export type GalleryAlbumLink = {

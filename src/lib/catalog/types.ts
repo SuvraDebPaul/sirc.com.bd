@@ -50,11 +50,15 @@ export type CategoryNode = Ref & {
   description: string | null;
   /** Active products in this category, including its sub-categories. */
   count: number;
-  children: (Ref & { count: number })[];
+  children: (Ref & { count: number; photo: string | null })[];
+  /** A product photo that stands for the category; null when none has one. */
+  photo: string | null;
 };
 
 export type BrandSummary = Ref & {
   count: number;
   /** Uploaded or linked logo; null shows the brand's initials. */
   logo: string | null;
+  /** A product photo that stands for the brand. */
+  photo: string | null;
 };

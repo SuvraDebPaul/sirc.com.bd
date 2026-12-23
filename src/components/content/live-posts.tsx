@@ -6,7 +6,7 @@
 import { createContext, type ReactNode, useContext } from "react";
 import type { LivePosts } from "@/config/menu-features";
 
-const Posts = createContext<LivePosts>({ slugs: [], latest: [] });
+const Posts = createContext<LivePosts>({ covers: {}, latest: [] });
 
 export function LivePostsProvider({
   posts,

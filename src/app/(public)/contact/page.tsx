@@ -1,12 +1,25 @@
 // src/app/(public)/contact/page.tsx
-import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import {
+  Clock,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
+  Wrench,
+} from "lucide-react";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { SectionHeading } from "@/components/catalog/section-heading";
+import { HeroPicture } from "@/components/catalog/showcase-picture";
+import { LinkCard } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
+import { iconByName } from "@/config/category-icons";
+import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
 import { getPublishedIndustries } from "@/lib/content/industries";
+import { getPublishedServices, serviceHref } from "@/lib/content/services";
 import { getSiteSettings } from "@/lib/settings";
 import { QuoteForm } from "../request-quote/quote-form";
 
@@ -22,7 +35,10 @@ type Props = {
 };
 
 export default async function ContactPage({ searchParams }: Props) {
-  const { contact, company } = await getSiteSettings();
+  const [{ contact, company }, services] = await Promise.all([
+    getSiteSettings(),
+    getPublishedServices(),
+  ]);
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
   return (
@@ -37,6 +53,12 @@ export default async function ContactPage({ searchParams }: Props) {
         eyebrow="Contact"
         title="Talk to an engineer"
         description="Questions about an instrument, a calibration or a job on site? Reach us the way that suits you; we reply during working hours."
+        image={
+          <HeroPicture
+            picture={pagePicture("contact")}
+            alt="Multimeter, thermal camera and clamp meter"
+          />
+        }
       />
       <Container className="grid gap-10 py-10 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-14 lg:py-14">
         <div className="space-y-3">
@@ -78,6 +100,30 @@ export default async function ContactPage({ searchParams }: Props) {
           </Suspense>
         </section>
       </Container>
+      <section aria-labelledby="ask-about" className="border-t bg-muted/30">
+        <Container className="py-12 lg:py-16">
+          <SectionHeading
+            id="ask-about"
+            eyebrow="Before you write"
+            title="What we can help with"
+            text="Your question may already have a page."
+            action={{ label: "All solutions", href: "/solutions" }}
+          />
+          <ul className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {services.slice(0, 3).map((s) => (
+              <li key={s.slug}>
+                <LinkCard
+                  href={serviceHref(s.slug)}
+                  icon={iconByName(s.icon, Wrench)}
+                  cover={s.coverImage}
+                  title={s.title}
+                  text={s.summary}
+                />
+              </li>
+            ))}
+          </ul>
+        </Container>
+      </section>
     </>
   );
 }

@@ -1,11 +1,15 @@
 // src/app/(public)/page.tsx
-// Home: featured slider, then categories, ready-to-ship shelf, services and brands.
+// Home: featured slider, then categories, ready-to-ship shelf, popular jobs, services,
+// industries, brands and guides.
 // Every read is cached ('use cache'), so the page is static until updateTag("catalog").
 import type { Metadata } from "next";
 import { HeroSlider } from "@/components/home/hero-slider";
 import {
   BrandStrip,
   CategoryStrip,
+  IndustryShelf,
+  LatestGuides,
+  PopularJobs,
   ReadyToShip,
   ServicesGrid,
 } from "@/components/home/home-sections";
@@ -50,8 +54,11 @@ export default async function Home() {
       {slides.length > 0 && <HeroSlider slides={slides} />}
       <CategoryStrip tree={tree} />
       <ReadyToShip products={ready} />
+      <PopularJobs tree={tree} />
       <ServicesGrid />
+      <IndustryShelf />
       <BrandStrip brands={brands} stats={stats} />
+      <LatestGuides />
     </>
   );
 }

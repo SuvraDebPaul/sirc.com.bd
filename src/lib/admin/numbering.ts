@@ -4,7 +4,14 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 
-export type CounterKey = "quotation" | "invoice" | "payment" | "delivery";
+export type CounterKey =
+  | "quotation"
+  | "invoice"
+  | "payment"
+  | "delivery"
+  | "purchase"
+  | "supplierPayment"
+  | "expense";
 
 /** Used when a counter row is missing (a fresh database). */
 const DEFAULTS: Record<CounterKey, { prefix: string; next: number }> = {
@@ -12,6 +19,9 @@ const DEFAULTS: Record<CounterKey, { prefix: string; next: number }> = {
   invoice: { prefix: "INV-", next: 1 },
   payment: { prefix: "MR-", next: 1 },
   delivery: { prefix: "DC-", next: 1 },
+  purchase: { prefix: "PO-", next: 1 },
+  supplierPayment: { prefix: "PV-", next: 1 },
+  expense: { prefix: "EXP-", next: 1 },
 };
 
 export const formatDocumentNumber = (

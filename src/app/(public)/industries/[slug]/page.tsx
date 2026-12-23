@@ -4,17 +4,13 @@
 
 import { Wrench } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { SectionHeading } from "@/components/catalog/section-heading";
 import { ContentSkeleton } from "@/components/content/content-skeleton";
-import {
-  ContactCard,
-  LinkCard,
-  PillLinks,
-  Section,
-} from "@/components/content/parts";
+import { InstrumentShelf } from "@/components/content/instrument-shelf";
+import { ContactCard, LinkCard, Section } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { iconByName } from "@/config/category-icons";
@@ -25,6 +21,7 @@ import {
   productRefLinks,
 } from "@/config/menus/industries-menu";
 import { solutionHref, solutionIcon } from "@/config/menus/solutions-menu";
+import { getInstrumentsFor } from "@/lib/catalog/data";
 import { getCatalogMenu } from "@/lib/catalog/menu";
 import {
   getPublishedIndustries,
@@ -35,7 +32,7 @@ import { isEmptyDoc } from "@/lib/content/rich-text";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
-import { openGraph } from "@/lib/seo";
+import { openGraph, pageTitle } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -51,7 +48,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const industry = await getPublishedIndustry((await params).slug);
   if (!industry) return { title: "Not found", robots: { index: false } };
   return {
-    title: `${industry.name}: instruments and services`,
+    title: pageTitle(`${industry.name}: instruments and services`),
     description: industry.summary,
     alternates: { canonical: industryHref(industry.slug) },
     openGraph: openGraph({
@@ -86,11 +83,17 @@ const coverUrl = (url: string) =>
 async function IndustryView({ params }: Props) {
   const industry = await getPublishedIndustry((await params).slug);
   if (!industry) notFound();
-  const [catalog, solutions, services, posts] = await Promise.all([
+  const [catalog, solutions, services, posts, products] = await Promise.all([
     getCatalogMenu(),
     getPublishedSolutions(),
     getPublishedServices(),
     getLivePosts(),
+    // The leaf slug of each "category/sub-category" reference
+    getInstrumentsFor(
+      [],
+      industry.products.map((ref) => ref.split("/").at(-1) ?? ref),
+      8,
+    ),
   ]);
   const Icon = industryIcon(industry.icon);
   const instruments = productRefLinks(industry.products, catalog);
@@ -148,12 +151,6 @@ async function IndustryView({ params }: Props) {
             </Section>
           ) : null}
 
-          {instruments.length ? (
-            <Section id="instruments" title="Instruments for this industry">
-              <PillLinks links={instruments} />
-            </Section>
-          ) : null}
-
           {serviceCards.length ? (
             <Section id="services" title="Services">
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -162,25 +159,9 @@ async function IndustryView({ params }: Props) {
                     <LinkCard
                       href={serviceHref(s.slug)}
                       icon={iconByName(s.icon, Wrench)}
+                      cover={s.coverImage}
                       title={s.title}
                       text={s.summary}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          ) : null}
-
-          {areas.length ? (
-            <Section id="solutions" title="Related solution areas">
-              <ul className="grid gap-4 sm:grid-cols-2">
-                {areas.map((a) => (
-                  <li key={a.slug}>
-                    <LinkCard
-                      href={solutionHref(a.slug)}
-                      icon={solutionIcon(a.icon)}
-                      title={a.name}
-                      text={a.summary}
                     />
                   </li>
                 ))}
@@ -198,21 +179,51 @@ async function IndustryView({ params }: Props) {
             }}
             whatsappMessage={`Hello SIRC, I work in ${industry.name.toLowerCase()} and need advice.`}
           />
-          <Link
+          <LinkCard
             href={story.href}
-            prefetch={false}
-            className="block rounded-2xl border p-5 transition-colors hover:border-primary/40"
-          >
-            <p className="text-xs font-semibold tracking-[0.14em] text-primary uppercase">
-              {story.kind}
-            </p>
-            <p className="mt-1 font-semibold">{story.title}</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {story.description}
-            </p>
-          </Link>
+            cover={story.image}
+            eyebrow={story.kind}
+            title={story.title}
+            text={story.description}
+            className="h-auto"
+          />
         </aside>
       </Container>
+
+      <InstrumentShelf
+        products={products}
+        categories={instruments}
+        title={`Instruments for ${industry.name.toLowerCase()}`}
+        text="A few to start with. Open a category below for the full range."
+      />
+
+      {areas.length ? (
+        <Container
+          as="section"
+          aria-labelledby="solutions"
+          className="py-12 lg:py-16"
+        >
+          <SectionHeading
+            id="solutions"
+            eyebrow="We do the work too"
+            title="Related solution areas"
+            action={{ label: "All solutions", href: "/solutions" }}
+          />
+          <ul className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {areas.map((a) => (
+              <li key={a.slug}>
+                <LinkCard
+                  href={solutionHref(a.slug)}
+                  icon={solutionIcon(a.icon)}
+                  cover={a.coverImage}
+                  title={a.name}
+                  text={a.summary}
+                />
+              </li>
+            ))}
+          </ul>
+        </Container>
+      ) : null}
     </>
   );
 }

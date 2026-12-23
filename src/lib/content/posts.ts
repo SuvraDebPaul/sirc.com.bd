@@ -93,11 +93,11 @@ export async function getPublishedPost(
   };
 }
 
-/** What menu cards need: which posts are published, and the newest few. */
+/** What menu cards need: which posts are published, their covers, and the newest few. */
 export async function getLivePosts(): Promise<LivePosts> {
   const posts = await getPublishedPosts();
   return {
-    slugs: posts.map((p) => p.slug),
+    covers: Object.fromEntries(posts.map((p) => [p.slug, p.coverImage])),
     latest: posts.slice(0, 5).map(({ slug, title, category, readMinutes }) => ({
       slug,
       title,

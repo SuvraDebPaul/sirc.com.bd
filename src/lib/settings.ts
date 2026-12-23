@@ -20,6 +20,7 @@ import {
 } from "@/config/site";
 import { sanitizePairs } from "@/lib/content/pairs";
 import { prisma } from "@/lib/prisma";
+import { defaultExpenseCategories } from "@/lib/purchases/form";
 import type { SiteSettings as SettingsRow } from "../../generated/prisma/client";
 
 export type SiteSettings = {
@@ -107,6 +108,8 @@ export type SalesSettings = {
   invoiceTermDays: number;
   /** Payment modes offered when recording a payment. */
   paymentModes: string[];
+  /** Categories offered when recording an expense. */
+  expenseCategories: string[];
   /** Printed at the bottom of money receipts. */
   receiptNote: string;
   /** How goods go out, offered on delivery challans. */
@@ -152,6 +155,9 @@ export function salesFromRow(row: SettingsRow | null): SalesSettings {
     paymentModes: lines(row?.paymentModes).length
       ? lines(row?.paymentModes)
       : ["Cash", "Cheque", "Bank transfer", "bKash", "Nagad", "Card"],
+    expenseCategories: lines(row?.expenseCategories).length
+      ? lines(row?.expenseCategories)
+      : defaultExpenseCategories,
     receiptNote: row?.receiptNote ?? "",
     deliveryMethods: lines(row?.deliveryMethods).length
       ? lines(row?.deliveryMethods)

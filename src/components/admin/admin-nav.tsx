@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const NO_COUNTS: NavCounts = {
+  billsDue: 0,
   pendingOrders: 0,
   newLeads: 0,
   acceptedQuotes: 0,

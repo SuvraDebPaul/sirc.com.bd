@@ -6,6 +6,8 @@ export type MenuFeature = {
   title: string;
   description: string;
   href: string;
+  /** The article's cover, filled in by resolveStory. */
+  image?: string | null;
 };
 
 /** What the "Featured" column shows for one category. */
@@ -42,9 +44,9 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
     },
     story: {
       kind: "Guide",
-      title: "How to choose a digital multimeter",
-      description: "CAT ratings, True-RMS and what you actually need",
-      href: "/blog/digital-multimeter-guide",
+      title: "How to choose a clamp meter",
+      description: "AC or DC, True-RMS, jaw size and CAT rating",
+      href: "/blog/how-to-choose-a-clamp-meter",
     },
   },
   "temperature-meters": {
@@ -231,13 +233,19 @@ export const menuFeatures: Record<string, CategoryFeatures> = {
       description: "Training benches and test equipment",
       href: "/solutions/analytical-labs",
     },
-    story: fallbackFeatures.story,
+    story: {
+      kind: "Guide",
+      title: "Setting up a test bench or teaching lab",
+      description: "What to buy first, and what can wait",
+      href: "/blog/electrical-test-bench-setup",
+    },
   },
 };
 
 /** The published articles, for menu cards that point at a post. */
 export type LivePosts = {
-  slugs: string[];
+  /** Every published post's cover image (or null), by slug. */
+  covers: Record<string, string | null>;
   /** Newest first, a few only. */
   latest: {
     slug: string;
@@ -257,17 +265,22 @@ export function resolveStory(
   posts: LivePosts,
 ): MenuFeature {
   const live = (href: string) =>
-    !href.startsWith("/blog/") || posts.slugs.includes(href.slice(6));
-  if (live(story.href)) return story;
-  if (live(fallbackFeatures.story.href)) return fallbackFeatures.story;
+    !href.startsWith("/blog/") || Object.hasOwn(posts.covers, href.slice(6));
+  const withCover = (f: MenuFeature): MenuFeature => ({
+    ...f,
+    image: posts.covers[f.href.slice(6)] ?? null,
+  });
+  if (live(story.href)) return withCover(story);
+  if (live(fallbackFeatures.story.href))
+    return withCover(fallbackFeatures.story);
   const p = posts.latest[0];
   return p
-    ? {
+    ? withCover({
         kind: "Guide",
         title: p.title,
         description: `${p.category} · ${p.readMinutes} min read`,
         href: `/blog/${p.slug}`,
-      }
+      })
     : fallbackFeatures.highlight;
 }
 

@@ -3,8 +3,12 @@
 import { HardHat } from "lucide-react";
 import type { Metadata } from "next";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { HeroPicture } from "@/components/catalog/showcase-picture";
+import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { LinkCard } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
+import { pagePicture } from "@/config/showcase";
+import { getInstrumentsFor } from "@/lib/catalog/data";
 import { activityHref, getPublishedActivities } from "@/lib/content/activities";
 
 export const metadata: Metadata = {
@@ -14,8 +18,19 @@ export const metadata: Metadata = {
   alternates: { canonical: "/activities" },
 };
 
+/** Sub-categories of the instruments used in the field. */
+const FIELD_KIT = [
+  "earth-ground-resistance-testers",
+  "thermal-imaging-cameras",
+  "power-energy-loggers",
+  "insulation-resistance-testers",
+];
+
 export default async function ActivitiesPage() {
-  const activities = await getPublishedActivities();
+  const [activities, products] = await Promise.all([
+    getPublishedActivities(),
+    getInstrumentsFor([], FIELD_KIT),
+  ]);
   return (
     <>
       <CatalogHero
@@ -28,14 +43,21 @@ export default async function ActivitiesPage() {
         eyebrow="Resources"
         title="Activities"
         description="The field work our engineers carry out, and what each job involves from arrival to report."
+        image={
+          <HeroPicture
+            picture={pagePicture("activities")}
+            alt="Earth tester, thermal camera and energy logger"
+          />
+        }
       />
       <Container className="py-12 lg:py-16">
         {activities.length ? (
-          <ul className="grid gap-4 sm:grid-cols-2">
+          <ul className="grid gap-5 sm:grid-cols-2">
             {activities.map((a) => (
               <li key={a.slug}>
                 <LinkCard
                   href={activityHref(a.slug)}
+                  cover={a.coverImage}
                   eyebrow={a.kind || undefined}
                   title={a.title}
                   text={a.summary}
@@ -49,6 +71,11 @@ export default async function ActivitiesPage() {
           </p>
         )}
       </Container>
+      <InstrumentShelf
+        products={products}
+        title="The instruments behind the work"
+        text="What an engineer carries to a site like these, also available to buy."
+      />
     </>
   );
 }

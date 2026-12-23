@@ -117,6 +117,14 @@ async function AdminHomeView() {
         "overdue invoices to chase",
       ),
     },
+    counts.billsDue > 0 && {
+      href: "/admin/purchases?status=UNPAID",
+      text: plural(
+        counts.billsDue,
+        "supplier bill past its pay-by date",
+        "supplier bills past their pay-by date",
+      ),
+    },
     counts.followUps > 0 && {
       href: "/admin/customers?status=due",
       text: plural(

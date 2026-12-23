@@ -217,7 +217,7 @@ export function AttentionInput({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Show the customer's contacts"
+          aria-label="Show the contacts on file"
           onClick={() => {
             if (open) setOpen(false);
             else show();

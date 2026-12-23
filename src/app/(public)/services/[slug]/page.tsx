@@ -7,27 +7,27 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { SectionHeading } from "@/components/catalog/section-heading";
 import { ContentSkeleton } from "@/components/content/content-skeleton";
+import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import {
   CheckList,
   ContactCard,
   Faqs,
   LinkCard,
-  PillLinks,
   Section,
   Steps,
 } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { JsonLd } from "@/components/seo/json-ld";
+import { JsonLd, ServiceJsonLd } from "@/components/seo/json-ld";
 import { iconByName } from "@/config/category-icons";
-import {
-  categoryChips,
-  solutionHref,
-  solutionIcon,
-} from "@/config/menus/solutions-menu";
+import { fallbackFeatures, resolveStory } from "@/config/menu-features";
+import { categoryChips, solutionHref } from "@/config/menus/solutions-menu";
+import { getInstrumentsFor } from "@/lib/catalog/data";
 import { getCatalogMenu } from "@/lib/catalog/menu";
-import { isEmptyDoc } from "@/lib/content/rich-text";
+import { getLivePosts } from "@/lib/content/posts";
+import { isEmptyDoc, linkedProducts } from "@/lib/content/rich-text";
 import {
   getPublishedService,
   getPublishedServices,
@@ -35,7 +35,7 @@ import {
 } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
-import { openGraph } from "@/lib/seo";
+import { openGraph, pageTitle } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const service = await getPublishedService((await params).slug);
   if (!service) return { title: "Not found", robots: { index: false } };
   return {
-    title: service.title,
+    title: pageTitle(`${service.title} in Bangladesh`),
     description: service.summary,
     alternates: { canonical: serviceHref(service.slug) },
     openGraph: openGraph({
@@ -80,18 +80,34 @@ async function ServiceView({ params }: Props) {
   const service = await getPublishedService((await params).slug);
   if (!service) notFound();
   const Icon = iconByName(service.icon, Wrench);
-  const [catalog, live] = await Promise.all([
+  const [catalog, live, posts, products] = await Promise.all([
     getCatalogMenu(),
     getPublishedSolutions(),
+    getLivePosts(),
+    getInstrumentsFor(
+      linkedProducts(service.overview),
+      service.productCategories,
+    ),
   ]);
   const instruments = categoryChips(service.productCategories, catalog);
   const areas = service.solutions.flatMap((slug) => {
     const area = live.find((a) => a.slug === slug);
     return area ? [area] : [];
   });
+  // The guides of the related areas, each shown once
+  const guides = areas
+    .map((a) => resolveStory(a.story ?? fallbackFeatures.story, posts))
+    .filter((g, i, list) => list.findIndex((x) => x.href === g.href) === i);
 
   return (
     <>
+      <ServiceJsonLd
+        name={service.title}
+        description={service.summary}
+        path={serviceHref(service.slug)}
+        image={service.coverImage}
+        offers={service.scope}
+      />
       <CatalogHero
         crumbs={[
           { label: "Solutions", href: "/solutions" },
@@ -109,24 +125,24 @@ async function ServiceView({ params }: Props) {
 
       <Container className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14 lg:py-14">
         <div className="min-w-0 space-y-12">
-          {service.coverImage || !isEmptyDoc(service.overview) ? (
-            <div className="max-w-3xl space-y-8">
-              {service.coverImage ? (
-                // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
-                <img
-                  src={coverUrl(service.coverImage)}
-                  alt=""
-                  className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover"
-                />
-              ) : null}
-              {isEmptyDoc(service.overview) ? null : (
-                <RichText doc={service.overview} />
-              )}
-            </div>
+          {service.coverImage ? (
+            // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
+            <img
+              src={coverUrl(service.coverImage)}
+              alt={`Instruments used for our ${service.title} service`}
+              width={1600}
+              height={900}
+              className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover sm:aspect-[2/1]"
+            />
           ) : null}
+          {isEmptyDoc(service.overview) ? null : (
+            <div className="max-w-3xl">
+              <RichText doc={service.overview} />
+            </div>
+          )}
 
           {service.scope.length || service.deliverables.length ? (
-            <div className="grid gap-8 md:grid-cols-2">
+            <div className="grid gap-8 rounded-2xl border bg-muted/30 p-6 sm:p-8 md:grid-cols-2">
               {service.scope.length ? (
                 <Section id="scope" title="Scope">
                   <CheckList items={service.scope} />
@@ -143,29 +159,6 @@ async function ServiceView({ params }: Props) {
           {service.process.length ? (
             <Section id="process" title="How it works">
               <Steps steps={service.process} />
-            </Section>
-          ) : null}
-
-          {instruments.length ? (
-            <Section id="instruments" title="Instruments we use">
-              <PillLinks links={instruments} />
-            </Section>
-          ) : null}
-
-          {areas.length ? (
-            <Section id="areas" title="Related solution areas">
-              <ul className="grid gap-4 sm:grid-cols-2">
-                {areas.map((a) => (
-                  <li key={a.slug}>
-                    <LinkCard
-                      href={solutionHref(a.slug)}
-                      icon={solutionIcon(a.icon)}
-                      title={a.name}
-                      text={a.summary}
-                    />
-                  </li>
-                ))}
-              </ul>
             </Section>
           ) : null}
 
@@ -189,6 +182,47 @@ async function ServiceView({ params }: Props) {
           {service.faqs.length ? <FaqJsonLd faqs={service.faqs} /> : null}
         </aside>
       </Container>
+
+      <InstrumentShelf products={products} categories={instruments} />
+
+      {areas.length ? (
+        <Container
+          as="section"
+          aria-labelledby="related"
+          className="py-12 lg:py-16"
+        >
+          <SectionHeading
+            id="related"
+            eyebrow="Go further"
+            title="Related solutions and reading"
+            action={{ label: "All solutions", href: "/solutions" }}
+          />
+          <ul className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {areas.map((a) => (
+              <li key={a.slug}>
+                <LinkCard
+                  href={solutionHref(a.slug)}
+                  cover={a.coverImage}
+                  eyebrow="Solution area"
+                  title={a.name}
+                  text={a.summary}
+                />
+              </li>
+            ))}
+            {guides.map((g) => (
+              <li key={g.href}>
+                <LinkCard
+                  href={g.href}
+                  cover={g.image}
+                  eyebrow={g.kind}
+                  title={g.title}
+                  text={g.description}
+                />
+              </li>
+            ))}
+          </ul>
+        </Container>
+      ) : null}
     </>
   );
 }

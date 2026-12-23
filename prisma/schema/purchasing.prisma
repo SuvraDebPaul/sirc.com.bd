@@ -1,0 +1,248 @@
+// prisma/schema/purchasing.prisma
+// The buying side: suppliers, purchases (order, goods received and the supplier's bill in one
+// record), payments made to suppliers, and expenses. Not to be confused with CustomerPo,
+// which is a purchase order a customer sends us.
+//
+// Supplier prices can be in a foreign currency with two decimals, so those columns are
+// DECIMAL; what leaves our accounts is whole taka, like the rest of the books.
+
+enum SupplierKind {
+  /// Bought inside Bangladesh.
+  LOCAL
+  /// Bought from abroad.
+  IMPORT
+}
+
+model Supplier {
+  id              String       @id @default(uuid(7))
+  name            String
+  kind            SupplierKind @default(LOCAL)
+  country         String?
+  /// "BDT", "USD", "CNY"… pre-filled on their purchases.
+  currency        String       @default("BDT")
+  /// [{ name, designation, phone, email }]; the first is the main contact.
+  contacts        Json         @default("[]")
+  email           String?
+  phone           String?
+  website         String?
+  /// One line per row, as printed on purchase orders.
+  address         String?
+  /// BIN / TIN or company registration number.
+  taxId           String?
+  /// Days to pay after their bill; -1 / -2 for the end of this / next month.
+  paymentTermDays Int          @default(0)
+  /// Account name, number, bank, SWIFT…, for paying them.
+  bankDetails     String?
+  /// Internal notes, never printed.
+  remarks         String?
+  isActive        Boolean      @default(true)
+
+  purchases Purchase[]
+  payments  SupplierPayment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@map("suppliers")
+}
+
+enum PurchaseStatus {
+  DRAFT
+  /// The purchase order is with the supplier.
+  ORDERED
+  /// The goods are here.
+  RECEIVED
+  CANCELLED
+}
+
+/// Something bought from a supplier, from our purchase order to their bill.
+model Purchase {
+  id     String         @id @default(uuid(7))
+  /// Our PO number, e.g. PO-0000001 (document counter "purchase").
+  number String         @unique
+  status PurchaseStatus @default(DRAFT)
+
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  /// Person at the supplier it's addressed to.
+  attention  String?
+  /// The supplier's quotation or proforma invoice number.
+  reference  String?
+
+  orderDate    DateTime  @db.Date
+  expectedDate DateTime? @db.Date
+  receivedDate DateTime? @db.Date
+
+  currency     String  @default("BDT")
+  /// Taka for one unit of the currency; 1 for BDT. Used for whatever isn't paid yet: paid
+  /// parts count at the taka that actually left our account.
+  exchangeRate Decimal @default(1) @db.Decimal(12, 4)
+
+  items PurchaseItem[]
+
+  // In the purchase's currency
+  subtotal   Decimal @db.Decimal(14, 2)
+  discount   Decimal @default(0) @db.Decimal(14, 2)
+  /// Freight or delivery charged by the supplier on their bill.
+  freight    Decimal @default(0) @db.Decimal(14, 2)
+  vatPercent Float   @default(0)
+  vatAmount  Decimal @default(0) @db.Decimal(14, 2)
+  adjustment Decimal @default(0) @db.Decimal(14, 2)
+  total      Decimal @db.Decimal(14, 2)
+  /// Sum of the payments applied, in the purchase's currency and in taka (kept in step by
+  /// syncPurchases).
+  amountPaid Decimal @default(0) @db.Decimal(14, 2)
+  paidTaka   Int     @default(0)
+
+  /// "FOB Shanghai", "By air, CIF Dhaka", "Your delivery"…
+  shipping     String?
+  paymentTerms String?
+  /// Where the goods should go; empty prints our own address.
+  deliverTo    String?
+  /// Printed on the purchase order.
+  notes        String?
+
+  // The supplier's bill
+  billNumber       String?
+  billDate         DateTime? @db.Date
+  dueDate          DateTime? @db.Date
+  billFilePublicId String?
+  billFileFormat   String?
+  billFileName     String?
+
+  /// Import costs: freight, duty, C&F… shared over the items.
+  costs       Expense[]
+  allocations SupplierPaymentAllocation[]
+
+  createdById String?
+  createdBy   Staff?  @relation("PurchaseCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  signedById  String?
+  signedBy    Staff?  @relation("PurchaseSigner", fields: [signedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([supplierId])
+  @@index([status, orderDate])
+  @@index([dueDate])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id          String     @id @default(uuid(7))
+  purchaseId  String
+  purchase    Purchase   @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+  /// The sales order line it's bought for; null = for stock.
+  orderItemId String?
+  orderItem   OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  position    Int
+  name        String
+  model       String?
+  brand       String?
+  details     String?
+  unit        String?
+  quantity    Int
+  unitPrice   Decimal    @db.Decimal(14, 2)
+  lineTotal   Decimal    @db.Decimal(14, 2)
+
+  @@index([purchaseId])
+  @@index([productId])
+  @@index([orderItemId])
+  @@map("purchase_items")
+}
+
+/// Money paid to a supplier, applied to one or more of their purchases; anything not applied
+/// is an advance with them.
+model SupplierPayment {
+  id         String        @id @default(uuid(7))
+  /// Payment voucher number, e.g. PV-0000001.
+  number     String        @unique
+  supplierId String
+  supplier   Supplier      @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  date       DateTime      @db.Date
+  currency   String        @default("BDT")
+  /// What the supplier was paid, in the currency.
+  amount     Decimal       @db.Decimal(14, 2)
+  /// What left our account, in taka (the same as amount for BDT).
+  amountTaka Int
+  mode       String
+  accountId  String?
+  account    MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  reference  String?
+  notes      String?
+
+  allocations SupplierPaymentAllocation[]
+
+  recordedById String?
+  recordedBy   Staff?  @relation("SupplierPaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([supplierId])
+  @@index([date])
+  @@index([accountId])
+  @@map("supplier_payments")
+}
+
+model SupplierPaymentAllocation {
+  id         String          @id @default(uuid(7))
+  paymentId  String
+  payment    SupplierPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  purchaseId String
+  purchase   Purchase        @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  /// In the payment's currency, which is the purchase's too.
+  amount     Decimal         @db.Decimal(14, 2)
+  /// Its share of the payment's taka.
+  amountTaka Int
+
+  @@unique([paymentId, purchaseId])
+  @@index([purchaseId])
+  @@map("supplier_payment_allocations")
+}
+
+/// Money spent on anything other than paying a supplier's bill. Linked to a purchase it's an
+/// import cost of those goods; linked to a sales order it's a cost of that deal; else it's a
+/// running cost of the business.
+model Expense {
+  id        String        @id @default(uuid(7))
+  number    String        @unique
+  date      DateTime      @db.Date
+  /// "Rent", "Customs duty"… (choices in Settings).
+  category  String
+  /// Whole taka.
+  amount    Int
+  mode      String
+  accountId String?
+  account   MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  /// Who was paid, e.g. the C&F agent.
+  payee     String?
+  reference String?
+  notes     String?
+
+  purchaseId String?
+  purchase   Purchase? @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  orderId    String?
+  order      Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  // Photo or PDF of the receipt (private)
+  filePublicId String?
+  fileFormat   String?
+  fileName     String?
+
+  recordedById String?
+  recordedBy   Staff?  @relation("ExpenseRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([category])
+  @@index([purchaseId])
+  @@index([orderId])
+  @@index([accountId])
+  @@map("expenses")
+}

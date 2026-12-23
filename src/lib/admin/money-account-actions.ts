@@ -68,10 +68,16 @@ export async function deleteMoneyAccount(
 ): Promise<AdminActionState> {
   await requireAdmin();
   if (!z.string().uuid().safeParse(id).success) return { error: "Not found" };
-  const used = await prisma.paymentReceived.count({ where: { accountId: id } });
-  if (used)
+  const where = { where: { accountId: id } };
+  const used = await Promise.all([
+    prisma.paymentReceived.count(where),
+    prisma.supplierPayment.count(where),
+    prisma.expense.count(where),
+  ]);
+  if (used.some((n) => n > 0))
     return {
-      error: "Payments were received into this account. Switch it off instead.",
+      error:
+        "Payments or expenses are recorded on this account. Switch it off instead.",
     };
   await prisma.moneyAccount.delete({ where: { id } });
   refresh();

@@ -37,6 +37,7 @@ export async function SiteHeader() {
         title: a.title,
         meta: a.kind,
         href: activityHref(a.slug),
+        image: a.coverImage,
       })),
     albums: albums.slice(0, RESOURCES_MENU_LIMIT.albums).map((a) => {
       const cover = a.photos[0].url;

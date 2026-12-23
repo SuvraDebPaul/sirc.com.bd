@@ -48,3 +48,10 @@ export function metaDescription(text: string, max = 158): string {
   const atWord = cut.slice(0, cut.lastIndexOf(" ")) || cut;
   return `${atWord.replace(/[\s,;:.–-]+$/, "")}…`;
 }
+
+/**
+ * A page title for Google, which shows about 60 characters. Short titles get "| SIRC
+ * Engineering" from the layout; long ones go without it, so the words that matter aren't cut.
+ */
+export const pageTitle = (title: string): NonNullable<Metadata["title"]> =>
+  title.length > 46 ? { absolute: title } : title;

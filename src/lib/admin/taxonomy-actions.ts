@@ -78,7 +78,7 @@ const categorySchema = z.object({
   description: z
     .string()
     .trim()
-    .max(500, "Keep it under 500 characters")
+    .max(3000, "Keep it under 3,000 characters")
     .optional(),
   icon: z
     .string()

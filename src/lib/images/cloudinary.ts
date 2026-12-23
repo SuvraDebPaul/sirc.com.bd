@@ -17,6 +17,8 @@
 //     industries/{industry}/...                   industry page photos
 //     brands/{brand}-{id}                         brand logos
 //     purchase-orders/po-{id}                     customers' POs (private files)
+//     supplier-bills/bill-{id}                    suppliers' bills (private files)
+//     expense-receipts/receipt-{id}               expense receipts (private files)
 //     site/...                                    logo, gallery, page banners (planned)
 //
 // Folders are named from slugs when the file is uploaded; renaming a product later
@@ -41,6 +43,9 @@ export const UPLOAD_FOLDERS = {
   staff: `${IMAGE_ROOT}/staff`,
   /** Customers' purchase orders. Private: use createPrivateTicket. */
   purchaseOrders: `${IMAGE_ROOT}/purchase-orders`,
+  /** Suppliers' bills and expense receipts. Private too. */
+  supplierBills: `${IMAGE_ROOT}/supplier-bills`,
+  expenseReceipts: `${IMAGE_ROOT}/expense-receipts`,
 } as const;
 
 /** Formats Cloudinary will accept for uploads (signed, so the browser can't change it). */
@@ -143,7 +148,7 @@ const PRIVATE = "authenticated";
 
 /** Like createUploadTicket, for a file only staff may open. Valid for 1 hour. */
 export function createPrivateTicket(options: {
-  folder: "purchaseOrders";
+  folder: "purchaseOrders" | "supplierBills" | "expenseReceipts";
   name: string;
 }): UploadTicket | null {
   const c = config();

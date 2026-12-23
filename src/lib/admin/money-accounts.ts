@@ -1,5 +1,5 @@
 // src/lib/admin/money-accounts.ts
-// Where received money goes (cash in hand, banks, bKash): read side.
+// Where money comes in and goes out (cash in hand, banks, bKash): read side.
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { MoneyAccountKind } from "../../../generated/prisma/enums";
@@ -10,7 +10,7 @@ export type MoneyAccountRow = {
   kind: MoneyAccountKind;
   details: string | null;
   isActive: boolean;
-  /** Payments recorded into it (used accounts can't be deleted). */
+  /** Payments in and out and expenses (used accounts can't be deleted). */
   used: number;
 };
 
@@ -23,13 +23,18 @@ export async function listMoneyAccounts(): Promise<MoneyAccountRow[]> {
       kind: true,
       details: true,
       isActive: true,
-      _count: { select: { payments: true } },
+      _count: {
+        select: { payments: true, supplierPayments: true, expenses: true },
+      },
     },
   });
-  return rows.map(({ _count, ...r }) => ({ ...r, used: _count.payments }));
+  return rows.map(({ _count, ...r }) => ({
+    ...r,
+    used: _count.payments + _count.supplierPayments + _count.expenses,
+  }));
 }
 
-/** Active accounts for the Record Payment form. */
+/** Active accounts, for recording money in or out. */
 export const activeMoneyAccounts = () =>
   prisma.moneyAccount.findMany({
     where: { isActive: true },

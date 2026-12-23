@@ -3,6 +3,12 @@
 // company details, breadcrumbs, products, articles and FAQs. Server components only.
 import type { Crumb } from "@/components/catalog/breadcrumbs";
 import { absoluteUrl, siteConfig } from "@/config/site";
+import type { ProductCard } from "@/lib/catalog/types";
+import {
+  plainText,
+  type RichDoc,
+  splitQuestions,
+} from "@/lib/content/rich-text";
 import type { SiteSettings } from "@/lib/settings";
 
 type Data = Record<string, unknown>;
@@ -40,7 +46,8 @@ export function JsonLd({ data }: { data: Data | Data[] }) {
 /** The company as search engines should know it (home page, and as publisher elsewhere). */
 export function organizationLd({ contact, company, social }: SiteSettings) {
   return {
-    "@type": "Organization",
+    // A local business as well, so it can show for searches near Chattogram
+    "@type": ["Organization", "LocalBusiness"],
     "@id": absoluteUrl("/#organization"),
     name: company.legalName || siteConfig.name,
     alternateName:
@@ -49,6 +56,11 @@ export function organizationLd({ contact, company, social }: SiteSettings) {
         : undefined,
     url: absoluteUrl("/"),
     logo: absoluteUrl("/logo.png"),
+    image: absoluteUrl("/opengraph-image.png"),
+    hasMap: company.mapUrl,
+    areaServed: { "@type": "Country", name: "Bangladesh" },
+    paymentAccepted: "Cash on delivery, bank transfer",
+    openingHoursSpecification: openingHours(contact.hours),
     description: siteConfig.description,
     email: contact.email,
     telephone: contact.phone,
@@ -68,6 +80,140 @@ export function organizationLd({ contact, company, social }: SiteSettings) {
     },
     sameAs: social.map((s) => s.href),
   };
+}
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_NAMES = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
+
+/** "Sat–Thu, 9:00–18:00" as opening hours; anything else typed in Settings is left out. */
+function openingHours(text: string) {
+  const m = text.match(
+    /^(\w{3})\w*\s*[–-]\s*(\w{3})\w*,?\s+(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})$/,
+  );
+  const from = m ? DAYS.indexOf(m[1]) : -1;
+  const to = m ? DAYS.indexOf(m[2]) : -1;
+  if (!m || from < 0 || to < 0) return undefined;
+  const span = ((to - from + 7) % 7) + 1;
+  return {
+    "@type": "OpeningHoursSpecification",
+    dayOfWeek: Array.from(
+      { length: span },
+      (_, i) => DAY_NAMES[(from + i) % 7],
+    ),
+    opens: `${m[3].padStart(2, "0")}:${m[4]}`,
+    closes: `${m[5].padStart(2, "0")}:${m[6]}`,
+  };
+}
+
+/** A service we carry out: solution areas and core services. */
+export function ServiceJsonLd({
+  name,
+  description,
+  path,
+  image,
+  offers,
+}: {
+  name: string;
+  description: string;
+  path: string;
+  image?: string | null;
+  /** The individual jobs inside it. */
+  offers: string[];
+}) {
+  return (
+    <JsonLd
+      data={{
+        "@type": "Service",
+        name,
+        serviceType: name,
+        description,
+        url: absoluteUrl(path),
+        image,
+        areaServed: { "@type": "Country", name: "Bangladesh" },
+        provider: {
+          "@type": "Organization",
+          "@id": absoluteUrl("/#organization"),
+          name: siteConfig.name,
+          url: absoluteUrl("/"),
+        },
+        hasOfferCatalog: offers.length
+          ? {
+              "@type": "OfferCatalog",
+              name,
+              itemListElement: offers.map((o) => ({
+                "@type": "Offer",
+                itemOffered: { "@type": "Service", name: o },
+              })),
+            }
+          : undefined,
+      }}
+    />
+  );
+}
+
+/** The products on a list page, in the order shown. */
+export function ItemListJsonLd({
+  name,
+  path,
+  products,
+}: {
+  name: string;
+  path: string;
+  products: ProductCard[];
+}) {
+  return (
+    <JsonLd
+      data={{
+        "@type": "CollectionPage",
+        name,
+        url: absoluteUrl(path),
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: products.length,
+          itemListElement: products.slice(0, 24).map((p, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            name: p.name,
+            url: absoluteUrl(`/product/${p.slug}`),
+          })),
+        },
+      }}
+    />
+  );
+}
+
+/**
+ * Questions and answers written in an article: under a heading such as "Common questions",
+ * each smaller heading is a question and the text below it the answer.
+ */
+export function FaqFromText({ doc }: { doc: RichDoc }) {
+  const complete = splitQuestions(doc)
+    .questions.map((f) => ({
+      q: f.question,
+      a: f.answer.content.map(plainText).join(" ").trim(),
+    }))
+    .filter((f) => f.a);
+  if (!complete.length) return null;
+  return (
+    <JsonLd
+      data={{
+        "@type": "FAQPage",
+        mainEntity: complete.map((f) => ({
+          "@type": "Question",
+          name: f.q,
+          acceptedAnswer: { "@type": "Answer", text: f.a },
+        })),
+      }}
+    />
+  );
 }
 
 /** Site name and the search box Google can show under the result. */

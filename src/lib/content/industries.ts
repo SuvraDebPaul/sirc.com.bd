@@ -16,7 +16,6 @@ import { prisma } from "@/lib/prisma";
 export type IndustryDetail = IndustrySummary & {
   intro: RichDoc;
   needs: Pair[];
-  coverImage: string | null;
   updatedAt: string;
 };
 
@@ -32,6 +31,7 @@ const summarySelect = {
   highlightText: true,
   highlightHref: true,
   storyPost: true,
+  coverImage: true,
 } as const;
 
 type SummaryRow = {
@@ -46,6 +46,7 @@ type SummaryRow = {
   highlightText: string;
   highlightHref: string;
   storyPost: string | null;
+  coverImage: string | null;
 };
 
 const toSummary = (
@@ -93,17 +94,15 @@ export async function getPublishedIndustry(
       ...summarySelect,
       intro: true,
       needs: true,
-      coverImage: true,
       updatedAt: true,
     },
   });
   if (!i) return null;
-  const { intro, needs, coverImage, updatedAt, ...row } = i;
+  const { intro, needs, updatedAt, ...row } = i;
   return {
     ...toSummary(row, await guideCardsFor([row.storyPost])),
     intro: sanitizeDoc(intro),
     needs: sanitizePairs(needs),
-    coverImage,
     updatedAt: updatedAt.toISOString(),
   };
 }

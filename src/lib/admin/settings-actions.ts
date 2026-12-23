@@ -173,6 +173,9 @@ const schema = z.object({
   ...counterFields("invoice"),
   ...counterFields("payment"),
   ...counterFields("delivery"),
+  ...counterFields("purchase"),
+  ...counterFields("supplierPayment"),
+  ...counterFields("expense"),
   invoiceTerms: z.string().trim().max(5000, "Keep it under 5,000 characters"),
   invoiceNotes: z.string().trim().max(1500, "Keep it under 1,500 characters"),
   invoiceTermDays: z
@@ -181,6 +184,7 @@ const schema = z.object({
     .transform(Number)
     .refine((n) => n >= -2 && n <= 365, "Pick the payment terms"),
   paymentModes: choiceList,
+  expenseCategories: choiceList,
   receiptNote: z.string().trim().max(600, "Keep it under 600 characters"),
   deliveryMethods: choiceList,
   deliveryNote: z.string().trim().max(600, "Keep it under 600 characters"),
@@ -270,6 +274,7 @@ export async function saveSettings(
     invoiceNotes: v.invoiceNotes,
     invoiceTermDays: v.invoiceTermDays,
     paymentModes: v.paymentModes,
+    expenseCategories: v.expenseCategories,
     receiptNote: v.receiptNote,
     deliveryMethods: v.deliveryMethods,
     deliveryNote: v.deliveryNote,
@@ -331,6 +336,42 @@ export async function saveSettings(
       digits: v.deliveryDigits,
       used: (prefix: string) =>
         prisma.delivery.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "purchase" as const,
+      field: "purchase",
+      prefix: v.purchasePrefix,
+      next: v.purchaseNext,
+      digits: v.purchaseDigits,
+      used: (prefix: string) =>
+        prisma.purchase.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "supplierPayment" as const,
+      field: "supplierPayment",
+      prefix: v.supplierPaymentPrefix,
+      next: v.supplierPaymentNext,
+      digits: v.supplierPaymentDigits,
+      used: (prefix: string) =>
+        prisma.supplierPayment.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "expense" as const,
+      field: "expense",
+      prefix: v.expensePrefix,
+      next: v.expenseNext,
+      digits: v.expenseDigits,
+      used: (prefix: string) =>
+        prisma.expense.findMany({
           where: { number: { startsWith: prefix } },
           select: { number: true },
         }),

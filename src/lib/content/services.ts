@@ -13,6 +13,8 @@ export type ServiceSummary = {
   /** Icon name from config/category-icons.ts. */
   icon: string | null;
   summary: string;
+  coverImage: string | null;
+  scope: string[];
   /** Product category slugs ("Instruments we use"). */
   productCategories: string[];
   /** Solution area slugs. */
@@ -21,11 +23,9 @@ export type ServiceSummary = {
 
 export type ServiceDetail = ServiceSummary & {
   overview: RichDoc;
-  scope: string[];
   deliverables: string[];
   process: { title: string; body: string }[];
   faqs: { question: string; answer: string }[];
-  coverImage: string | null;
   updatedAt: string;
 };
 
@@ -36,6 +36,8 @@ const summarySelect = {
   title: true,
   icon: true,
   summary: true,
+  coverImage: true,
+  scope: true,
   productCategories: true,
   solutions: true,
 } as const;
@@ -65,11 +67,9 @@ export async function getPublishedService(
     select: {
       ...summarySelect,
       overview: true,
-      scope: true,
       deliverables: true,
       process: true,
       faqs: true,
-      coverImage: true,
       updatedAt: true,
     },
   });

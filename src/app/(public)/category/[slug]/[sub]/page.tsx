@@ -1,12 +1,20 @@
 // src/app/(public)/category/[slug]/[sub]/page.tsx
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { CategoryIcon } from "@/components/catalog/category-icon";
+import {
+  AllProducts,
+  BuyingGuide,
+  CategoryBrands,
+} from "@/components/catalog/listing-extras";
 import { ProductBrowser } from "@/components/catalog/product-browser";
+import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { Container } from "@/components/layout/container";
+import { ItemListJsonLd } from "@/components/seo/json-ld";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { distinctCount, listingIntro } from "@/lib/catalog/copy";
 import {
@@ -14,6 +22,7 @@ import {
   getCategoryProducts,
   getCategoryTree,
 } from "@/lib/catalog/data";
+import { pageTitle } from "@/lib/seo";
 
 type Props = PageProps<"/category/[slug]/[sub]">;
 
@@ -30,7 +39,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const match = await findCategory(slug, sub);
   if (!match?.sub) return { title: "Category not found" };
   return {
-    title: match.sub.name,
+    title: pageTitle(`${match.sub.name} price in Bangladesh`),
     description: `Compare ${match.sub.count} ${match.sub.name.toLowerCase()}: prices, specifications and quotations from SIRC Engineering, Bangladesh.`,
     alternates: { canonical: subcategoryHref(slug, sub) },
   };
@@ -89,10 +98,28 @@ async function SubcategoryView({ params }: Pick<Props, "params">) {
           })),
         ]}
         chipsLabel={`More in ${top.name}`}
+        image={
+          <HeroPicture
+            picture={null}
+            photo={sub.photo}
+            alt={`${sub.name} example`}
+          />
+        }
       />
       <Container className="py-8 lg:py-12">
         <ProductBrowser products={products} facets={["brand"]} />
+        <AllProducts
+          title={`All ${sub.name.toLowerCase()} by brand`}
+          products={products}
+        />
       </Container>
+      <ItemListJsonLd
+        name={`${sub.name} in Bangladesh`}
+        path={subcategoryHref(top.slug, sub.slug)}
+        products={products}
+      />
+      <CategoryBrands name={sub.name} products={products} />
+      <BuyingGuide topSlug={top.slug} name={top.name} guide={[]} />
     </>
   );
 }

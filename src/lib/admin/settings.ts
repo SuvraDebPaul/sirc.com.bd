@@ -38,6 +38,9 @@ export type SettingsValues = {
   invoiceCounter: Counter;
   paymentCounter: Counter;
   deliveryCounter: Counter;
+  purchaseCounter: Counter;
+  supplierPaymentCounter: Counter;
+  expenseCounter: Counter;
   quoteCounter: {
     prefix: string;
     next: number;
@@ -67,6 +70,9 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
       invoiceCounter: await peekDocumentCounter("invoice"),
       paymentCounter: await peekDocumentCounter("payment"),
       deliveryCounter: await peekDocumentCounter("delivery"),
+      purchaseCounter: await peekDocumentCounter("purchase"),
+      supplierPaymentCounter: await peekDocumentCounter("supplierPayment"),
+      expenseCounter: await peekDocumentCounter("expense"),
       moneyAccounts: await listMoneyAccounts(),
       mailReady: mailConfigured(),
       updatedAt: null,
@@ -93,6 +99,9 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
     invoiceCounter: await peekDocumentCounter("invoice"),
     paymentCounter: await peekDocumentCounter("payment"),
     deliveryCounter: await peekDocumentCounter("delivery"),
+    purchaseCounter: await peekDocumentCounter("purchase"),
+    supplierPaymentCounter: await peekDocumentCounter("supplierPayment"),
+    expenseCounter: await peekDocumentCounter("expense"),
     moneyAccounts: await listMoneyAccounts(),
     mailReady: mailConfigured(),
     updatedAt: row.updatedAt,

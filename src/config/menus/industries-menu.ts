@@ -22,6 +22,7 @@ export type IndustrySummary = {
   /** Icon name from config/category-icons.ts. */
   icon: string | null;
   summary: string;
+  coverImage: string | null;
   /** "category" or "category/sub-category" slugs. */
   products: string[];
   /** Solution area slugs. */

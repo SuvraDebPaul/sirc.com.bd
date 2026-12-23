@@ -23,6 +23,7 @@ export function BrandLogo({
   logo,
   sizes = "64px",
   className,
+  imageClassName,
   initialsClassName,
 }: {
   name: string;
@@ -30,6 +31,8 @@ export function BrandLogo({
   /** How wide the logo is drawn, so Cloudinary sends a small enough copy. */
   sizes?: string;
   className?: string;
+  /** Changes the space around the logo or its position. */
+  imageClassName?: string;
   initialsClassName?: string;
 }) {
   const [broken, setBroken] = useState(false);
@@ -51,7 +54,7 @@ export function BrandLogo({
             ? { loader: cloudinaryLoader }
             : { unoptimized: true })}
           onError={() => setBroken(true)}
-          className="object-contain p-[12%]"
+          className={cn("object-contain p-[12%]", imageClassName)}
         />
       ) : (
         <span className={initialsClassName} aria-hidden="true">

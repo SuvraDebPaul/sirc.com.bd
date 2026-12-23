@@ -114,7 +114,7 @@ enum MoneyAccountKind {
   MOBILE
 }
 
-/// Where received money goes: cash in hand, a bank account, bKash/Nagad. Never deleted once
+/// Where money comes in and goes out: cash in hand, a bank account, bKash/Nagad. Never deleted once
 /// used (deactivate instead), so past receipts keep their account.
 model MoneyAccount {
   id       String           @id @default(uuid(7))
@@ -125,7 +125,9 @@ model MoneyAccount {
   isActive Boolean          @default(true)
   position Int              @default(0)
 
-  payments PaymentReceived[]
+  payments         PaymentReceived[]
+  supplierPayments SupplierPayment[]
+  expenses         Expense[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

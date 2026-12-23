@@ -155,9 +155,14 @@ export function MoneyAccounts({ accounts }: { accounts: MoneyAccountRow[] }) {
                   )}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  {[a.details, a.used ? `${a.used} payments` : null]
+                  {[
+                    a.details,
+                    a.used
+                      ? `Used ${a.used} ${a.used === 1 ? "time" : "times"}`
+                      : null,
+                  ]
                     .filter(Boolean)
-                    .join(" · ") || "No payments yet"}
+                    .join(" · ") || "Not used yet"}
                 </p>
               </div>
               <button

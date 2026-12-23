@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { DealCostsPanel, DealProfitPanel } from "@/components/admin/deal-costs";
 import { DealFlowPanel } from "@/components/admin/deal-flow";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { PoPanel } from "@/components/admin/po-panel";
@@ -422,6 +423,11 @@ async function OrderView({ params }: Props) {
               canDelete={staff.role === "ADMIN"}
             />
           ) : null}
+          <DealCostsPanel
+            orderId={order.id}
+            cancelled={order.status === "CANCELLED"}
+          />
+          <DealProfitPanel orderId={order.id} />
           <Panel
             title="Customer"
             className="print:shadow-none"

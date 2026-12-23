@@ -7,16 +7,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { SectionHeading } from "@/components/catalog/section-heading";
 import { ContentSkeleton } from "@/components/content/content-skeleton";
-import { ContactCard } from "@/components/content/parts";
+import { InstrumentShelf } from "@/components/content/instrument-shelf";
+import { ContactCard, LinkCard } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
+import { getInstrumentsFor } from "@/lib/catalog/data";
 import {
   activityHref,
   getPublishedActivities,
   getPublishedActivity,
 } from "@/lib/content/activities";
-import { isEmptyDoc } from "@/lib/content/rich-text";
+import { isEmptyDoc, linkedProducts } from "@/lib/content/rich-text";
 import { getPublishedServices } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
@@ -66,11 +69,11 @@ async function relatedLink(href: string) {
   const [, kind, slug] = href.split("/");
   if (kind === "services") {
     const s = (await getPublishedServices()).find((x) => x.slug === slug);
-    return s ? { href, label: s.title } : null;
+    return s ? { href, label: s.title, categories: s.productCategories } : null;
   }
   if (kind === "solutions") {
     const s = (await getPublishedSolutions()).find((x) => x.slug === slug);
-    return s ? { href, label: s.name } : null;
+    return s ? { href, label: s.name, categories: s.productCategories } : null;
   }
   return null;
 }
@@ -82,6 +85,10 @@ async function ActivityView({ params }: Props) {
     getPublishedActivities(),
     relatedLink(activity.relatedHref),
   ]);
+  const products = await getInstrumentsFor(
+    linkedProducts(activity.body),
+    related?.categories ?? [],
+  );
   const others = all.filter((a) => a.slug !== activity.slug);
 
   return (
@@ -128,25 +135,38 @@ async function ActivityView({ params }: Props) {
             action={{ label: "Request a quotation", href: "/request-quote" }}
             whatsappMessage={`Hello SIRC, I'd like to book ${activity.title.toLowerCase()}.`}
           />
-          {others.length ? (
-            <nav aria-label="Other activities">
-              <h2 className="text-sm font-semibold">Other activities</h2>
-              <ul className="mt-3 space-y-1.5 text-sm">
-                {others.map((a) => (
-                  <li key={a.slug}>
-                    <Link
-                      href={activityHref(a.slug)}
-                      className="text-muted-foreground hover:text-primary"
-                    >
-                      {a.title}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ) : null}
         </aside>
       </Container>
+
+      <InstrumentShelf products={products} />
+
+      {others.length ? (
+        <Container
+          as="section"
+          aria-labelledby="other-activities"
+          className="py-12 lg:py-16"
+        >
+          <SectionHeading
+            id="other-activities"
+            eyebrow="More field work"
+            title="Other activities"
+            action={{ label: "All activities", href: "/activities" }}
+          />
+          <ul className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {others.slice(0, 3).map((a) => (
+              <li key={a.slug}>
+                <LinkCard
+                  href={activityHref(a.slug)}
+                  cover={a.coverImage}
+                  eyebrow={a.kind || undefined}
+                  title={a.title}
+                  text={a.summary}
+                />
+              </li>
+            ))}
+          </ul>
+        </Container>
+      ) : null}
     </>
   );
 }

@@ -11,6 +11,7 @@ import type {
   OrderStatus,
   PriceMode,
   ProductStatus,
+  PurchaseStatus,
   QuotationStatus,
   StockStatus,
 } from "../../../generated/prisma/enums";
@@ -174,6 +175,29 @@ export const deliveryStatusName: Record<DeliveryStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
+/* ------------------------------------------------------------ purchases */
+
+export const purchaseStatuses: PurchaseStatus[] = [
+  "DRAFT",
+  "ORDERED",
+  "RECEIVED",
+  "CANCELLED",
+];
+
+export const purchaseStatusName: Record<PurchaseStatus, string> = {
+  DRAFT: "Draft",
+  ORDERED: "Ordered",
+  RECEIVED: "Received",
+  CANCELLED: "Cancelled",
+};
+
+/** A supplier is owed once the goods or their bill are here; before that it's an advance. */
+export const purchaseIsPayable = (p: {
+  status: PurchaseStatus;
+  billNumber: string | null;
+}) =>
+  p.status === "RECEIVED" || (p.status === "ORDERED" && Boolean(p.billNumber));
+
 /** Payment terms: days to pay, or -1 / -2 for the end of this / next month. */
 export const paymentTermOptions: [number, string][] = [
   [0, "Due on receipt"],
@@ -196,9 +220,12 @@ export const statusTone: Record<
   | ProductStatus
   | QuotationState
   | InvoiceState
-  | DeliveryStatus,
+  | DeliveryStatus
+  | PurchaseStatus,
   Tone
 > = {
+  ORDERED: "blue",
+  RECEIVED: "green",
   DISPATCHED: "violet",
   INVOICED: "violet",
   PARTIALLY_PAID: "violet",

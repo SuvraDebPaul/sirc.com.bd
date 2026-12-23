@@ -5,8 +5,19 @@ import { Suspense } from "react";
 import { BrandLogo } from "@/components/catalog/brand-logo";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
+import { AllProducts } from "@/components/catalog/listing-extras";
 import { ProductBrowser } from "@/components/catalog/product-browser";
+import { SectionHeading } from "@/components/catalog/section-heading";
+import { HeroPicture } from "@/components/catalog/showcase-picture";
+import {
+  BrandWall,
+  type TypeTile,
+  TypeTiles,
+} from "@/components/catalog/showcase-tiles";
 import { Container } from "@/components/layout/container";
+import { ItemListJsonLd } from "@/components/seo/json-ld";
+import { subcategoryHref } from "@/config/catalog-menu";
+import { brandPicture } from "@/config/showcase";
 import { distinctCount } from "@/lib/catalog/copy";
 import {
   getBrand,
@@ -14,9 +25,31 @@ import {
   getBrands,
   getCategoryTree,
 } from "@/lib/catalog/data";
-import { cn } from "@/lib/utils";
+import type { ProductCard } from "@/lib/catalog/types";
 
 type Props = PageProps<"/brand/[slug]">;
+
+const TYPES_SHOWN = 14;
+
+/** The kinds of instrument in a brand's range, largest first, each with one of its photos. */
+function typesOf(products: ProductCard[]) {
+  const types = new Map<string, TypeTile & { topSlug: string }>();
+  for (const p of products) {
+    const known = types.get(p.category.slug);
+    if (known) {
+      known.count++;
+      known.photo ??= p.image;
+    } else if (p.topSlug !== p.category.slug)
+      types.set(p.category.slug, {
+        name: p.category.name,
+        href: subcategoryHref(p.topSlug, p.category.slug),
+        count: 1,
+        photo: p.image,
+        topSlug: p.topSlug,
+      });
+  }
+  return [...types.values()].sort((a, b) => b.count - a.count);
+}
 
 export async function generateStaticParams() {
   const brands = await getBrands();
@@ -47,12 +80,16 @@ async function BrandView({ params }: Pick<Props, "params">) {
   const brand = await getBrand(slug);
   if (!brand) notFound();
 
-  const [products, tree] = await Promise.all([
+  const [products, tree, brands] = await Promise.all([
     getBrandProducts(slug),
     getCategoryTree(),
+    getBrands(),
   ]);
   const topNames = Object.fromEntries(tree.map((c) => [c.slug, c.name]));
   const categoryCount = distinctCount(products.map((p) => p.topSlug));
+
+  const types = typesOf(products).slice(0, TYPES_SHOWN);
+  const others = brands.filter((b) => b.slug !== brand.slug).slice(0, 5);
 
   return (
     <>
@@ -62,16 +99,14 @@ async function BrandView({ params }: Pick<Props, "params">) {
           { label: brand.name },
         ]}
         badge={
-          <BrandLogo
-            name={brand.name}
-            logo={brand.logo}
-            sizes="(min-width: 640px) 128px, 112px"
-            className={cn(
-              "size-14 rounded-2xl border bg-white shadow-sm sm:size-16",
-              brand.logo && "w-28 sm:w-32",
-            )}
-            initialsClassName="font-heading text-lg font-bold tracking-tight text-primary sm:text-xl"
-          />
+          brand.logo ? (
+            <BrandLogo
+              name={brand.name}
+              logo={brand.logo}
+              sizes="(min-width: 640px) 128px, 112px"
+              className="h-14 w-28 rounded-2xl border bg-white shadow-sm sm:h-16 sm:w-32"
+            />
+          ) : null
         }
         eyebrow="Brand"
         title={brand.name}
@@ -82,14 +117,62 @@ async function BrandView({ params }: Pick<Props, "params">) {
           { value: brand.count, label: "Products" },
           { value: categoryCount, label: "Categories" },
         ]}
+        image={
+          <HeroPicture
+            picture={brandPicture(brand.slug)}
+            photo={brand.photo}
+            alt={`${brand.name} instruments`}
+          />
+        }
       />
+      {types.length > 1 ? (
+        <Container
+          as="section"
+          aria-labelledby="types"
+          className="pt-8 lg:pt-10"
+        >
+          <h2
+            id="types"
+            className="mb-4 font-heading text-xl font-semibold tracking-tight"
+          >
+            What we supply from {brand.name}
+          </h2>
+          <TypeTiles types={types} topSlug={types[0].topSlug} />
+        </Container>
+      ) : null}
       <Container className="py-8 lg:py-12">
         <ProductBrowser
           products={products}
           facets={["top", "category"]}
           topNames={topNames}
         />
+        <AllProducts
+          title={`All ${brand.name} products by type`}
+          products={products}
+          groupBy="category"
+        />
       </Container>
+      <ItemListJsonLd
+        name={`${brand.name} instruments in Bangladesh`}
+        path={`/brand/${brand.slug}`}
+        products={products}
+      />
+      {others.length ? (
+        <section
+          aria-labelledby="other-brands"
+          className="border-t bg-muted/30"
+        >
+          <Container className="py-12 lg:py-16">
+            <SectionHeading
+              id="other-brands"
+              eyebrow="Compare"
+              title="Other brands we supply"
+              action={{ label: "All brands", href: "/products#brands" }}
+            />
+            <BrandWall brands={others} className="mt-7" />
+          </Container>
+        </section>
+      ) : null}
     </>
   );
 }

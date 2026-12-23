@@ -94,6 +94,7 @@ model Product {
   quotationItems QuotationItem[]
   invoiceItems   InvoiceItem[]
   deliveryItems  DeliveryItem[]
+  purchaseItems  PurchaseItem[]
   heroSlides     HeroSlideProduct[]
 
   createdAt DateTime @default(now())

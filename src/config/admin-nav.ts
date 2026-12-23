@@ -12,6 +12,7 @@ import {
   HandCoins,
   HardHat,
   Images,
+  Landmark,
   LayoutDashboard,
   type LucideIcon,
   Newspaper,
@@ -20,10 +21,13 @@ import {
   ScrollText,
   Settings,
   ShoppingBag,
+  ShoppingCart,
   Tags,
   Truck,
   UserRound,
   Users,
+  Wallet,
+  Warehouse,
   Wrench,
 } from "lucide-react";
 
@@ -37,6 +41,8 @@ export type NavCounts = {
   followUps: number;
   /** Sent invoices past their due date. */
   overdueInvoices: number;
+  /** Supplier bills past their due date. */
+  billsDue: number;
   /** Challans dispatched but not yet confirmed delivered. */
   inTransit: number;
 };
@@ -113,6 +119,25 @@ export const adminNavGroups: NavGroup[] = [
         label: "Payments received",
         icon: HandCoins,
       },
+    ],
+  },
+  {
+    id: "purchases",
+    label: "Purchases",
+    items: [
+      { href: "/admin/suppliers", label: "Suppliers", icon: Warehouse },
+      {
+        href: "/admin/purchases",
+        label: "Purchases",
+        icon: ShoppingCart,
+        badge: { count: "billsDue", hint: "bills overdue" },
+      },
+      {
+        href: "/admin/supplier-payments",
+        label: "Payments made",
+        icon: Landmark,
+      },
+      { href: "/admin/expenses", label: "Expenses", icon: Wallet },
     ],
   },
   {

@@ -1,11 +1,15 @@
 // src/app/(public)/gallery/page.tsx
 // Photo albums, managed in the back office (/admin/gallery). Static; refreshed on save.
 // Hidden from search engines until at least one album with photos is published.
-import { Camera, ImageIcon } from "lucide-react";
+import { Camera } from "lucide-react";
 import type { Metadata } from "next";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { HeroPicture } from "@/components/catalog/showcase-picture";
+import { LinkCard } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
+import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
+import { activityHref, getPublishedActivities } from "@/lib/content/activities";
 import { albumHref, getPublishedAlbums } from "@/lib/content/gallery";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import { openGraph } from "@/lib/seo";
@@ -30,8 +34,9 @@ const sized = (url: string, width: number) =>
     : url;
 
 export default async function GalleryPage() {
-  const [albums, { contact }] = await Promise.all([
+  const [albums, activities, { contact }] = await Promise.all([
     getPublishedAlbums(),
+    getPublishedActivities(),
     getSiteSettings(),
   ]);
   return (
@@ -46,6 +51,12 @@ export default async function GalleryPage() {
         eyebrow="Resources"
         title="Gallery"
         description="Our engineers at work: on site, in the lab and in training."
+        image={
+          <HeroPicture
+            picture={pagePicture("gallery")}
+            alt="Thermal camera, vibration tester and power analyser"
+          />
+        }
         chips={albums.map((a) => ({ label: a.title, href: albumHref(a.slug) }))}
         chipsLabel="Albums"
       />
@@ -102,19 +113,10 @@ export default async function GalleryPage() {
             </section>
           ))
         ) : (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[0, 1, 2, 3].map((n) => (
-                <div
-                  key={n}
-                  className="grid aspect-[4/3] place-items-center rounded-xl border border-dashed bg-muted/40 text-muted-foreground/50"
-                >
-                  <ImageIcon className="size-7" aria-hidden="true" />
-                </div>
-              ))}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Photos coming soon.{" "}
+          <div>
+            <p className="max-w-2xl leading-relaxed text-muted-foreground">
+              We are putting the photo albums together. Until then, read what
+              each kind of job involves, or{" "}
               <a
                 href={whatsappLink(
                   contact.whatsapp,
@@ -124,9 +126,23 @@ export default async function GalleryPage() {
                 rel="noopener noreferrer"
                 className="font-semibold text-primary hover:underline"
               >
-                Ask us for examples
+                ask us for examples
               </a>
+              .
             </p>
+            <ul className="mt-8 grid gap-5 sm:grid-cols-2">
+              {activities.map((a) => (
+                <li key={a.slug}>
+                  <LinkCard
+                    href={activityHref(a.slug)}
+                    cover={a.coverImage}
+                    eyebrow={a.kind || undefined}
+                    title={a.title}
+                    text={a.summary}
+                  />
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </Container>

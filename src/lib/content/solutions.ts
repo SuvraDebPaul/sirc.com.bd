@@ -5,16 +5,20 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { MenuFeature } from "@/config/menu-features";
-import type { SolutionSummary } from "@/config/menus/solutions-menu";
+import {
+  type SolutionSummary,
+  splitServiceLine,
+} from "@/config/menus/solutions-menu";
 import { guideCardsFor } from "@/lib/content/posts";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 
 export type SolutionDetail = SolutionSummary & {
   intro: RichDoc;
+  /** "What we do", each with its explanation ("" when none is written). */
+  jobs: { name: string; text: string }[];
   outcomes: string[];
   coreService: string | null;
-  coverImage: string | null;
   updatedAt: string;
 };
 
@@ -23,6 +27,7 @@ const summarySelect = {
   name: true,
   icon: true,
   summary: true,
+  coverImage: true,
   services: true,
   productCategories: true,
   highlightCategory: true,
@@ -35,6 +40,7 @@ type SummaryRow = {
   name: string;
   icon: string | null;
   summary: string;
+  coverImage: string | null;
   services: string[];
   productCategories: string[];
   highlightCategory: string | null;
@@ -47,6 +53,7 @@ const toSummary = (
   stories: Map<string, MenuFeature>,
 ): SolutionSummary => ({
   ...r,
+  services: r.services.map((line) => splitServiceLine(line).name),
   story: (storyPost && stories.get(storyPost)) || null,
 });
 
@@ -79,18 +86,17 @@ export async function getPublishedSolution(
       intro: true,
       outcomes: true,
       coreService: true,
-      coverImage: true,
       updatedAt: true,
     },
   });
   if (!s) return null;
-  const { intro, outcomes, coreService, coverImage, updatedAt, ...row } = s;
+  const { intro, outcomes, coreService, updatedAt, ...row } = s;
   return {
     ...toSummary(row, await guideCardsFor([row.storyPost])),
     intro: sanitizeDoc(intro),
+    jobs: row.services.map(splitServiceLine),
     outcomes,
     coreService,
-    coverImage,
     updatedAt: updatedAt.toISOString(),
   };
 }

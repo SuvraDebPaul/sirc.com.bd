@@ -22,6 +22,7 @@ import { Suspense } from "react";
 import { ProductActions } from "@/components/cart/product-actions";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
 import { ProductPageSkeleton } from "@/components/catalog/catalog-skeleton";
+import { BuyingGuide, KeepLooking } from "@/components/catalog/listing-extras";
 import { ProductGrid } from "@/components/catalog/product-card";
 import { ProductGallery } from "@/components/catalog/product-gallery";
 import {
@@ -39,6 +40,7 @@ import { Container } from "@/components/layout/container";
 import { JsonLd } from "@/components/seo/json-ld";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { absoluteUrl, siteConfig, whatsappLink } from "@/config/site";
+import { productIntro } from "@/lib/catalog/copy";
 import {
   getPrerenderProductSlugs,
   getProduct,
@@ -48,7 +50,7 @@ import { discountPercent, formatPrice } from "@/lib/catalog/format";
 import { overviewBullets, specCount } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
 import { shareImageUrl } from "@/lib/images/cloudinary-url";
-import { metaDescription, openGraph, SITE_TITLE } from "@/lib/seo";
+import { metaDescription, openGraph, pageTitle, SITE_TITLE } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
 type Props = PageProps<"/product/[slug]">;
@@ -66,7 +68,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const description = productDescription(product);
   const image = product.images[0];
   return {
-    title: product.name,
+    title: pageTitle(productTitle(product)),
     description,
     alternates: { canonical: `/product/${slug}` },
     openGraph: openGraph({
@@ -87,6 +89,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         : {}),
     }),
   };
+}
+
+/** "Fluke 303 Clamp Meter price in Bangladesh", or just the name when that gets too long. */
+function productTitle(product: ProductDetail): string {
+  const brand = product.brand?.name;
+  const name =
+    brand && !product.name.toLowerCase().includes(brand.toLowerCase())
+      ? `${brand} ${product.name}`
+      : product.name;
+  return name.length <= 45 ? `${name} price in Bangladesh` : name;
 }
 
 /**
@@ -297,6 +309,11 @@ async function ProductView({ params }: Pick<Props, "params">) {
       ) : (
         <div className="h-16 lg:h-24" />
       )}
+      <BuyingGuide topSlug={product.topSlug} name={top.name} guide={[]} />
+      <KeepLooking
+        brand={product.brand}
+        category={{ name: top.name, slug: top.slug }}
+      />
     </>
   );
 }
@@ -306,18 +323,14 @@ async function ProductView({ params }: Pick<Props, "params">) {
 /** One-line summary + bullet points, like a datasheet's feature list. */
 function AtAGlance({ product }: { product: ProductDetail }) {
   const bullets = overviewBullets(product.features, product.specs, 6);
-  if (!bullets.length && !product.summary) return null;
+  const intro = product.summary?.trim() || productIntro(product);
 
   return (
     <section aria-labelledby="at-a-glance" className="mt-6 border-t pt-5">
       <h2 id="at-a-glance" className="sr-only">
         At a glance
       </h2>
-      {product.summary ? (
-        <p className="leading-relaxed text-pretty text-foreground/80">
-          {product.summary}
-        </p>
-      ) : null}
+      <p className="leading-relaxed text-pretty text-foreground/80">{intro}</p>
       {bullets.length ? (
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-[15px] leading-snug text-foreground/90 marker:text-primary">
           {bullets.map((b) => (

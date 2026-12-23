@@ -18,6 +18,13 @@ export const cloudinaryLoader: ImageLoader = ({ src, width, quality }) => {
   return `${src.slice(0, i)}${t}/${src.slice(i)}`;
 };
 
+/** A cropped copy at twice the shown size, for small fixed-size thumbnails. Other URLs pass through. */
+export const thumbUrl = (src: string, width: number, height: number) => {
+  if (!isCloudinaryUrl(src)) return src;
+  const i = src.indexOf(UPLOAD) + UPLOAD.length;
+  return `${src.slice(0, i)}c_fill,w_${width * 2},h_${height * 2},f_auto,q_auto/${src.slice(i)}`;
+};
+
 /**
  * A link-preview copy (WhatsApp, Facebook, LinkedIn, X): 1200×630 JPEG with the photo
  * centred on white. JPEG because not every app shows WebP previews. Other URLs pass through.

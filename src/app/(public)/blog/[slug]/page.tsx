@@ -6,16 +6,21 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
+import { SectionHeading } from "@/components/catalog/section-heading";
 import { ContentSkeleton } from "@/components/content/content-skeleton";
+import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { ContactCard } from "@/components/content/parts";
+import { PostCard } from "@/components/content/post-card";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { JsonLd } from "@/components/seo/json-ld";
+import { FaqFromText, JsonLd } from "@/components/seo/json-ld";
 import { absoluteUrl, siteConfig } from "@/config/site";
+import { getInstrumentsFor } from "@/lib/catalog/data";
 import { formatPostDate } from "@/lib/content/dates";
 import { getPublishedPost, getPublishedPosts } from "@/lib/content/posts";
+import { linkedProducts } from "@/lib/content/rich-text";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
-import { openGraph } from "@/lib/seo";
+import { openGraph, pageTitle } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -31,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = await getPublishedPost((await params).slug);
   if (!post) return { title: "Not found" };
   return {
-    title: post.title,
+    title: pageTitle(post.title),
     description: post.excerpt,
     alternates: { canonical: `/blog/${post.slug}` },
     openGraph: openGraph({
@@ -56,9 +61,15 @@ export default function PostPage({ params }: Props) {
 async function PostView({ params }: Props) {
   const post = await getPublishedPost((await params).slug);
   if (!post) notFound();
+  // Closest in subject first: shared tags, then the same category, then newest
+  const closeness = (p: { tags: string[]; category: string }) =>
+    p.tags.filter((t) => post.tags.includes(t)).length * 2 +
+    (p.category === post.category ? 1 : 0);
+  const products = await getInstrumentsFor(linkedProducts(post.body), []);
   const more = (await getPublishedPosts())
     .filter((p) => p.slug !== post.slug)
-    .slice(0, 3);
+    .toSorted((a, b) => closeness(b) - closeness(a))
+    .slice(0, 4);
 
   return (
     <>
@@ -70,6 +81,7 @@ async function PostView({ params }: Props) {
         image={post.coverImage}
         slug={post.slug}
       />
+      <FaqFromText doc={post.body} />
       <Container className="py-8 lg:py-12">
         <Breadcrumbs
           items={[{ label: "Blog", href: "/blog" }, { label: post.title }]}
@@ -101,7 +113,8 @@ async function PostView({ params }: Props) {
               // biome-ignore lint/performance/noImgElement: cover sized by Cloudinary below
               <img
                 src={coverUrl(post.coverImage)}
-                alt=""
+                alt={post.title}
+                fetchPriority="high"
                 className="mt-8 aspect-[16/9] w-full max-w-3xl rounded-2xl border bg-muted/30 object-cover"
               />
             ) : null}
@@ -135,31 +148,35 @@ async function PostView({ params }: Props) {
               action={{ label: "Request a quotation", href: "/request-quote" }}
               whatsappMessage={`Hello SIRC, I read "${post.title}" and have a question.`}
             />
-            {more.length ? (
-              <nav aria-label="More articles">
-                <h2 className="text-sm font-semibold">More articles</h2>
-                <ul className="mt-3 space-y-3">
-                  {more.map((p) => (
-                    <li key={p.slug}>
-                      <Link
-                        href={`/blog/${p.slug}`}
-                        className="block rounded-xl border p-4 transition-colors hover:border-primary/40"
-                      >
-                        <span className="text-xs text-muted-foreground">
-                          {p.category}
-                        </span>
-                        <span className="mt-0.5 block leading-snug font-medium">
-                          {p.title}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            ) : null}
           </aside>
         </div>
       </Container>
+
+      <InstrumentShelf
+        products={products}
+        title="Instruments in this article"
+        text="The models mentioned above, with specifications and prices."
+      />
+
+      {more.length ? (
+        <section aria-labelledby="more-articles" className="border-t">
+          <Container className="py-12 lg:py-16">
+            <SectionHeading
+              id="more-articles"
+              eyebrow="Keep reading"
+              title="More articles"
+              action={{ label: "All articles", href: "/blog" }}
+            />
+            <ul className="mt-7 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+              {more.map((p) => (
+                <li key={p.slug}>
+                  <PostCard post={p} excerpt={false} />
+                </li>
+              ))}
+            </ul>
+          </Container>
+        </section>
+      ) : null}
     </>
   );
 }

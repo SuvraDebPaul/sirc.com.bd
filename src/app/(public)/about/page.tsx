@@ -13,13 +13,14 @@ import {
 import type { Metadata } from "next";
 import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { ContactCard, LinkCard, PillLinks } from "@/components/content/parts";
+import { HeroPicture } from "@/components/catalog/showcase-picture";
+import { ContactCard, LinkCard } from "@/components/content/parts";
+import { BrandStrip, IndustryShelf } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
 import { iconByName } from "@/config/category-icons";
-import { industryHref } from "@/config/menus/industries-menu";
-import { brandHref, siteConfig } from "@/config/site";
+import { pagePicture } from "@/config/showcase";
+import { siteConfig } from "@/config/site";
 import { getBrands, getCatalogStats } from "@/lib/catalog/data";
-import { getPublishedIndustries } from "@/lib/content/industries";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
 import { getSiteSettings } from "@/lib/settings";
 
@@ -33,15 +34,13 @@ export const metadata: Metadata = {
 const valueIcons = [BadgeCheck, HardHat, FileCheck2, LifeBuoy];
 
 export default async function AboutPage() {
-  const [stats, brands, services, industries, { company }] = await Promise.all([
+  const [stats, brands, services, { company }] = await Promise.all([
     getCatalogStats(),
     getBrands(),
     getPublishedServices(),
-    getPublishedIndustries(),
     getSiteSettings(),
   ]);
   const values = company.values;
-  const topBrands = [...brands].sort((a, b) => b.count - a.count).slice(0, 16);
 
   return (
     <>
@@ -63,6 +62,12 @@ export default async function AboutPage() {
           { value: stats.brands, label: "Brands" },
           ...company.stats,
         ]}
+        image={
+          <HeroPicture
+            picture={pagePicture("about")}
+            alt="Recorder, multimeter, thermal camera and clamp meter"
+          />
+        }
       />
 
       <Container className="grid gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-14 lg:py-16">
@@ -134,6 +139,7 @@ export default async function AboutPage() {
                 <LinkCard
                   href={serviceHref(s.slug)}
                   icon={iconByName(s.icon, Wrench)}
+                  cover={s.coverImage}
                   title={s.title}
                   text={s.summary}
                 />
@@ -143,41 +149,8 @@ export default async function AboutPage() {
         </Container>
       </section>
 
-      <Container className="grid gap-12 py-12 lg:grid-cols-2 lg:py-16">
-        <section aria-labelledby="about-industries">
-          <SectionHeading
-            id="about-industries"
-            eyebrow="Who we work with"
-            title="Industries"
-            action={{ label: "All industries", href: "/industries" }}
-          />
-          <div className="mt-6">
-            <PillLinks
-              links={industries.map((i) => ({
-                label: i.name,
-                href: industryHref(i.slug),
-              }))}
-            />
-          </div>
-        </section>
-        <section aria-labelledby="about-brands">
-          <SectionHeading
-            id="about-brands"
-            eyebrow="What we supply"
-            title="Brands"
-            action={{ label: "All brands", href: "/products#brands" }}
-          />
-          <div className="mt-6">
-            <PillLinks
-              links={topBrands.map((b) => ({
-                label: b.name,
-                href: brandHref(b.name),
-                count: b.count,
-              }))}
-            />
-          </div>
-        </section>
-      </Container>
+      <IndustryShelf eyebrow="Who we work with" title="Industries" take={12} />
+      <BrandStrip brands={brands} />
     </>
   );
 }

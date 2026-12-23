@@ -3,6 +3,7 @@
 // with when it came in.
 import {
   ArrowRightLeft,
+  Banknote,
   BellRing,
   CheckCircle2,
   Eye,
@@ -51,6 +52,7 @@ const kinds: Record<
   accepted: { icon: ThumbsUp, verb: "accepted", actor: "Customer" },
   declined: { icon: ThumbsDown, verb: "marked it declined" },
   order: { icon: ShoppingBag, verb: null },
+  payment: { icon: Banknote, verb: null },
   note: { icon: MessageSquareText, verb: "added a note" },
   status: { icon: ArrowRightLeft, verb: "changed status" },
   edited: { icon: PencilLine, verb: null },

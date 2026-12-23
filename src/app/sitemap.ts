@@ -13,7 +13,6 @@ import { getPublishedAlbums } from "@/lib/content/gallery";
 import { getPublishedIndustries } from "@/lib/content/industries";
 import { getPublishedPosts } from "@/lib/content/posts";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
-import { getPublishedSolutions } from "@/lib/content/solutions";
 import { prisma } from "@/lib/prisma";
 
 type Entry = MetadataRoute.Sitemap[number];
@@ -77,7 +76,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       orderBy: { slug: "asc" },
     }),
     getPublishedPosts(),
-    getPublishedSolutions(),
+    prisma.solution.findMany({
+      where: { status: "PUBLISHED" },
+      select: { slug: true, coverImage: true },
+      orderBy: { sortOrder: "asc" },
+    }),
     getPublishedServices(),
     getPublishedIndustries(),
     getPublishedActivities(),
@@ -118,11 +121,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         p.images.map((i) => (i.url.startsWith("/") ? abs(i.url) : i.url)),
       ),
     ),
-    ...solutions.map((s) => page(solutionHref(s.slug), 0.7)),
-    ...services.map((s) => page(serviceHref(s.slug), 0.7)),
+    ...solutions.map((s) =>
+      page(
+        solutionHref(s.slug),
+        0.7,
+        undefined,
+        s.coverImage ? [s.coverImage] : [],
+      ),
+    ),
+    ...services.map((s) =>
+      page(
+        serviceHref(s.slug),
+        0.7,
+        undefined,
+        s.coverImage ? [s.coverImage] : [],
+      ),
+    ),
     ...industries.map((i) => page(industryHref(i.slug), 0.6)),
-    ...posts.map((p) => page(`/blog/${p.slug}`, 0.6, p.publishedAt)),
-    ...activities.map((a) => page(activityHref(a.slug), 0.4)),
+    ...posts.map((p) =>
+      page(
+        `/blog/${p.slug}`,
+        0.6,
+        p.publishedAt,
+        p.coverImage ? [p.coverImage] : [],
+      ),
+    ),
+    ...activities.map((a) =>
+      page(
+        activityHref(a.slug),
+        0.4,
+        undefined,
+        a.coverImage ? [a.coverImage] : [],
+      ),
+    ),
     // The gallery is only worth a crawl once it has photos
     ...(albums.length ? [page("/gallery", 0.3)] : []),
   ];

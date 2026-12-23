@@ -9,7 +9,9 @@ import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { productHref } from "@/components/catalog/product-card";
 import { ProductImage } from "@/components/catalog/product-image";
+import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { Container } from "@/components/layout/container";
+import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
 import { getCategoryTree, getProduct } from "@/lib/catalog/data";
 import { getPublishedServices } from "@/lib/content/services";
@@ -59,6 +61,12 @@ export default async function RequestQuotePage({ searchParams }: Props) {
         eyebrow="Quotation"
         title="Request a quotation"
         description="Prices depend on configuration, accessories and calibration. Tell us what you need and an engineer will reply with a written quotation."
+        image={
+          <HeroPicture
+            picture={pagePicture("quote")}
+            alt="Process calibrator, insulation tester and clamp meter"
+          />
+        }
       />
       <Container className="grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:py-12">
         <Suspense fallback={<ListingSkeleton />}>

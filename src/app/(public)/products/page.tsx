@@ -5,12 +5,22 @@ import { ArrowRight, ArrowUpRight, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { BrandLogo } from "@/components/catalog/brand-logo";
 import { CategoryIcon } from "@/components/catalog/category-icon";
 import { ProductGrid } from "@/components/catalog/product-card";
 import { SectionHeading } from "@/components/catalog/section-heading";
+import {
+  pictureGround,
+  ShowcasePicture,
+} from "@/components/catalog/showcase-picture";
+import {
+  BrandStrip,
+  LatestGuides,
+  PopularJobs,
+  StatStrip,
+} from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
+import { categoryPicture, pagePicture } from "@/config/showcase";
 import {
   getBrands,
   getCatalogStats,
@@ -22,7 +32,7 @@ import type { CategoryNode } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "All products",
+  title: "Test & measurement instruments in Bangladesh",
   description:
     "Browse test and measurement instruments from Fluke, Hioki, Megger, Testo, Extech and more. Prices, specifications and quotations from SIRC Engineering, Bangladesh.",
   alternates: { canonical: "/products" },
@@ -47,7 +57,7 @@ export default async function ProductsPage() {
           <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-size-[40px_40px] opacity-50 mask-[radial-gradient(ellipse_at_top_right,black,transparent_65%)]" />
           <div className="absolute -top-40 right-0 size-[28rem] rounded-full bg-primary/10 blur-3xl" />
         </div>
-        <Container className="grid gap-10 py-12 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-end lg:py-16">
+        <Container className="grid items-center gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14 lg:py-12">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] text-primary uppercase">
               Product catalogue
@@ -80,27 +90,18 @@ export default async function ProductsPage() {
                 Search
               </button>
             </Form>
+            <div className="mt-7">
+              <StatStrip stats={stats} />
+            </div>
           </div>
 
-          <dl className="grid grid-cols-3 divide-x rounded-2xl border bg-background/80 shadow-sm backdrop-blur">
-            {[
-              { value: stats.products, label: "Instruments" },
-              { value: stats.brands, label: "Brands" },
-              { value: stats.categories, label: "Categories" },
-            ].map((s) => (
-              <div
-                key={s.label}
-                className="flex flex-col-reverse px-4 py-5 text-center sm:px-6"
-              >
-                <dt className="mt-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  {s.label}
-                </dt>
-                <dd className="font-heading text-2xl font-semibold text-foreground tabular-nums sm:text-3xl">
-                  {formatCount(s.value)}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <ShowcasePicture
+            picture={pagePicture("products")}
+            alt="Power analyser, multimeter, thermal camera, clamp meter and power quality recorder"
+            sizes="(min-width: 1024px) 620px, 100vw"
+            eager
+            className="h-auto w-full"
+          />
         </Container>
       </section>
 
@@ -140,51 +141,9 @@ export default async function ProductsPage() {
         </section>
       ) : null}
 
-      {/* ------------------------------------------------ brands */}
-      <Container
-        as="section"
-        aria-labelledby="brands"
-        className="py-14 lg:py-20"
-      >
-        <SectionHeading
-          id="brands"
-          eyebrow="Shop by brand"
-          title="Brands we supply"
-          text="Original instruments with manufacturer warranty."
-        />
-        <ul className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {brands.map((brand) => (
-            <li key={brand.slug}>
-              <Link
-                href={`/brand/${brand.slug}`}
-                prefetch={false}
-                className="group flex items-center gap-3 rounded-xl border bg-card p-3 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md motion-reduce:hover:translate-y-0"
-              >
-                <BrandLogo
-                  name={brand.name}
-                  logo={brand.logo}
-                  sizes="64px"
-                  className={cn(
-                    "size-11 rounded-lg transition-colors",
-                    brand.logo
-                      ? "w-16 border bg-white"
-                      : "bg-muted group-hover:bg-primary group-hover:text-primary-foreground",
-                  )}
-                  initialsClassName="font-heading text-sm font-bold text-primary group-hover:text-primary-foreground"
-                />
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold text-foreground">
-                    {brand.name}
-                  </span>
-                  <span className="block text-xs text-muted-foreground tabular-nums">
-                    {formatCount(brand.count)} products
-                  </span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Container>
+      <PopularJobs tree={tree} />
+      <BrandStrip brands={brands} />
+      <LatestGuides />
     </>
   );
 }
@@ -196,22 +155,37 @@ function CategoryCard({ category }: { category: CategoryNode }) {
   const subs = category.children;
   const extra = subs.length - SUBS_SHOWN;
 
+  const picture = categoryPicture(category.slug);
+
   return (
-    <article className="group/cat relative flex w-full flex-col rounded-2xl border bg-card p-5 transition-all duration-200 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <span className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover/cat:bg-primary group-hover/cat:text-primary-foreground">
+    <article className="group/cat relative flex w-full flex-col overflow-hidden rounded-2xl border bg-card p-5 transition-all duration-200 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5 sm:p-6">
+      <div
+        className={cn(
+          "-mx-5 -mt-5 mb-5 aspect-[16/9] border-b p-4 sm:-mx-6 sm:-mt-6 sm:p-5",
+          pictureGround,
+        )}
+      >
+        <ShowcasePicture
+          picture={picture}
+          photo={category.photo}
+          sizes="(min-width: 1280px) 400px, (min-width: 640px) 50vw, 100vw"
+          className="transition-transform duration-500 group-hover/cat:scale-[1.03] motion-reduce:group-hover/cat:scale-100"
+        />
+      </div>
+      <div className="relative -mt-11 flex items-end justify-between gap-4">
+        <span className="grid size-12 place-items-center rounded-xl bg-primary text-primary-foreground ring-4 ring-card">
           <CategoryIcon
             slug={category.slug}
             className="size-6"
             strokeWidth={1.75}
           />
         </span>
-        <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground tabular-nums">
+        <span className="text-xs font-medium text-muted-foreground tabular-nums">
           {formatCount(category.count)} products
         </span>
       </div>
 
-      <h3 className="mt-5 font-heading text-lg font-semibold tracking-tight">
+      <h3 className="mt-4 font-heading text-lg font-semibold tracking-tight">
         <Link
           href={categoryHref(category.slug)}
           prefetch={false}

@@ -16,11 +16,13 @@ import { Button } from "@/components/ui/button";
 import { whatsappLink } from "@/config/site";
 import { getSiteSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
+import { PostCover } from "./post-cover";
 
 /** Card linking to another page: icon, title, text, arrow. */
 export function LinkCard({
   href,
   icon: Icon,
+  cover,
   eyebrow,
   title,
   text,
@@ -28,6 +30,8 @@ export function LinkCard({
 }: {
   href: string;
   icon?: LucideIcon;
+  /** Cover image across the top of the card. */
+  cover?: string | null;
   eyebrow?: string;
   title: string;
   text?: string;
@@ -39,11 +43,24 @@ export function LinkCard({
       prefetch={false}
       className={cn(
         "group flex h-full flex-col rounded-2xl border bg-card p-5 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-md sm:p-6",
+        cover && "overflow-hidden",
         className,
       )}
     >
+      <PostCover
+        src={cover ?? null}
+        className="-mx-5 -mt-5 mb-5 sm:-mx-6 sm:-mt-6"
+      />
       {Icon ? (
-        <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+        <span
+          className={cn(
+            "grid size-11 place-items-center rounded-xl transition-colors",
+            cover
+              ? // Sits on the lower edge of the picture
+                "relative -mt-11 bg-primary text-primary-foreground ring-4 ring-card"
+              : "bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground",
+          )}
+        >
           <Icon className="size-5" aria-hidden="true" />
         </span>
       ) : null}
@@ -134,7 +151,7 @@ export function Steps({ steps }: { steps: { title: string; body: string }[] }) {
 export function Faqs({
   faqs,
 }: {
-  faqs: { question: string; answer: string }[];
+  faqs: { question: string; answer: ReactNode }[];
 }) {
   return (
     <div className="divide-y rounded-2xl border bg-card">
@@ -149,9 +166,9 @@ export function Faqs({
               +
             </span>
           </summary>
-          <p className="mt-3 leading-relaxed text-muted-foreground">
+          <div className="mt-3 leading-relaxed text-muted-foreground">
             {f.answer}
-          </p>
+          </div>
         </details>
       ))}
     </div>

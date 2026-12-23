@@ -901,8 +901,8 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
 
         <Section
           id="billing"
-          title="Invoices, deliveries & payments"
-          description="Numbering, starting values for new invoices, delivery challans, payment modes and the accounts money is received into."
+          title="Invoices, purchases & payments"
+          description="Numbering, starting values for new invoices, delivery challans, payment modes, expense categories and your money accounts."
         >
           {(
             [
@@ -923,6 +923,24 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
                 "Money receipt numbers",
                 values.paymentCounter,
                 "Every payment received gets the next one.",
+              ],
+              [
+                "purchase",
+                "Purchase order numbers",
+                values.purchaseCounter,
+                "For orders to your suppliers. Continue from Zoho if you like.",
+              ],
+              [
+                "supplierPayment",
+                "Payment voucher numbers",
+                values.supplierPaymentCounter,
+                "Every payment to a supplier gets the next one.",
+              ],
+              [
+                "expense",
+                "Expense numbers",
+                values.expenseCounter,
+                "Every expense gets the next one.",
               ],
             ] as const
           ).map(([p, title, counter, nextHint]) => (
@@ -1043,6 +1061,22 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
               />
             </Field>
           </div>
+          <Field
+            id={id("expenseCategories")}
+            label="Expense categories"
+            error={errors.expenseCategories}
+            hint="Offered when recording an expense. One per line. Renaming one here doesn't change expenses already recorded."
+          >
+            <textarea
+              id={id("expenseCategories")}
+              name="expenseCategories"
+              rows={8}
+              maxLength={3000}
+              defaultValue={values.sales.expenseCategories.join("\n")}
+              aria-invalid={Boolean(errors.expenseCategories)}
+              className={area}
+            />
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               id={id("deliveryMethods")}

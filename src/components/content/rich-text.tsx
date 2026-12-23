@@ -69,6 +69,13 @@ function children(node: RichNode, path: string) {
   return (node.content ?? []).map((c, i) => render(c, `${path}.${i}`));
 }
 
+/** A numbered list whose items all start in bold ("**Testing.** …") is shown as steps. */
+const isStepList = (node: RichNode) =>
+  (node.content ?? []).length > 1 &&
+  (node.content ?? []).every((item) =>
+    item.content?.[0]?.content?.[0]?.marks?.some((m) => m.type === "bold"),
+  );
+
 function render(node: RichNode, key: string): ReactNode {
   switch (node.type) {
     case "text":
@@ -113,6 +120,34 @@ function render(node: RichNode, key: string): ReactNode {
         </ul>
       );
     case "orderedList":
+      if (isStepList(node))
+        return (
+          <ol key={key} className="space-y-0">
+            {(node.content ?? []).map((item, i) => (
+              <li
+                // biome-ignore lint/suspicious/noArrayIndexKey: the text never reorders
+                key={i}
+                className="group/step relative flex gap-4 pb-5 last:pb-0"
+              >
+                <span
+                  className="absolute top-9 bottom-0 left-[17px] w-px bg-border group-last/step:hidden"
+                  aria-hidden="true"
+                />
+                <span
+                  className="grid size-9 shrink-0 place-items-center rounded-full bg-primary font-heading text-sm font-semibold text-primary-foreground tabular-nums"
+                  aria-hidden="true"
+                >
+                  {(typeof node.attrs?.start === "number"
+                    ? node.attrs.start
+                    : 1) + i}
+                </span>
+                <div className="min-w-0 pt-1">
+                  {children(item, `${key}.${i}`)}
+                </div>
+              </li>
+            ))}
+          </ol>
+        );
       return (
         <ol
           key={key}
@@ -192,9 +227,23 @@ function render(node: RichNode, key: string): ReactNode {
   }
 }
 
-export function RichText({ doc }: { doc: RichDoc }) {
+export function RichText({
+  doc,
+  compact = false,
+}: {
+  doc: RichDoc;
+  /** Smaller text, for answers and other short pieces. */
+  compact?: boolean;
+}) {
   return (
-    <div className="space-y-5 text-[17px] leading-relaxed text-pretty text-foreground/85">
+    <div
+      className={cn(
+        "leading-relaxed text-pretty",
+        compact
+          ? "space-y-3 text-muted-foreground"
+          : "space-y-5 text-[17px] text-foreground/85",
+      )}
+    >
       {doc.content.map((n, i) => render(n, String(i)))}
     </div>
   );

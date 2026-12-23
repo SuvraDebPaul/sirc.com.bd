@@ -129,6 +129,9 @@ export async function addNote(
       "INVOICE",
       "PAYMENT",
       "DELIVERY",
+      "SUPPLIER",
+      "PURCHASE",
+      "SUPPLIER_PAYMENT",
     ])
     .safeParse(formData.get("subject"));
   const note = noteSchema.safeParse(formData.get("note"));
@@ -144,6 +147,9 @@ export async function addNote(
     INVOICE: () => prisma.invoice.count(where),
     PAYMENT: () => prisma.paymentReceived.count(where),
     DELIVERY: () => prisma.delivery.count(where),
+    SUPPLIER: () => prisma.supplier.count(where),
+    PURCHASE: () => prisma.purchase.count(where),
+    SUPPLIER_PAYMENT: () => prisma.supplierPayment.count(where),
   }[subject.data]();
   if (!exists) return { error: "This record no longer exists." };
 

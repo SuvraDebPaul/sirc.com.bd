@@ -156,3 +156,48 @@ export function imagesOf(doc: RichDoc | RichNode): string[] {
 /** True when the editor holds nothing but empty paragraphs. */
 export const isEmptyDoc = (doc: RichDoc) =>
   plainText(doc) === "" && imagesOf(doc).length === 0;
+
+export type TextQuestion = { question: string; answer: RichDoc };
+
+/**
+ * Takes the questions and answers out of a text: under a heading such as "Common questions",
+ * each H3 is a question and what follows it the answer. `body` is everything else.
+ */
+export function splitQuestions(doc: RichDoc): {
+  body: RichDoc;
+  questions: TextQuestion[];
+} {
+  const body: RichNode[] = [];
+  const questions: TextQuestion[] = [];
+  let inside = false;
+  for (const node of doc.content) {
+    if (node.type === "heading" && node.attrs?.level !== 3) {
+      inside = /question/i.test(plainText(node));
+      if (!inside) body.push(node);
+    } else if (inside && node.type === "heading") {
+      questions.push({
+        question: plainText(node),
+        answer: { type: "doc", content: [] },
+      });
+    } else if (inside && questions.length) {
+      questions[questions.length - 1].answer.content.push(node);
+    } else body.push(node);
+  }
+  return { body: { type: "doc", content: body }, questions };
+}
+
+/** Slugs of the products a text links to (/product/…), in reading order. */
+export function linkedProducts(doc: RichDoc): string[] {
+  const slugs = new Set<string>();
+  const walk = (node: RichNode) => {
+    for (const mark of node.marks ?? []) {
+      const slug = /^\/product\/([a-z0-9-]+)/.exec(
+        String(mark.attrs?.href ?? ""),
+      )?.[1];
+      if (slug) slugs.add(slug);
+    }
+    node.content?.forEach(walk);
+  };
+  doc.content.forEach(walk);
+  return [...slugs];
+}

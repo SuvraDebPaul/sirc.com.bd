@@ -291,14 +291,14 @@ export function CategoryDialog({
           id={`${uid}-description`}
           label="Description (optional)"
           error={errors.description}
-          hint="One or two sentences for the category page and search engines."
+          hint="First paragraph: one or two sentences for the top of the page and search engines. After an empty line you can add a buying guide, shown under the products; start a line with ## for a heading (main categories only)."
         >
           <textarea
             id={`${uid}-description`}
             name="description"
             defaultValue={category?.description ?? ""}
-            rows={3}
-            maxLength={500}
+            rows={6}
+            maxLength={3000}
             className={cn(input, "h-auto resize-y py-2 leading-relaxed")}
           />
         </Field>

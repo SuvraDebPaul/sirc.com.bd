@@ -355,6 +355,7 @@ export const getNavCounts = cache(async () => {
       followUps: 0,
       overdueInvoices: 0,
       inTransit: 0,
+      billsDue: 0,
     };
   const [
     pendingOrders,
@@ -363,6 +364,7 @@ export const getNavCounts = cache(async () => {
     followUps,
     overdueInvoices,
     inTransit,
+    billsDue,
   ] = await Promise.all([
     prisma.order.count({ where: { status: "PENDING" } }),
     prisma.quoteRequest.count({ where: { status: "NEW" } }),
@@ -377,6 +379,13 @@ export const getNavCounts = cache(async () => {
       },
     }),
     prisma.delivery.count({ where: { status: "DISPATCHED" } }),
+    prisma.purchase.count({
+      where: {
+        status: { in: ["ORDERED", "RECEIVED"] },
+        dueDate: { lt: new Date(`${dhakaToday()}T00:00:00Z`) },
+        amountPaid: { lt: prisma.purchase.fields.total },
+      },
+    }),
   ]);
   return {
     pendingOrders,
@@ -385,6 +394,7 @@ export const getNavCounts = cache(async () => {
     followUps,
     overdueInvoices,
     inTransit,
+    billsDue,
   };
 });
 

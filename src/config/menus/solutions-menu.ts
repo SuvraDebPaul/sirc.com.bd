@@ -16,7 +16,8 @@ export type SolutionSummary = {
   /** Icon name from config/category-icons.ts. */
   icon: string | null;
   summary: string;
-  /** "What we do" lines. */
+  coverImage: string | null;
+  /** "What we do": the name of each job, without its explanation. */
   services: string[];
   /** Product category slugs ("Instruments we use"). */
   productCategories: string[];
@@ -33,6 +34,17 @@ export const solutionHref = (slug: string) => `/solutions/${slug}`;
 
 export const solutionIcon = (name: string | null): LucideIcon =>
   isCategoryIconName(name) ? CATEGORY_ICONS[name] : Wrench;
+
+/**
+ * One "What we do" line as stored: "VLF testing: proves a repaired cable…". The part after
+ * the colon explains the job on the solution page; menus and cards show only the name.
+ */
+export function splitServiceLine(line: string) {
+  const i = line.indexOf(": ");
+  return i > 0
+    ? { name: line.slice(0, i).trim(), text: line.slice(i + 2).trim() }
+    : { name: line.trim(), text: "" };
+}
 
 /** Anchor for one "What we do" line: "VLF testing" → vlf-testing. */
 export const serviceAnchor = (line: string) => toSlug(line);

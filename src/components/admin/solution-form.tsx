@@ -224,14 +224,14 @@ export function SolutionForm({
           id={id("services")}
           label="What we do"
           error={errors.services}
-          hint={`One service per line (${lineCount(servicesText)}/30). Each line is listed in the Solutions menu and on the page.`}
+          hint={`One service per line (${lineCount(servicesText)}/30), e.g. "Relay testing: checks that protection trips at the right current and time". The menu shows the part before the colon; the page shows both.`}
         >
           <textarea
             id={id("services")}
             name="services"
             value={servicesText}
             onChange={(e) => setServicesText(e.target.value)}
-            rows={8}
+            rows={12}
             aria-invalid={Boolean(errors.services)}
             className={textarea}
           />
