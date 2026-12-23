@@ -1,0 +1,33 @@
+// prisma/schema/todo.prisma
+// The to-do list is worked out from the documents each time (src/lib/admin/todo.ts). Only
+// what someone decided is stored: "remind me about this one again on…". Customers keep
+// their follow-up date on the customer record.
+
+enum TodoKind {
+  LEAD
+  ORDER
+  QUOTATION
+  INVOICE
+  BILL
+  STOCK
+}
+
+model Reminder {
+  id        String   @id @default(uuid(7))
+  kind      TodoKind
+  /// The lead, order, quotation, invoice, purchase or product.
+  subjectId String
+  /// Hidden from the list until this day (Bangladesh date), then shown again.
+  remindAt  DateTime @db.Date
+  /// What was said, or what to ask next time.
+  note      String?
+  staffId   String?
+  staff     Staff?   @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, subjectId])
+  @@index([remindAt])
+  @@map("reminders")
+}

@@ -525,9 +525,15 @@ export async function deleteProduct(id: string) {
       categoryId: true,
       brandId: true,
       images: { select: { publicId: true } },
+      _count: { select: { stockChanges: true, serials: true } },
     },
   });
   if (!p) redirect("/admin/products");
+  if (p._count.stockChanges || p._count.serials)
+    return {
+      error:
+        "This product has stock records, so it can't be deleted. Archive it instead.",
+    };
 
   await prisma.product.delete({ where: { id } });
   await prisma.activity.deleteMany({

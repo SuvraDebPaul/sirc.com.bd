@@ -7,6 +7,7 @@ import {
   Landmark,
   PencilLine,
   ShoppingCart,
+  Undo2,
   UserRound,
   Users,
 } from "lucide-react";
@@ -32,6 +33,7 @@ import { getSupplier } from "@/lib/admin/suppliers";
 import { requireStaff } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/purchases/money";
 import { formatDay } from "@/lib/quotations/dates";
+import { cn } from "@/lib/utils";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -137,6 +139,15 @@ async function SupplierView({ params, searchParams }: Props) {
                 Nothing owed and no advance with them.
               </p>
             )}
+            {s.balances.some((b) => b.advance > 0) ? (
+              <Link
+                href={`/admin/refunds/new?supplier=${s.id}`}
+                className={cn(btn, "mt-4")}
+              >
+                <Undo2 className="size-4" aria-hidden="true" />
+                They paid the advance back
+              </Link>
+            ) : null}
             <p className="mt-3 text-xs text-muted-foreground">
               A purchase counts as owed once its goods or bill have arrived.
             </p>

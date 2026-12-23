@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { dayOf } from "@/lib/quotations/dates";
 import type { QuotationDoc } from "@/lib/quotations/document";
 import { getSalesSettings, getSiteSettings } from "@/lib/settings";
+import { unusedOf } from "./unused";
 
 export type ReceiptDoc = {
   id: string;
@@ -18,6 +19,8 @@ export type ReceiptDoc = {
   date: string;
   amount: number;
   bankCharges: number;
+  /** VAT and AIT the customer kept back. */
+  taxDeducted: number;
   mode: string;
   reference: string | null;
   account: { id: string; name: string } | null;
@@ -41,6 +44,8 @@ export type ReceiptDoc = {
   }[];
   /** Not applied to any invoice: an advance the customer can use later. */
   unused: number;
+  /** Paid back to the customer out of it. */
+  refunds: { id: string; number: string; date: string; amount: number }[];
   /** The purchase order the advance was paid against. */
   po: PoRef | null;
   receivedBy: DocSigner | null;
@@ -67,6 +72,13 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
           },
         },
         account: { select: { id: true, name: true } },
+        refunds: {
+          orderBy: { refund: { date: "asc" } },
+          select: {
+            amount: true,
+            refund: { select: { id: true, number: true, date: true } },
+          },
+        },
         recordedBy: signerSelect,
         po: poSelect,
         allocations: {
@@ -97,7 +109,6 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
     }),
   ]);
   if (!p) return null;
-  const applied = p.allocations.reduce((n, a) => n + a.amount, 0);
   const { contact, company } = settings;
   return {
     id: p.id,
@@ -105,6 +116,7 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
     date: dayOf(p.date),
     amount: p.amount,
     bankCharges: p.bankCharges,
+    taxDeducted: p.taxDeducted,
     mode: p.mode,
     reference: p.reference,
     account: p.account,
@@ -128,7 +140,13 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
       ),
       amount: a.amount,
     })),
-    unused: p.amount - applied,
+    unused: unusedOf(p),
+    refunds: p.refunds.map((r) => ({
+      id: r.refund.id,
+      number: r.refund.number,
+      date: dayOf(r.refund.date),
+      amount: Number(r.amount),
+    })),
     po: toPo(p.po),
     receivedBy: toSigner(p.recordedBy),
     recordedAt: p.createdAt,

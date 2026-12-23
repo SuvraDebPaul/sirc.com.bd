@@ -46,7 +46,8 @@ model Delivery {
   /// The person who received the goods at the customer's end.
   receivedBy   String?
 
-  items DeliveryItem[]
+  items   DeliveryItem[]
+  serials StockSerial[]
 
   createdById String?
   createdBy   Staff?  @relation("DeliveryCreator", fields: [createdById], references: [id], onDelete: SetNull)

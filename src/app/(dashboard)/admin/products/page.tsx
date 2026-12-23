@@ -3,6 +3,7 @@ import { Plus, Search } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Catalogue, Loading } from "@/components/admin/overview";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { btn, input, primary, successNotice } from "@/components/admin/styles";
 import { Thumb } from "@/components/admin/thumb";
@@ -25,6 +26,7 @@ import {
   listProducts,
   PRODUCT_NEEDS,
 } from "@/lib/admin/products";
+import { getCatalogueHealth } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
 import { cn } from "@/lib/utils";
 
@@ -50,12 +52,21 @@ export default function ProductsPage(props: Props) {
           </Link>
         }
       />
+      <div className="mb-5">
+        <Suspense fallback={<Loading className="h-20" />}>
+          <Health />
+        </Suspense>
+      </div>
       {/* Session and searchParams are read inside <Suspense> so navigation stays instant */}
       <Suspense fallback={<AdminPageSkeleton />}>
         <ProductsView {...props} />
       </Suspense>
     </div>
   );
+}
+
+async function Health() {
+  return <Catalogue c={await getCatalogueHealth()} />;
 }
 
 async function ProductsView({ searchParams }: Props) {

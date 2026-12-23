@@ -1,17 +1,20 @@
 // src/app/(dashboard)/admin/layout.tsx
-// Back-office shell. The frame is static; the session is read inside Suspense boundaries
-// (staff menu and nav highlight here, page content inside each page).
+// Back-office frame: the menu on the left, and a top bar with search, new documents, what's
+// waiting and the account. The frame is static; the session is read inside Suspense
+// boundaries (here for the menus, and in each page for its content).
 import type { Metadata } from "next";
-import Image from "next/image";
-import Link from "next/link";
+import { io } from "next/cache";
+import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import {
   AdminMobileNav,
   AdminSidebarNav,
   AdminSidebarNavShell,
-  ViewStoreButton,
 } from "@/components/admin/admin-nav";
-import { StaffMenu, StaffMenuSkeleton } from "@/components/admin/staff-menu";
+import { AdminFrame } from "@/components/admin/frame";
+import { PageInfo } from "@/components/admin/page-info";
+import { QuickFind } from "@/components/admin/quick-find";
+import { AccountMenu, AlertsMenu, CreateMenu } from "@/components/admin/topbar";
 import { getNavCounts } from "@/lib/admin/queries";
 import { getStaffBadge } from "@/lib/auth/session";
 
@@ -20,88 +23,87 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function Brand() {
-  return (
-    <Link
-      href="/admin"
-      className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-    >
-      <Image
-        src="/logo.png"
-        alt=""
-        width={64}
-        height={48}
-        className="h-8 w-auto"
-        loading="eager"
-      />
-      <span className="leading-tight">
-        <span className="block font-heading text-sm font-bold whitespace-nowrap">
-          SIRC Engineering
-        </span>
-        <span className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-          <span
-            aria-hidden="true"
-            className="size-1.5 rounded-full bg-emerald-500"
-          />
-          Back office
-        </span>
-      </span>
-    </Link>
-  );
-}
-
 /** The nav lists admin-only pages for admins (display only; each page checks the role). */
 async function SidebarNav() {
   const [staff, counts] = await Promise.all([getStaffBadge(), getNavCounts()]);
   return <AdminSidebarNav admin={staff?.role === "ADMIN"} counts={counts} />;
 }
 
-async function MobileNav({ footer }: { footer: ReactNode }) {
+async function MobileNav() {
   const [staff, counts] = await Promise.all([getStaffBadge(), getNavCounts()]);
+  return <AdminMobileNav admin={staff?.role === "ADMIN"} counts={counts} />;
+}
+
+async function Page() {
+  await io();
+  return <PageInfo now={Date.now()} />;
+}
+
+async function Search() {
+  return <QuickFind admin={(await getStaffBadge())?.role === "ADMIN"} />;
+}
+
+async function Menus() {
+  const [staff, counts] = await Promise.all([getStaffBadge(), getNavCounts()]);
+  if (!staff) redirect("/login");
   return (
-    <AdminMobileNav
-      footer={footer}
-      admin={staff?.role === "ADMIN"}
-      counts={counts}
-    />
+    <>
+      <CreateMenu />
+      <AlertsMenu counts={counts} />
+      <span
+        aria-hidden="true"
+        className="mx-1.5 h-7 w-px bg-border max-lg:hidden"
+      />
+      <AccountMenu
+        // Only what the menu shows goes to the browser
+        staff={{
+          name: staff.name,
+          email: staff.email,
+          role: staff.role,
+          avatarUrl: staff.avatarUrl,
+          designation: staff.designation,
+        }}
+      />
+    </>
   );
 }
 
-const staffMenu = (
-  <Suspense fallback={<StaffMenuSkeleton />}>
-    <StaffMenu />
-  </Suspense>
+const Bone = ({ className }: { className: string }) => (
+  <span
+    className={`block animate-pulse rounded-lg bg-muted motion-reduce:animate-none ${className}`}
+  />
 );
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-1 bg-muted/30">
-      <aside className="sticky top-0 hidden print:hidden! h-dvh w-64 shrink-0 flex-col border-r bg-background lg:flex">
-        <div className="flex h-16 shrink-0 items-center justify-between gap-2 pr-3 pl-5">
-          <Brand />
-          <ViewStoreButton />
-        </div>
-        <div className="flex-1 overflow-y-auto px-3 pt-2 pb-4 [scrollbar-width:thin]">
-          <Suspense fallback={<AdminSidebarNavShell />}>
-            <SidebarNav />
-          </Suspense>
-        </div>
-        <div className="shrink-0 p-3">
-          <div className="rounded-xl border bg-muted/40 p-2">{staffMenu}</div>
-        </div>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex print:hidden h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur lg:hidden">
-          <Suspense fallback={<span className="size-10" />}>
-            <MobileNav footer={staffMenu} />
-          </Suspense>
-          <Brand />
-        </header>
-        <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {children}
-        </main>
-      </div>
-    </div>
+    <AdminFrame
+      nav={
+        <Suspense fallback={<AdminSidebarNavShell />}>
+          <SidebarNav />
+        </Suspense>
+      }
+      mobileNav={
+        <Suspense fallback={<span className="size-8 lg:hidden" />}>
+          <MobileNav />
+        </Suspense>
+      }
+      page={
+        <Suspense fallback={<Bone className="h-9 w-32" />}>
+          <Page />
+        </Suspense>
+      }
+      search={
+        <Suspense fallback={<Bone className="size-10 md:w-52 xl:w-80" />}>
+          <Search />
+        </Suspense>
+      }
+      menus={
+        <Suspense fallback={<Bone className="h-10 w-24 lg:w-64 xl:w-80" />}>
+          <Menus />
+        </Suspense>
+      }
+    >
+      {children}
+    </AdminFrame>
   );
 }

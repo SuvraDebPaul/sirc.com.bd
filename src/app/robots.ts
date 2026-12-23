@@ -13,6 +13,7 @@ export default function robots(): MetadataRoute.Robots {
       // Private or per-visitor pages (most also carry a noindex tag)
       disallow: [
         "/admin",
+        "/api",
         "/login",
         "/basket",
         "/checkout",

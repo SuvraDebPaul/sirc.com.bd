@@ -1,0 +1,58 @@
+// prisma/schema/money.prisma
+// Money that isn't a customer's payment, a supplier's bill or an expense. Account balances
+// aren't stored: each is its opening balance plus everything dated from the day the books
+// start (SiteSettings.booksStart), see lib/admin/money.ts.
+
+enum MoneyMoveKind {
+  /// From one of our accounts to another.
+  TRANSFER
+  OWNER_IN
+  OWNER_OUT
+  LOAN_IN
+  /// Paid back, without interest (interest is an expense).
+  LOAN_OUT
+  /// Something the business keeps: equipment, a vehicle, a deposit.
+  ASSET_BOUGHT
+  /// Sold, or a deposit that came back.
+  ASSET_SOLD
+  /// Equipment worn out or worth less. No money moves.
+  ASSET_WORN
+  /// VAT or AIT paid to the government.
+  TAX_PAID
+  /// Income that isn't a sale, e.g. bank interest.
+  OTHER_IN
+}
+
+/// One dated before the books start moves no money (the opening balances already have it),
+/// but still counts: that's how an old loan or old equipment is entered.
+model MoneyMove {
+  id     String        @id @default(uuid(7))
+  kind   MoneyMoveKind
+  date   DateTime      @db.Date
+  /// Whole taka.
+  amount Int
+  /// Kept by the bank for a transfer, on top of the amount.
+  charge Int           @default(0)
+
+  fromId String?
+  from   MoneyAccount? @relation("MoveFrom", fields: [fromId], references: [id], onDelete: Restrict)
+  toId   String?
+  to     MoneyAccount? @relation("MoveTo", fields: [toId], references: [id], onDelete: Restrict)
+
+  /// Who it was with, or what was bought.
+  party     String?
+  reference String?
+  notes     String?
+
+  recordedById String?
+  recordedBy   Staff?  @relation("MoneyMoveRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([date])
+  @@index([kind, date])
+  @@index([fromId])
+  @@index([toId])
+  @@map("money_moves")
+}

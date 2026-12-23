@@ -105,6 +105,7 @@ export async function listInvoices(params: {
           company: true,
           phone: true,
           total: true,
+          credited: true,
           amountPaid: true,
         },
       }),
@@ -135,9 +136,11 @@ export async function listInvoices(params: {
 async function sumOpen(where: Prisma.InvoiceWhereInput) {
   const r = await prisma.invoice.aggregate({
     where: { ...openWhere, ...where },
-    _sum: { total: true, amountPaid: true },
+    _sum: { total: true, credited: true, amountPaid: true },
   });
-  return (r._sum.total ?? 0) - (r._sum.amountPaid ?? 0);
+  return (
+    (r._sum.total ?? 0) - (r._sum.credited ?? 0) - (r._sum.amountPaid ?? 0)
+  );
 }
 
 /* ------------------------------------------------------------- the editor */
@@ -391,7 +394,8 @@ export async function invoiceValues(
     },
   });
   if (!inv) return null;
-  if (inv.status === "PAID" || inv.status === "VOID") return null;
+  if (inv.status === "PAID" || inv.status === "VOID" || inv.credited)
+    return null;
   const sales = await getSalesSettings();
   return {
     id: inv.id,

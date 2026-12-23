@@ -2,13 +2,14 @@
 // Reads for the Suppliers pages. Every function checks the session itself.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
+import { unusedOf } from "@/lib/payments/unused";
 import { prisma } from "@/lib/prisma";
 import type {
   SupplierFormValues,
   SupplierHit,
   SupplierPerson,
 } from "@/lib/purchases/form";
-import { round2 } from "@/lib/purchases/money";
+import { purchaseDue, round2 } from "@/lib/purchases/money";
 import type { Prisma } from "../../../generated/prisma/client";
 import { purchaseIsPayable } from "./labels";
 import { PAGE_SIZE } from "./queries";
@@ -79,12 +80,14 @@ export function balancesOf(
     billNumber: string | null;
     currency: string;
     total: unknown;
+    credited: unknown;
     amountPaid: unknown;
   }[],
   payments: {
     currency: string;
     amount: unknown;
     allocations: { amount: unknown }[];
+    refunds: { amount: unknown }[];
   }[],
 ): SupplierBalance[] {
   const by = new Map<string, SupplierBalance>();
@@ -94,12 +97,8 @@ export function balancesOf(
     return r;
   };
   for (const p of purchases)
-    if (purchaseIsPayable(p))
-      row(p.currency).owed += Number(p.total) - Number(p.amountPaid);
-  for (const p of payments)
-    row(p.currency).advance +=
-      Number(p.amount) -
-      p.allocations.reduce((n, a) => n + Number(a.amount), 0);
+    if (purchaseIsPayable(p)) row(p.currency).owed += purchaseDue(p);
+  for (const p of payments) row(p.currency).advance += unusedOf(p);
   return [...by.values()]
     .map((r) => ({ ...r, owed: round2(r.owed), advance: round2(r.advance) }))
     .filter((r) => r.owed > 0 || r.advance > 0);
@@ -112,6 +111,7 @@ const balanceSelect = {
       billNumber: true,
       currency: true,
       total: true,
+      credited: true,
       amountPaid: true,
     },
   },
@@ -120,6 +120,7 @@ const balanceSelect = {
       currency: true,
       amount: true,
       allocations: { select: { amount: true } },
+      refunds: { select: { amount: true } },
     },
   },
 } as const;
@@ -205,6 +206,7 @@ export async function getSupplier(id: string) {
           dueDate: true,
           currency: true,
           total: true,
+          credited: true,
           amountPaid: true,
         },
       },
@@ -219,6 +221,7 @@ export async function getSupplier(id: string) {
           amount: true,
           amountTaka: true,
           allocations: { select: { amount: true } },
+          refunds: { select: { amount: true } },
         },
       },
     },
@@ -232,8 +235,14 @@ export async function getSupplier(id: string) {
       ...p,
       total: Number(p.total),
       amountPaid: Number(p.amountPaid),
+      balance: purchaseDue(p),
+      credited: Number(p.credited),
     })),
-    payments: s.payments.map((p) => ({ ...p, amount: Number(p.amount) })),
+    payments: s.payments.map((p) => ({
+      ...p,
+      amount: Number(p.amount),
+      unused: unusedOf(p),
+    })),
   };
 }
 

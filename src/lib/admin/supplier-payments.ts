@@ -2,9 +2,10 @@
 // Reads for the Payments Made pages. Every function checks the session itself.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
+import { unusedOf } from "@/lib/payments/unused";
 import { prisma } from "@/lib/prisma";
 import type { SupplierPaymentFormValues } from "@/lib/purchases/form";
-import { round2, TAKA } from "@/lib/purchases/money";
+import { TAKA } from "@/lib/purchases/money";
 import { dayOf, dhakaToday } from "@/lib/quotations/dates";
 import { getSalesSettings } from "@/lib/settings";
 import type { Prisma } from "../../../generated/prisma/client";
@@ -14,11 +15,6 @@ import { PAGE_SIZE } from "./queries";
 import { openPurchasesFor } from "./supplier-payment-actions";
 
 const UUID = /^[0-9a-f-]{36}$/i;
-
-const unusedOf = (p: { amount: unknown; allocations: { amount: unknown }[] }) =>
-  round2(
-    Number(p.amount) - p.allocations.reduce((n, a) => n + Number(a.amount), 0),
-  );
 
 export async function listSupplierPayments(params: {
   q?: string;
@@ -69,6 +65,7 @@ export async function listSupplierPayments(params: {
         allocations: {
           select: { amount: true, purchase: { select: { number: true } } },
         },
+        refunds: { select: { amount: true } },
       },
     }),
     prisma.supplierPayment.count({ where }),
@@ -100,6 +97,13 @@ export async function getSupplierPayment(id: string) {
     include: {
       supplier: { select: { id: true, name: true } },
       account: { select: { name: true } },
+      refunds: {
+        orderBy: { refund: { date: "asc" } },
+        select: {
+          amount: true,
+          refund: { select: { id: true, number: true, date: true } },
+        },
+      },
       recordedBy: { select: { name: true } },
       allocations: {
         orderBy: { purchase: { orderDate: "asc" } },
@@ -118,6 +122,7 @@ export async function getSupplierPayment(id: string) {
     ...p,
     amount: Number(p.amount),
     unused: unusedOf(p),
+    refunds: p.refunds.map((r) => ({ ...r.refund, amount: Number(r.amount) })),
     allocations: p.allocations.map((a) => ({
       ...a,
       amount: Number(a.amount),

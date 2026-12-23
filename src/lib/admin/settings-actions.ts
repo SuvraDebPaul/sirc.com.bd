@@ -107,6 +107,22 @@ const mm = z
   .transform(Number)
   .refine((n) => n >= 5 && n <= 120, "Between 5 and 120 mm");
 
+/** Email addresses, one per line or separated by commas. */
+const emailList = z
+  .string()
+  .max(1000, "Too many addresses")
+  .transform((v) =>
+    v
+      .split(/[\s,;]+/)
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  .refine(
+    (list) => list.every((e) => z.email().safeParse(e).success),
+    "One of these isn't a valid email address",
+  )
+  .refine((list) => list.length <= 10, "Up to 10 addresses");
+
 const schema = z.object({
   phone: text(30, "Enter the phone number").refine(
     (v) => /^\+?[\d\s()-]{7,}$/.test(v) && v.replace(/\D/g, "").length >= 8,
@@ -136,20 +152,14 @@ const schema = z.object({
   mapUrl: link,
   aboutStats: z.string().max(10_000).default("[]"),
   aboutValues: z.string().max(20_000).default("[]"),
-  alertEmails: z
+  alertEmails: emailList,
+  reminderEmails: emailList,
+  reminderDays: z
     .string()
-    .max(1000, "Too many addresses")
-    .transform((v) =>
-      v
-        .split(/[\s,;]+/)
-        .map((e) => e.trim().toLowerCase())
-        .filter(Boolean),
-    )
-    .refine(
-      (list) => list.every((e) => z.email().safeParse(e).success),
-      "One of these isn't a valid email address",
-    )
-    .refine((list) => list.length <= 10, "Up to 10 addresses"),
+    .trim()
+    .regex(/^\d{1,2}$/, "Enter a number of days, e.g. 4")
+    .transform(Number)
+    .refine((n) => n >= 1 && n <= 60, "Between 1 and 60 days"),
   quoteValidDays: z
     .string()
     .trim()
@@ -176,6 +186,10 @@ const schema = z.object({
   ...counterFields("purchase"),
   ...counterFields("supplierPayment"),
   ...counterFields("expense"),
+  ...counterFields("creditNote"),
+  ...counterFields("supplierCredit"),
+  ...counterFields("refund"),
+  ...counterFields("supplierRefund"),
   invoiceTerms: z.string().trim().max(5000, "Keep it under 5,000 characters"),
   invoiceNotes: z.string().trim().max(1500, "Keep it under 1,500 characters"),
   invoiceTermDays: z
@@ -258,6 +272,8 @@ export async function saveSettings(
     aboutValues: values,
     freeDeliveryFrom: v.freeDeliveryFrom,
     alertEmails: [...new Set(v.alertEmails)].join("\n"),
+    reminderEmails: [...new Set(v.reminderEmails)].join("\n"),
+    reminderDays: v.reminderDays,
     quoteValidDays: v.quoteValidDays,
     quoteTerms: v.quoteTerms,
     quoteClosing: v.quoteClosing,
@@ -372,6 +388,54 @@ export async function saveSettings(
       digits: v.expenseDigits,
       used: (prefix: string) =>
         prisma.expense.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "creditNote" as const,
+      field: "creditNote",
+      prefix: v.creditNotePrefix,
+      next: v.creditNoteNext,
+      digits: v.creditNoteDigits,
+      used: (prefix: string) =>
+        prisma.creditNote.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "supplierCredit" as const,
+      field: "supplierCredit",
+      prefix: v.supplierCreditPrefix,
+      next: v.supplierCreditNext,
+      digits: v.supplierCreditDigits,
+      used: (prefix: string) =>
+        prisma.creditNote.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "refund" as const,
+      field: "refund",
+      prefix: v.refundPrefix,
+      next: v.refundNext,
+      digits: v.refundDigits,
+      used: (prefix: string) =>
+        prisma.refund.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "supplierRefund" as const,
+      field: "supplierRefund",
+      prefix: v.supplierRefundPrefix,
+      next: v.supplierRefundNext,
+      digits: v.supplierRefundDigits,
+      used: (prefix: string) =>
+        prisma.refund.findMany({
           where: { number: { startsWith: prefix } },
           select: { number: true },
         }),

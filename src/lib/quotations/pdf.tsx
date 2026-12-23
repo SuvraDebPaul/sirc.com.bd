@@ -69,7 +69,7 @@ export type PrintDoc = Pick<
   | "pad"
   | "seller"
 > & {
-  kind: "Quotation" | "Invoice";
+  kind: "Quotation" | "Invoice" | "Credit Note";
   /** "Quotation For", "Bill To". */
   forLabel: string;
   /** Label/value rows beside the customer (dates, reference…). */
@@ -78,6 +78,8 @@ export type PrintDoc = Pick<
   quick: [string, string | null][];
   /** Invoices: payments applied so far; adds "Payment Made" and "Balance Due". */
   paid?: number;
+  /** Invoices: taken off by credit notes. */
+  credited?: number;
   /** Uploaded letterhead artwork (full page); else the built-in drawing. */
   letterhead?: string | null;
   /** Invoices: the customer's purchase order. */
@@ -788,8 +790,11 @@ function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
     vatPercent: 0,
     aitPercent: 0,
   });
+  const credit = q.kind === "Credit Note";
   const taxNote =
-    taxBase !== q.subtotal - q.discount ? ` on ${money2(taxBase)}` : "";
+    !credit && taxBase !== q.subtotal - q.discount
+      ? ` on ${money2(taxBase)}`
+      : "";
   const taxed = q.vatAmount > 0 || q.aitAmount > 0;
   const adjusted = q.discount > 0 || q.deliveryFee > 0;
   const beforeTax = q.subtotal - q.discount + q.deliveryFee;
@@ -818,7 +823,7 @@ function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
         contactName={contactName}
         signer={signer}
         seller={seller}
-        licence={q.kind === "Invoice"}
+        licence={q.kind !== "Quotation"}
       />
 
       {/* Kind Attention and the subject, set apart */}
@@ -835,7 +840,7 @@ function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
           ) : null}
           {q.subject ? (
             <View style={[s.attnCell, q.attention ? s.attnRule : {}]}>
-              <Text style={s.label}>Subject</Text>
+              <Text style={s.label}>{credit ? "Reason" : "Subject"}</Text>
               <Text style={s.subjectText}>{q.subject}</Text>
             </View>
           ) : null}
@@ -882,10 +887,14 @@ function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
               {item.origin?.trim() || DEFAULT_ORIGIN}
             </Text>
             <View style={s.cQty}>
-              <Text>{qtyShort(item.quantity)}</Text>
-              {item.unit ? <Text style={s.unit}>{item.unit}</Text> : null}
+              <Text>{item.quantity ? qtyShort(item.quantity) : "-"}</Text>
+              {item.unit && item.quantity ? (
+                <Text style={s.unit}>{item.unit}</Text>
+              ) : null}
             </View>
-            <Text style={s.cUnit}>{money2(item.unitPrice)}</Text>
+            <Text style={s.cUnit}>
+              {item.quantity ? money2(item.unitPrice) : "-"}
+            </Text>
             <Text style={[s.cAmt, s.bold]}>{money2(item.lineTotal)}</Text>
           </View>
         ))}
@@ -935,18 +944,27 @@ function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
             />
           ) : null}
           <View style={s.grand}>
-            <Text style={s.grandLabel}>GRAND TOTAL</Text>
+            <Text style={s.grandLabel}>
+              {credit ? "TOTAL CREDIT" : "GRAND TOTAL"}
+            </Text>
             <Text style={s.grandValue}>BDT {money2(q.total)}</Text>
           </View>
           {q.paid !== undefined ? (
             <>
               <View style={{ marginTop: 4 }}>
+                {q.credited ? (
+                  <TotalLine
+                    label="Credit notes"
+                    value={`-${money2(q.credited)}`}
+                  />
+                ) : null}
                 <TotalLine label="Payment made" value={money2(q.paid)} />
               </View>
               <View style={s.due}>
                 <Text style={s.grandLabel}>BALANCE DUE</Text>
                 <Text style={s.grandValue}>
-                  BDT {money2(Math.max(0, q.total - q.paid))}
+                  BDT{" "}
+                  {money2(Math.max(0, q.total - (q.credited ?? 0) - q.paid))}
                 </Text>
               </View>
             </>
@@ -996,14 +1014,16 @@ function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
       <View style={{ marginTop: q.closing ? 12 : 26 }} wrap={false}>
         <SignBlock
           lead={
-            q.kind === "Invoice" ? `For ${seller.name},` : "With best regards,"
+            q.kind === "Quotation"
+              ? "With best regards,"
+              : `For ${seller.name},`
           }
           image={signer?.signatureUrl}
           name={signer?.name ?? "Sales team"}
-          room={q.kind === "Invoice" ? 30 : 18}
+          room={q.kind === "Quotation" ? 18 : 30}
           lines={[
             signer?.designation,
-            q.kind === "Invoice" ? "Authorised signature" : seller.name,
+            q.kind === "Quotation" ? seller.name : "Authorised signature",
           ]}
         />
       </View>
@@ -1094,6 +1114,11 @@ function ReceiptPdf({ r, style }: { r: ReceiptDoc; style: QuotationPdfStyle }) {
               Bank charges deducted: BDT {money2(r.bankCharges)}
             </Text>
           ) : null}
+          {r.taxDeducted > 0 ? (
+            <Text style={[s.quiet, { marginTop: 5, fontSize: 8 }]}>
+              VAT/AIT deducted at source: BDT {money2(r.taxDeducted)}
+            </Text>
+          ) : null}
         </View>
         <View style={s.receivedAmount}>
           <Text style={s.grandLabel}>AMOUNT RECEIVED</Text>
@@ -1103,7 +1128,7 @@ function ReceiptPdf({ r, style }: { r: ReceiptDoc; style: QuotationPdfStyle }) {
         </View>
       </View>
 
-      {r.allocations.length ? (
+      {r.allocations.length || r.refunds.length ? (
         <View style={s.table}>
           <View style={s.tHead} fixed>
             <Text style={[s.th, { flex: 1 }]}>Payment for invoice</Text>
@@ -1136,6 +1161,14 @@ function ReceiptPdf({ r, style }: { r: ReceiptDoc; style: QuotationPdfStyle }) {
               <Text style={[s.cMoney, s.bold]}>{money2(r.unused)}</Text>
             </View>
           ) : null}
+          {r.refunds.map((f) => (
+            <View key={f.id} style={s.tRow} wrap={false}>
+              <Text style={{ flex: 1 }}>
+                Paid back on {formatDay(f.date)}, refund {f.number}
+              </Text>
+              <Text style={[s.cMoney, s.bold]}>{money2(f.amount)}</Text>
+            </View>
+          ))}
         </View>
       ) : (
         <Text style={[s.body, { marginTop: 18 }]}>

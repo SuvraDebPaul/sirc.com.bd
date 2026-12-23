@@ -3,6 +3,7 @@
 // number atomically, so two staff saving at once never get the same one.
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import type { Db } from "./stock-levels";
 
 export type CounterKey =
   | "quotation"
@@ -11,7 +12,11 @@ export type CounterKey =
   | "delivery"
   | "purchase"
   | "supplierPayment"
-  | "expense";
+  | "expense"
+  | "creditNote"
+  | "supplierCredit"
+  | "refund"
+  | "supplierRefund";
 
 /** Used when a counter row is missing (a fresh database). */
 const DEFAULTS: Record<CounterKey, { prefix: string; next: number }> = {
@@ -22,6 +27,10 @@ const DEFAULTS: Record<CounterKey, { prefix: string; next: number }> = {
   purchase: { prefix: "PO-", next: 1 },
   supplierPayment: { prefix: "PV-", next: 1 },
   expense: { prefix: "EXP-", next: 1 },
+  creditNote: { prefix: "CN-", next: 1 },
+  supplierCredit: { prefix: "SC-", next: 1 },
+  refund: { prefix: "RF-", next: 1 },
+  supplierRefund: { prefix: "SR-", next: 1 },
 };
 
 export const formatDocumentNumber = (
@@ -31,8 +40,8 @@ export const formatDocumentNumber = (
 ) => `${prefix}${String(n).padStart(digits, "0")}`;
 
 /** Reserve and return the next number for a document type. */
-export async function nextDocumentNumber(key: CounterKey) {
-  const row = await prisma.documentCounter.upsert({
+export async function nextDocumentNumber(key: CounterKey, db: Db = prisma) {
+  const row = await db.documentCounter.upsert({
     where: { key },
     create: { key, ...DEFAULTS[key], next: DEFAULTS[key].next + 1 },
     update: { next: { increment: 1 } },

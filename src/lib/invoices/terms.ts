@@ -21,3 +21,12 @@ export const daysBetween = (from: string, to: string) =>
     (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
       86_400_000,
   );
+
+/** Still owed on an invoice: after its credit notes and payments. */
+export const invoiceDue = (i: {
+  status: string;
+  total: number;
+  credited: number;
+  amountPaid: number;
+}) =>
+  i.status === "VOID" ? 0 : Math.max(0, i.total - i.credited - i.amountPaid);

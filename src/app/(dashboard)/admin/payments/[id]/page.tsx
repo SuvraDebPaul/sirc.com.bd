@@ -6,12 +6,14 @@ import {
   History,
   PencilLine,
   ReceiptText,
+  Undo2,
   UserRound,
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CreditList } from "@/components/admin/credit-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { DeletePayment } from "@/components/admin/payment-actions";
 import { poDetail } from "@/components/admin/po-panel";
@@ -73,7 +75,13 @@ async function PaymentView({ params, searchParams }: Props) {
             {r.unused > 0 ? (
               <Pill tone="amber">{formatPrice(r.unused)} advance</Pill>
             ) : (
-              <Pill tone="green">Applied</Pill>
+              <Pill tone={r.refunds.length ? "gray" : "green"}>
+                {r.refunds.length
+                  ? r.allocations.length
+                    ? "Applied and refunded"
+                    : "Refunded"
+                  : "Applied"}
+              </Pill>
             )}
           </span>
         }
@@ -84,6 +92,15 @@ async function PaymentView({ params, searchParams }: Props) {
               <PencilLine className="size-4" aria-hidden="true" />
               Edit
             </Link>
+            {r.unused > 0 ? (
+              <Link
+                href={`/admin/refunds/new?customer=${r.customerId}`}
+                className={btn}
+              >
+                <Undo2 className="size-4" aria-hidden="true" />
+                Refund
+              </Link>
+            ) : null}
             <PdfButtons href={`/admin/payments/${r.id}/pdf`} />
           </>
         }
@@ -92,6 +109,18 @@ async function PaymentView({ params, searchParams }: Props) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
           <ReceiptSheet r={r} />
+
+          {r.refunds.length ? (
+            <Panel title="Paid back" icon={Undo2}>
+              <CreditList
+                rows={r.refunds.map((f) => ({
+                  ...f,
+                  href: `/admin/refunds/${f.id}`,
+                  amount: formatPrice(f.amount),
+                }))}
+              />
+            </Panel>
+          ) : null}
 
           <Panel title="Notes and history" icon={History}>
             <NoteForm subject="PAYMENT" id={r.id} />

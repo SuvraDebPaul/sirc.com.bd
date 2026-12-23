@@ -18,6 +18,7 @@ import {
   ReceiptText,
   ShoppingBag,
   Truck,
+  Undo2,
   UserRound,
   Users,
   Wallet,
@@ -62,6 +63,7 @@ import {
 import { getActivities } from "@/lib/admin/queries";
 import { formatCount, formatPrice } from "@/lib/catalog/format";
 import { poFileHref } from "@/lib/customer-po/po";
+import { invoiceDue } from "@/lib/invoices/terms";
 import { formatDay, formatDhakaDay } from "@/lib/quotations/dates";
 import { cn } from "@/lib/utils";
 
@@ -367,13 +369,12 @@ async function CustomerView({ params, searchParams }: Props) {
               empty="No invoices yet."
               rows={c.invoices.map((inv) => {
                 const st = invoiceState(inv.status, inv.dueDate);
-                const due =
-                  inv.status === "VOID" ? 0 : inv.total - inv.amountPaid;
+                const due = invoiceDue(inv);
                 return {
                   key: inv.id,
                   href: `/admin/invoices/${inv.id}`,
                   title: inv.number,
-                  sub: `${formatDay(inv.invoiceDate)} · due ${formatDay(inv.dueDate)}${due > 0 && inv.amountPaid ? ` · ${formatPrice(due)} left` : ""}`,
+                  sub: `${formatDay(inv.invoiceDate)} · due ${formatDay(inv.dueDate)}${due > 0 && due < inv.total ? ` · ${formatPrice(due)} left` : ""}`,
                   right: (
                     <>
                       <span className="font-medium tabular-nums">
@@ -555,6 +556,15 @@ async function CustomerView({ params, searchParams }: Props) {
               >
                 <Banknote className="size-4" aria-hidden="true" />
                 Record payment
+              </Link>
+            ) : null}
+            {c.balance.unusedCredit > 0 ? (
+              <Link
+                href={`/admin/refunds/new?customer=${c.id}`}
+                className={cn(btn, "mt-2 w-full justify-center")}
+              >
+                <Undo2 className="size-4" aria-hidden="true" />
+                Refund the unused credit
               </Link>
             ) : null}
           </Panel>

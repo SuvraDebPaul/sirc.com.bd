@@ -1,11 +1,18 @@
 // src/app/(dashboard)/admin/supplier-payments/[id]/page.tsx
 // One payment to a supplier: what it paid, from which account, and its history.
 
-import { History, PencilLine, ShoppingCart, Warehouse } from "lucide-react";
+import {
+  History,
+  PencilLine,
+  ShoppingCart,
+  Undo2,
+  Warehouse,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CreditList } from "@/components/admin/credit-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { NoteForm } from "@/components/admin/record-forms";
 import { btn, successNotice } from "@/components/admin/styles";
@@ -60,7 +67,13 @@ async function SupplierPaymentView({ params, searchParams }: Props) {
             {p.unused > 0 ? (
               <Pill tone="amber">{money(p.unused)} advance</Pill>
             ) : (
-              <Pill tone="green">Applied</Pill>
+              <Pill tone={p.refunds.length ? "gray" : "green"}>
+                {p.refunds.length
+                  ? p.allocations.length
+                    ? "Applied and refunded"
+                    : "Refunded"
+                  : "Applied"}
+              </Pill>
             )}
           </span>
         }
@@ -109,6 +122,18 @@ async function SupplierPaymentView({ params, searchParams }: Props) {
               </p>
             )}
           </Panel>
+          {p.refunds.length ? (
+            <Panel title="Paid back" icon={Undo2}>
+              <CreditList
+                rows={p.refunds.map((f) => ({
+                  ...f,
+                  href: `/admin/refunds/${f.id}`,
+                  amount: money(f.amount),
+                }))}
+              />
+            </Panel>
+          ) : null}
+
           <Panel title="Notes and history" icon={History}>
             <NoteForm subject="SUPPLIER_PAYMENT" id={p.id} />
             <div className="mt-6 border-t pt-6">

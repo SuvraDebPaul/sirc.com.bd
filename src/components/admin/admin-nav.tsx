@@ -4,7 +4,7 @@
 // group can be folded away, and the choice is remembered in this browser.
 "use client";
 
-import { ArrowUpRight, ChevronDown, Menu } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Globe, Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useId, useSyncExternalStore } from "react";
@@ -99,34 +99,22 @@ function NavLink({
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group/item relative flex h-8 items-center gap-2.5 rounded-lg pr-2 pl-1 text-sm font-medium text-muted-foreground outline-none transition-colors",
-        "hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+        "group/item flex h-9 items-center gap-3 rounded-xl px-3 text-sm font-medium text-foreground/75 outline-none transition-colors",
+        "hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         active &&
-          "bg-primary/[0.07] font-semibold text-primary hover:bg-primary/[0.09] hover:text-primary",
+          "bg-foreground/[0.13] text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_1px_2px_rgb(0_0_0/0.25)] hover:bg-foreground/[0.15]",
       )}
     >
-      {/* accent bar on the sidebar's edge */}
-      <span
+      <Icon
         aria-hidden="true"
         className={cn(
-          "absolute top-1/2 -left-3 h-4 w-1 -translate-y-1/2 rounded-r-full bg-primary transition-opacity",
-          active ? "opacity-100" : "opacity-0",
+          "size-4 shrink-0 text-muted-foreground transition-colors group-hover/item:text-foreground",
+          active && "text-[#ff9384] group-hover/item:text-[#ff9384]",
         )}
       />
-      <span
-        aria-hidden="true"
-        className={cn(
-          "grid size-6 shrink-0 place-items-center rounded-md border border-transparent transition-colors",
-          "group-hover/item:border-border group-hover/item:bg-background group-hover/item:shadow-xs",
-          active &&
-            "bg-primary text-primary-foreground shadow-sm shadow-primary/25 group-hover/item:border-transparent group-hover/item:bg-primary",
-        )}
-      >
-        <Icon className="size-3.5" />
-      </span>
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {item.badge && count > 0 ? (
-        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums">
+        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-foreground/[0.12] px-1.5 text-[11px] font-semibold text-foreground tabular-nums">
           {badgeText(count)}
           <span className="sr-only"> {item.badge.hint}</span>
         </span>
@@ -166,7 +154,7 @@ function Group({
           onClick={() => toggleFolded(group.id as string)}
           aria-expanded={!folded}
           aria-controls={listId}
-          className="group/head mb-0.5 flex h-6 w-full items-center gap-2 rounded-md px-2 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/75 uppercase outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="group/head mb-1 flex h-7 w-full items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground/85 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex-1 text-left">{group.label}</span>
           {folded && waiting > 0 ? (
@@ -215,7 +203,7 @@ function NavLinks({
 }) {
   const folded = useFolded();
   return (
-    <ul className="space-y-4">
+    <ul className="space-y-5">
       {groups
         .filter((g) => admin || !g.adminOnly)
         .map((group) => (
@@ -232,22 +220,6 @@ function NavLinks({
   );
 }
 
-/** Opens the public site in a new tab: compact icon button for the sidebar header. */
-export function ViewStoreButton() {
-  return (
-    <a
-      href="/"
-      target="_blank"
-      rel="noopener noreferrer"
-      title="View store (opens in a new tab)"
-      className="grid size-8 shrink-0 place-items-center rounded-lg border text-muted-foreground transition-colors hover:border-primary/30 hover:bg-primary/[0.05] hover:text-primary"
-    >
-      <ArrowUpRight aria-hidden="true" className="size-4" />
-      <span className="sr-only">View store (opens in a new tab)</span>
-    </a>
-  );
-}
-
 /** Opens the public site in a new tab. */
 export function ViewStoreLink() {
   return (
@@ -255,12 +227,13 @@ export function ViewStoreLink() {
       href="/"
       target="_blank"
       rel="noopener noreferrer"
-      className="group/store flex items-center gap-2.5 rounded-lg border border-dashed px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:border-solid hover:border-primary/30 hover:bg-primary/[0.04] hover:text-primary"
+      className="group/store flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="flex-1">View store</span>
+      <Globe className="size-4 shrink-0" aria-hidden="true" />
+      <span className="flex-1">View website</span>
       <ArrowUpRight
         aria-hidden="true"
-        className="size-4 transition-transform group-hover/store:translate-x-0.5 group-hover/store:-translate-y-0.5"
+        className="size-4 opacity-60 transition-transform group-hover/store:translate-x-0.5 group-hover/store:-translate-y-0.5"
       />
       <span className="sr-only">(opens in a new tab)</span>
     </a>
@@ -291,11 +264,9 @@ export function AdminSidebarNavShell() {
 }
 
 export function AdminMobileNav({
-  footer,
   admin,
   counts,
 }: {
-  footer: ReactNode;
   admin: boolean;
   counts: NavCounts;
 }) {
@@ -305,7 +276,7 @@ export function AdminMobileNav({
     <Sheet>
       <SheetTrigger
         aria-label={waiting ? `Open menu (${waiting} waiting)` : "Open menu"}
-        className="relative grid size-10 place-items-center rounded-lg hover:bg-muted"
+        className="relative -ml-2 grid size-10 shrink-0 place-items-center rounded-xl outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
       >
         <Menu className="size-5" />
         {waiting > 0 ? (
@@ -315,11 +286,17 @@ export function AdminMobileNav({
           />
         ) : null}
       </SheetTrigger>
-      <SheetContent side="left" className="w-72 gap-0 p-0">
+      <SheetContent
+        side="left"
+        className="admin-dark admin-frame w-72 gap-0 border-0 p-0"
+      >
         <SheetHeader className="border-b">
           <SheetTitle>Back office</SheetTitle>
         </SheetHeader>
-        <nav aria-label="Back office" className="flex-1 overflow-y-auto p-3">
+        <nav
+          aria-label="Back office"
+          className="admin-frame-scroll flex-1 overflow-y-auto p-3"
+        >
           <NavLinks
             pathname={pathname}
             admin={admin}
@@ -327,11 +304,10 @@ export function AdminMobileNav({
             wrap={(l) => <SheetClose asChild>{l}</SheetClose>}
           />
         </nav>
-        <div className="space-y-3 border-t p-3">
+        <div className="border-t p-3">
           <SheetClose asChild>
             <ViewStoreLink />
           </SheetClose>
-          {footer}
         </div>
       </SheetContent>
     </Sheet>

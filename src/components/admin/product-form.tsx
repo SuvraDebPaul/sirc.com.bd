@@ -413,7 +413,7 @@ export function ProductForm({
           </Section>
 
           {photos ? (
-            <div id={fid("photos")} className="scroll-mt-6">
+            <div id={fid("photos")} className="scroll-mt-24">
               {photos}
             </div>
           ) : null}
@@ -702,9 +702,9 @@ export function ProductForm({
             )}
           </Section>
 
-          <Section icon={Boxes} title="Stock and warranty">
+          <Section icon={Boxes} title="Website availability and warranty">
             <Field
-              label="Availability"
+              label="Shown on the website"
               name="stockStatus"
               error={errors.stockStatus}
             >
@@ -929,7 +929,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className={cn(card, "scroll-mt-6 overflow-hidden")}>
+    <section id={id} className={cn(card, "scroll-mt-24 overflow-hidden")}>
       <header className="flex items-center gap-3 border-b bg-muted/20 px-5 py-3.5">
         <span
           aria-hidden="true"

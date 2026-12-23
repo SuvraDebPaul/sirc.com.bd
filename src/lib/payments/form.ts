@@ -29,6 +29,8 @@ export type PaymentFormValues = {
   date: string;
   amount: number;
   bankCharges: number;
+  /** VAT and AIT the customer kept back to pay the government for us. */
+  taxDeducted: number;
   mode: string;
   accountId: string | null;
   reference: string;

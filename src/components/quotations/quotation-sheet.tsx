@@ -166,7 +166,14 @@ export function DocumentSheet({
           label="Kind Attention"
           title={attentionName}
           text={attentionRole}
-          aside={q.subject ? { label: "Subject", title: q.subject } : null}
+          aside={
+            q.subject
+              ? {
+                  label: q.kind === "Credit Note" ? "Reason" : "Subject",
+                  title: q.subject,
+                }
+              : null
+          }
         />
       ) : null}
 
@@ -241,8 +248,8 @@ export function DocumentSheet({
                   {item.origin?.trim() || DEFAULT_ORIGIN}
                 </td>
                 <td className="px-3 py-3 text-center tabular-nums">
-                  {qtyShort(item.quantity)}
-                  {item.unit ? (
+                  {item.quantity ? qtyShort(item.quantity) : "—"}
+                  {item.unit && item.quantity ? (
                     <span className="block text-xs text-muted-foreground">
                       {item.unit}
                     </span>
@@ -254,7 +261,7 @@ export function DocumentSheet({
                   ) : null}
                 </td>
                 <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
-                  {formatPrice(item.unitPrice)}
+                  {item.quantity ? formatPrice(item.unitPrice) : "—"}
                 </td>
                 <td className="px-3 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
                   {formatPrice(item.lineTotal)}
@@ -282,11 +289,19 @@ export function DocumentSheet({
             </div>
           ))}
           <div className="mt-2 flex items-center justify-between gap-4 rounded-md bg-primary px-3 py-2.5 font-semibold text-primary-foreground">
-            <dt className="text-xs tracking-wider uppercase">Grand total</dt>
+            <dt className="text-xs tracking-wider uppercase">
+              {q.kind === "Credit Note" ? "Total credit" : "Grand total"}
+            </dt>
             <dd className="text-lg tabular-nums">{formatPrice(q.total)}</dd>
           </div>
           {q.paid !== undefined ? (
             <>
+              {q.credited ? (
+                <div className="flex justify-between gap-4 px-3 pt-1">
+                  <dt className="text-muted-foreground">Credit notes</dt>
+                  <dd className="tabular-nums">−{formatPrice(q.credited)}</dd>
+                </div>
+              ) : null}
               <div className="flex justify-between gap-4 px-3 pt-1">
                 <dt className="text-muted-foreground">Payment made</dt>
                 <dd className="tabular-nums">−{formatPrice(q.paid)}</dd>
@@ -296,7 +311,9 @@ export function DocumentSheet({
                   Balance due
                 </dt>
                 <dd className="text-lg tabular-nums">
-                  {formatPrice(Math.max(0, q.total - q.paid))}
+                  {formatPrice(
+                    Math.max(0, q.total - (q.credited ?? 0) - q.paid),
+                  )}
                 </dd>
               </div>
             </>
@@ -338,15 +355,15 @@ export function DocumentSheet({
       <div className="mt-7">
         <SignBlock
           lead={
-            q.kind === "Invoice"
-              ? `For ${q.seller.name},`
-              : "With best regards,"
+            q.kind === "Quotation"
+              ? "With best regards,"
+              : `For ${q.seller.name},`
           }
           signer={signer}
           name={signer?.name ?? "Sales team"}
           lines={[
             signer?.designation,
-            q.kind === "Invoice" ? "Authorised signature" : q.seller.name,
+            q.kind === "Quotation" ? q.seller.name : "Authorised signature",
           ]}
         />
       </div>

@@ -1,6 +1,7 @@
 // src/components/admin/delivery-form.tsx
 // Delivery challan editor: who it goes to, how, and how many of each order line go out on
-// this challan (never more than what's left), with serial numbers per line.
+// this challan (never more than what's left), with serial numbers per line. Too little stock
+// or a missing serial number is a warning, not a stop.
 "use client";
 
 import { Check, Loader2, PackageCheck, Truck, X } from "lucide-react";
@@ -12,8 +13,11 @@ import {
   type DeliveryLineInput,
   serialList,
 } from "@/lib/deliveries/form";
+import { stockWarnings } from "@/lib/stock/stock";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "./confirm-dialog";
 import { Field, useLeaveWarning } from "./content-form-parts";
+import { SerialBox } from "./stock-forms";
 import { area, btn, card, cardHeader, input, primary } from "./styles";
 
 function Section({
@@ -86,12 +90,29 @@ export function DeliveryForm({
   const units = v.lines.reduce((n, l) => n + l.quantity, 0);
   const remaining = v.lines.reduce((n, l) => n + left(l), 0);
   const over = v.lines.find((l) => l.quantity > left(l));
-  // Every item should carry its serial numbers; a missing one prints as a blank to fill in
+  // Products marked as having serial numbers should carry them; a missing one prints as a
+  // blank to fill in
   const noSerials = v.lines.filter(
-    (l) => l.quantity > 0 && serialList(l.serials).length < l.quantity,
+    (l) => l.stock?.serials && serialList(l.serials).length < l.quantity,
   ).length;
 
-  const submit = (dispatch: boolean) => {
+  const [confirm, confirmDialog] = useConfirm();
+  const warnings = stockWarnings(v.lines);
+
+  const submit = async (dispatch: boolean) => {
+    if (
+      dispatch &&
+      warnings.length &&
+      !(await confirm({
+        title: "Dispatch anyway?",
+        message: "The goods can still go out, but these don't match the stock:",
+        details: warnings,
+        tip: "Until they're corrected, they show under “Needs fixing” in Stock.",
+        confirmLabel: "Dispatch anyway",
+        cancelLabel: "Go back",
+      }))
+    )
+      return;
     const payload = {
       id: v.id,
       orderId: v.orderId,
@@ -315,41 +336,42 @@ export function DeliveryForm({
                             .join(" · ")}
                         </span>
                       ) : null}
+                      {l.stock ? (
+                        <span
+                          className={cn(
+                            "block text-xs",
+                            l.stock.counted && l.quantity > l.stock.onHand
+                              ? "font-medium text-amber-700"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {l.stock.counted
+                            ? `${l.stock.onHand} in stock`
+                            : "Stock not counted yet"}
+                        </span>
+                      ) : null}
                       {l.quantity > 0 ? (
                         <div className="mt-2 grid gap-3 sm:grid-cols-2">
-                          <label className="block">
-                            <span className="mb-1 block text-xs font-medium">
-                              Serial numbers
-                            </span>
-                            <textarea
-                              aria-label={`Serial numbers for ${l.name}, one per line`}
-                              rows={Math.min(6, Math.max(3, l.quantity))}
-                              value={l.serials}
-                              maxLength={8000}
-                              placeholder="One serial number per line"
-                              onChange={(e) =>
-                                setLine(l.orderItemId, {
-                                  serials: e.target.value,
-                                })
-                              }
-                              className={cn(area, "font-mono text-xs")}
-                            />
-                            <span
-                              className={cn(
-                                "mt-1 block text-xs",
-                                serials.length > l.quantity
-                                  ? "text-destructive"
-                                  : serials.length < l.quantity
-                                    ? "text-amber-700"
-                                    : "text-muted-foreground",
-                              )}
-                            >
-                              {serials.length} of {l.quantity} entered
-                              {serials.length
-                                ? ""
-                                : ". The challan prints a blank line to write it in."}
-                            </span>
-                          </label>
+                          <SerialBox
+                            id={id(`serials-${l.orderItemId}`)}
+                            label={
+                              l.stock?.serials
+                                ? "Serial numbers"
+                                : "Serial numbers (if any)"
+                            }
+                            optional={!l.stock?.serials}
+                            value={l.serials}
+                            units={l.quantity}
+                            pick={l.stock?.serials ? l.stock.units : []}
+                            hint={
+                              serials.length
+                                ? undefined
+                                : "The challan prints a blank line to write it in."
+                            }
+                            onChange={(value) =>
+                              setLine(l.orderItemId, { serials: value })
+                            }
+                          />
                           <label className="block">
                             <span className="mb-1 block text-xs font-medium">
                               Includes
@@ -492,6 +514,13 @@ export function DeliveryForm({
                     serial numbers
                   </span>
                 ) : null}
+                {v.lines.some(
+                  (l) => l.stock?.counted && l.quantity > l.stock.onHand,
+                ) ? (
+                  <span className="block text-amber-700">
+                    More going out than stock shows
+                  </span>
+                ) : null}
               </p>
             )}
           </div>
@@ -520,6 +549,7 @@ export function DeliveryForm({
           ) : null}
         </div>
       </div>
+      {confirmDialog}
     </form>
   );
 }

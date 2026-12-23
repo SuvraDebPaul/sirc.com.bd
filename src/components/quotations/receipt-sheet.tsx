@@ -45,6 +45,11 @@ export function ReceiptSheet({ r }: { r: ReceiptDoc }) {
               Bank charges deducted: {formatPrice(r.bankCharges)}
             </p>
           ) : null}
+          {r.taxDeducted ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              VAT/AIT deducted at source: {formatPrice(r.taxDeducted)}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-col justify-center bg-primary px-4 py-3.5 text-primary-foreground @xl:items-end">
           <p className="text-[11px] font-semibold tracking-wider uppercase">
@@ -56,7 +61,7 @@ export function ReceiptSheet({ r }: { r: ReceiptDoc }) {
         </div>
       </div>
 
-      {r.allocations.length ? (
+      {r.allocations.length || r.refunds.length ? (
         <div className="mt-6 overflow-x-auto">
           <table className="w-full min-w-[30rem] text-left">
             <thead className={sheetHead}>
@@ -108,6 +113,16 @@ export function ReceiptSheet({ r }: { r: ReceiptDoc }) {
                   </td>
                 </tr>
               ) : null}
+              {r.refunds.map((f) => (
+                <tr key={f.id}>
+                  <td colSpan={3} className="px-3 py-3">
+                    Paid back on {formatDay(f.date)}, refund {f.number}
+                  </td>
+                  <td className="px-3 py-3 text-right font-semibold tabular-nums">
+                    {formatPrice(f.amount)}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

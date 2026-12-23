@@ -134,8 +134,21 @@ export async function DealProfitPanel({ orderId }: { orderId: string }) {
       description="Only admins see this."
     >
       <dl className="space-y-1.5 text-sm">
-        {row("Sale, without VAT and AIT", p.revenue)}
-        {row("What the items cost", p.goods, true)}
+        {p.credited ? (
+          <>
+            {row("Invoiced, without VAT and AIT", p.revenue + p.credited)}
+            {row("Credit notes", p.credited, true)}
+          </>
+        ) : (
+          row("Sale, without VAT and AIT", p.revenue)
+        )}
+        {row(
+          p.returned
+            ? "What the items cost, less returns"
+            : "What the items cost",
+          p.goods,
+          true,
+        )}
         {row("Expenses on this deal", p.expenses, true)}
         <div className="flex items-baseline justify-between gap-4 border-t pt-2">
           <dt className="font-semibold">
@@ -175,7 +188,7 @@ export async function DealProfitPanel({ orderId }: { orderId: string }) {
       {fromStock ? (
         <p className="mt-3 text-xs text-muted-foreground">
           Units not bought for this deal count at the average cost of that
-          product in stock purchases.
+          product in stock (purchases for stock and opening stock).
         </p>
       ) : null}
     </Panel>

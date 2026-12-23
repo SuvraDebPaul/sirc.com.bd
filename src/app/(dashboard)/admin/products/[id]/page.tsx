@@ -1,6 +1,7 @@
 // src/app/(dashboard)/admin/products/[id]/page.tsx
-import { ImageOff } from "lucide-react";
+import { Boxes, ImageOff } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ImageManager } from "@/components/admin/image-manager";
@@ -10,7 +11,7 @@ import {
   ProductForm,
   type ProductFormValues,
 } from "@/components/admin/product-form";
-import { successNotice } from "@/components/admin/styles";
+import { btn, successNotice } from "@/components/admin/styles";
 import { Thumb } from "@/components/admin/thumb";
 import { Timeline } from "@/components/admin/timeline";
 import { PageHeader, Panel, Pill, StatusBadge } from "@/components/admin/ui";
@@ -22,6 +23,7 @@ import {
   type ProductForEdit,
 } from "@/lib/admin/products";
 import { getActivities } from "@/lib/admin/queries";
+import { productStock } from "@/lib/admin/stock";
 import { getCurrentStaff } from "@/lib/auth/session";
 import { cloudinaryConfigured } from "@/lib/images/cloudinary";
 
@@ -90,8 +92,9 @@ export default function EditProductPage(props: Props) {
 async function EditProductView({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [product, options, activities, staff, sp] = await Promise.all([
+  const [product, stock, options, activities, staff, sp] = await Promise.all([
     getProductForEdit(id),
+    productStock(id),
     getProductOptions(),
     getActivities("PRODUCT", id),
     getCurrentStaff(),
@@ -164,16 +167,22 @@ async function EditProductView({ params, searchParams }: Props) {
           </>
         }
         actions={
-          <ProductActions
-            id={product.id}
-            name={product.name}
-            href={
-              product.status === "ACTIVE" ? `/product/${product.slug}` : null
-            }
-            canDelete={staff?.role === "ADMIN"}
-            usedIn={usedIn}
-            photos={product.images.length}
-          />
+          <>
+            <Link href={`/admin/stock/${product.id}`} className={btn}>
+              <Boxes className="size-4" aria-hidden="true" />
+              {stock.counted ? `${stock.onHand} in stock` : "Enter stock"}
+            </Link>
+            <ProductActions
+              id={product.id}
+              name={product.name}
+              href={
+                product.status === "ACTIVE" ? `/product/${product.slug}` : null
+              }
+              canDelete={staff?.role === "ADMIN"}
+              usedIn={usedIn}
+              photos={product.images.length}
+            />
+          </>
         }
       />
 

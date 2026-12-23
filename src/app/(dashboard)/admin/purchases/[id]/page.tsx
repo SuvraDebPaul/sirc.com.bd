@@ -3,14 +3,17 @@
 // what's been paid, the import costs, and its history.
 
 import {
+  AlarmClock,
   Banknote,
   Calculator,
+  FileMinus2,
   FileText,
   History,
   Package,
   PencilLine,
   Plus,
   ReceiptText,
+  ScanLine,
   Ship,
   Warehouse,
 } from "lucide-react";
@@ -18,6 +21,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CreditList } from "@/components/admin/credit-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
   BillButton,
@@ -25,8 +29,10 @@ import {
   PurchaseStatusTools,
 } from "@/components/admin/purchase-actions";
 import { NoteForm } from "@/components/admin/record-forms";
+import { PurchaseSerialsForm } from "@/components/admin/stock-forms";
 import { btn, primary, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
+import { ReminderBox } from "@/components/admin/todo-forms";
 import {
   DetailList,
   PageHeader,
@@ -38,6 +44,8 @@ import {
 import { purchaseStatusName } from "@/lib/admin/labels";
 import { getPurchase } from "@/lib/admin/purchases";
 import { getActivities } from "@/lib/admin/queries";
+import { purchaseSerials } from "@/lib/admin/stock";
+import { reminderFor } from "@/lib/admin/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatMoney, TAKA } from "@/lib/purchases/money";
@@ -66,10 +74,12 @@ export default function PurchasePage(props: Props) {
 async function PurchaseView({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [p, activities, staff, sp] = await Promise.all([
+  const [p, serialRows, activities, staff, reminder, sp] = await Promise.all([
     getPurchase(id),
+    purchaseSerials(id),
     getActivities("PURCHASE", id),
     requireStaff(),
+    reminderFor("BILL", id),
     searchParams,
   ]);
   if (!p) notFound();
@@ -110,7 +120,9 @@ async function PurchaseView({ params, searchParams }: Props) {
               label={purchaseStatusName[p.status]}
             />
             {cancelled || !p.total ? null : p.balance <= 0 ? (
-              <Pill tone="green">Paid</Pill>
+              <Pill tone={p.credited >= p.total ? "gray" : "green"}>
+                {p.credited >= p.total ? "Credited" : "Paid"}
+              </Pill>
             ) : overdue ? (
               <Pill tone="red">Overdue</Pill>
             ) : p.amountPaid > 0 ? (
@@ -121,7 +133,7 @@ async function PurchaseView({ params, searchParams }: Props) {
         description={`${p.supplier.name} · ${money(p.total)} · ${formatDay(p.orderDate)}`}
         actions={
           <>
-            {cancelled ? null : (
+            {cancelled || p.credited ? null : (
               <Link href={`/admin/purchases/${p.id}/edit`} className={btn}>
                 <PencilLine className="size-4" aria-hidden="true" />
                 Edit
@@ -156,6 +168,23 @@ async function PurchaseView({ params, searchParams }: Props) {
               </p>
             ) : null}
           </Panel>
+
+          {p.status === "RECEIVED" && serialRows.length ? (
+            <Panel
+              id="serials"
+              title="Serial numbers"
+              icon={ScanLine}
+              description="These goods are in stock now. Enter what's on each unit."
+            >
+              <PurchaseSerialsForm
+                key={serialRows
+                  .map((r) => [r.quantity, r.followed, ...r.here, ...r.gone])
+                  .join("|")}
+                purchaseId={p.id}
+                rows={serialRows}
+              />
+            </Panel>
+          ) : null}
 
           <Panel title="Items" icon={Package} bodyClassName="p-0">
             <div className="overflow-x-auto">
@@ -217,6 +246,14 @@ async function PurchaseView({ params, searchParams }: Props) {
                             {i.details}
                           </span>
                         ) : null}
+                        {i.product ? (
+                          <Link
+                            href={`/admin/stock/${i.product.id}`}
+                            className="mt-1 mr-1.5 inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+                          >
+                            See stock
+                          </Link>
+                        ) : null}
                         {i.order ? (
                           <Link
                             href={`/admin/orders/${i.order.id}`}
@@ -233,6 +270,11 @@ async function PurchaseView({ params, searchParams }: Props) {
                       </td>
                       <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
                         {i.quantity.toLocaleString("en-US")} {i.unit}
+                        {i.sentBack ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {i.sentBack} sent back
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
                         {money(i.unitPrice)}
@@ -260,8 +302,9 @@ async function PurchaseView({ params, searchParams }: Props) {
                 : null}
               {p.adjustment ? line("Adjustment", money(p.adjustment)) : null}
               {line("Total", money(p.total), true)}
+              {p.credited ? line("Credit notes", money(-p.credited)) : null}
               {p.amountPaid ? line("Paid", money(p.amountPaid)) : null}
-              {p.amountPaid && p.balance > 0
+              {(p.amountPaid || p.credited) && p.balance > 0
                 ? line("Left to pay", money(p.balance))
                 : null}
             </dl>
@@ -314,6 +357,39 @@ async function PurchaseView({ params, searchParams }: Props) {
               <p className="text-sm text-muted-foreground">None recorded.</p>
             )}
           </Panel>
+
+          {p.status === "RECEIVED" ? (
+            <Panel
+              title="Goods sent back or price wrong"
+              icon={FileMinus2}
+              actions={
+                p.credited < p.total ? (
+                  <Link
+                    href={`/admin/credit-notes/new?purchase=${p.id}`}
+                    className={btn}
+                  >
+                    <Plus className="size-4" aria-hidden="true" />
+                    Add their credit note
+                  </Link>
+                ) : undefined
+              }
+            >
+              {p.creditNotes.length ? (
+                <CreditList
+                  rows={p.creditNotes.map((c) => ({
+                    ...c,
+                    href: `/admin/credit-notes/${c.id}`,
+                    note: c.reason,
+                    amount: money(-c.total),
+                  }))}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No credit from the supplier on this purchase.
+                </p>
+              )}
+            </Panel>
+          ) : null}
 
           <Panel title="Notes and history" icon={History}>
             <NoteForm subject="PURCHASE" id={p.id} />
@@ -414,6 +490,17 @@ async function PurchaseView({ params, searchParams }: Props) {
               )}
             </div>
           </Panel>
+
+          {p.payable && p.balance > 0 ? (
+            <Panel title="Reminder" icon={AlarmClock}>
+              <ReminderBox
+                kind="BILL"
+                id={p.id}
+                reminder={reminder}
+                today={dhakaToday()}
+              />
+            </Panel>
+          ) : null}
 
           <Panel title="Payments" icon={Banknote}>
             {p.allocations.length ? (

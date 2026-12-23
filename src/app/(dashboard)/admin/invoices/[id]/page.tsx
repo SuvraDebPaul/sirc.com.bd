@@ -3,8 +3,10 @@
 // applied, ways to send it, and its history.
 
 import {
+  AlarmClock,
   ArrowRight,
   Banknote,
+  FileMinus2,
   History,
   Link2,
   PencilLine,
@@ -16,6 +18,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { CreditList } from "@/components/admin/credit-list";
 import { DealFlowPanel } from "@/components/admin/deal-flow";
 import {
   InvoiceMore,
@@ -26,6 +29,7 @@ import { poDetail } from "@/components/admin/po-panel";
 import { NoteForm } from "@/components/admin/record-forms";
 import { btn, primary, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
+import { ReminderBox } from "@/components/admin/todo-forms";
 import {
   DetailList,
   OriginWarning,
@@ -34,6 +38,7 @@ import {
   PdfButtons,
   StatusBadge,
 } from "@/components/admin/ui";
+import { VatPanel } from "@/components/admin/vat-panel";
 import { DocumentSheet } from "@/components/quotations/quotation-sheet";
 import { formatAgo, formatDateTime, whatsappTo } from "@/lib/admin/format";
 import {
@@ -42,6 +47,8 @@ import {
   paymentTermName,
 } from "@/lib/admin/labels";
 import { getActivities } from "@/lib/admin/queries";
+import { reminderFor } from "@/lib/admin/todo";
+import { vatFormFor } from "@/lib/admin/vat";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { invoicePrintDoc, loadInvoiceDoc } from "@/lib/invoices/document";
@@ -73,30 +80,37 @@ export default function InvoicePage(props: Props) {
 async function InvoiceView({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [doc, activities, staff, sp, meta] = await Promise.all([
-    loadInvoiceDoc({ id }),
-    getActivities("INVOICE", id),
-    requireStaff(),
-    searchParams,
-    prisma.invoice.findUnique({
-      where: { id },
-      select: {
-        createdAt: true,
-        createdBy: { select: { name: true } },
-        customer: { select: { id: true, name: true, company: true } },
-      },
-    }),
-  ]);
+  const [doc, activities, staff, reminder, sp, meta, vatForm] =
+    await Promise.all([
+      loadInvoiceDoc({ id }),
+      getActivities("INVOICE", id),
+      requireStaff(),
+      reminderFor("INVOICE", id),
+      searchParams,
+      prisma.invoice.findUnique({
+        where: { id },
+        select: {
+          createdAt: true,
+          createdBy: { select: { name: true } },
+          customer: { select: { id: true, name: true, company: true } },
+        },
+      }),
+      vatFormFor({ invoiceId: id }),
+    ]);
   if (!doc || !meta) notFound();
 
   const state = invoiceState(doc.status, doc.dueDate);
   const open = doc.status !== "VOID" && doc.status !== "PAID";
-  const editable = open;
+  const editable = open && !doc.credited && !vatForm;
+  const canCredit =
+    doc.status !== "DRAFT" && doc.status !== "VOID" && doc.credited < doc.total;
+  const creditedAll = doc.credited > 0 && doc.credited >= doc.total;
+  const creditHref = `/admin/credit-notes/new?invoice=${doc.id}`;
   const link = invoiceUrl(doc.publicToken);
   const lateBy = daysBetween(doc.dueDate, dhakaToday());
   const whatsapp = whatsappTo(
     doc.to.phone,
-    `Dear ${doc.to.name}, please find our invoice ${doc.number} for ${formatPrice(doc.total)}${doc.amountPaid ? ` (balance due ${formatPrice(doc.balance)})` : ""}, due ${formatDay(doc.dueDate)}. Download it here: ${link}\n\n${doc.seller.name}`,
+    `Dear ${doc.to.name}, please find our invoice ${doc.number} for ${formatPrice(doc.total)}${doc.amountPaid || doc.credited ? ` (balance due ${formatPrice(doc.balance)})` : ""}, due ${formatDay(doc.dueDate)}. Download it here: ${link}\n\n${doc.seller.name}`,
   );
   const payHref = `/admin/payments/new?invoice=${doc.id}`;
 
@@ -104,7 +118,9 @@ async function InvoiceView({ params, searchParams }: Props) {
     state === "OVERDUE"
       ? { label: "Overdue", tone: "red" as const }
       : state === "PAID"
-        ? { label: "Paid", tone: "green" as const }
+        ? creditedAll
+          ? { label: "Credited", tone: "gray" as const }
+          : { label: "Paid", tone: "green" as const }
         : state === "PARTIALLY_PAID"
           ? { label: "Partly paid", tone: "amber" as const }
           : state === "VOID"
@@ -148,7 +164,9 @@ async function InvoiceView({ params, searchParams }: Props) {
               label={
                 state === "OVERDUE"
                   ? `Overdue by ${lateBy} ${lateBy === 1 ? "day" : "days"}`
-                  : invoiceStatusName[state]
+                  : creditedAll && state === "PAID"
+                    ? "Credited"
+                    : invoiceStatusName[state]
               }
             />
           </span>
@@ -255,6 +273,23 @@ async function InvoiceView({ params, searchParams }: Props) {
             )}
           </Panel>
 
+          {doc.creditNotes.length ? (
+            <Panel
+              title="Credit notes"
+              icon={FileMinus2}
+              description={`${formatPrice(doc.credited)} taken off this invoice.`}
+            >
+              <CreditList
+                rows={doc.creditNotes.map((c) => ({
+                  ...c,
+                  href: `/admin/credit-notes/${c.id}`,
+                  note: c.reason,
+                  amount: `−${formatPrice(c.total)}`,
+                }))}
+              />
+            </Panel>
+          ) : null}
+
           <Panel title="Notes and history" icon={History}>
             <NoteForm subject="INVOICE" id={doc.id} />
             <div className="mt-6 border-t pt-6">
@@ -294,6 +329,21 @@ async function InvoiceView({ params, searchParams }: Props) {
                 whatsappHref={whatsapp}
               />
             </Panel>
+          ) : null}
+
+          {doc.status === "SENT" || doc.status === "PARTIALLY_PAID" ? (
+            <Panel title="Reminder" icon={AlarmClock}>
+              <ReminderBox
+                kind="INVOICE"
+                id={doc.id}
+                reminder={reminder}
+                today={dhakaToday()}
+              />
+            </Panel>
+          ) : null}
+
+          {doc.status !== "DRAFT" && doc.status !== "VOID" ? (
+            <VatPanel form={vatForm} kind="INVOICE" id={doc.id} />
           ) : null}
 
           <Panel title="Details" icon={UserRound}>
@@ -356,12 +406,35 @@ async function InvoiceView({ params, searchParams }: Props) {
             />
           </Panel>
 
+          {canCredit ? (
+            <Panel title="Goods returned or price wrong?" icon={FileMinus2}>
+              <Link href={creditHref} className={btn}>
+                <FileMinus2 className="size-4" aria-hidden="true" />
+                Make a credit note
+              </Link>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Takes an amount off this invoice and puts returned goods back
+                into stock.
+              </p>
+            </Panel>
+          ) : null}
+
           <Panel title="More">
             <InvoiceMore
               id={doc.id}
               number={doc.number}
-              canVoid={doc.status !== "VOID" && doc.amountPaid === 0}
-              canDelete={staff.role === "ADMIN" && doc.payments.length === 0}
+              canVoid={
+                doc.status !== "VOID" &&
+                doc.amountPaid === 0 &&
+                !doc.credited &&
+                !vatForm
+              }
+              canDelete={
+                staff.role === "ADMIN" &&
+                doc.payments.length === 0 &&
+                doc.creditNotes.length === 0 &&
+                !vatForm
+              }
             />
             <p className="mt-3 text-xs text-muted-foreground">
               Void keeps the invoice and its number on record but stops it

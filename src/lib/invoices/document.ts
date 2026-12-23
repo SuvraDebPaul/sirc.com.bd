@@ -14,6 +14,7 @@ import type { QuotationDoc } from "@/lib/quotations/document";
 import type { PrintDoc } from "@/lib/quotations/pdf";
 import { getSiteSettings } from "@/lib/settings";
 import type { InvoiceStatus } from "../../../generated/prisma/enums";
+import { invoiceDue } from "./terms";
 
 export type InvoiceDoc = Omit<
   QuotationDoc,
@@ -43,6 +44,15 @@ export type InvoiceDoc = Omit<
   po: PoRef | null;
   customerId: string;
   amountPaid: number;
+  /** Taken off by credit notes. */
+  credited: number;
+  creditNotes: {
+    id: string;
+    number: string;
+    date: string;
+    reason: string;
+    total: number;
+  }[];
   balance: number;
   sentAt: Date | null;
   payments: {
@@ -74,6 +84,16 @@ export async function loadInvoiceDoc(
             id: true,
             number: true,
             quotation: { select: { customerPo: poSelect } },
+          },
+        },
+        creditNotes: {
+          orderBy: [{ date: "asc" }, { number: "asc" }],
+          select: {
+            id: true,
+            number: true,
+            date: true,
+            reason: true,
+            total: true,
           },
         },
         allocations: {
@@ -153,8 +173,13 @@ export async function loadInvoiceDoc(
     aitAmount: inv.aitAmount,
     total: inv.total,
     amountPaid: inv.amountPaid,
-    balance:
-      inv.status === "VOID" ? 0 : Math.max(0, inv.total - inv.amountPaid),
+    credited: inv.credited,
+    creditNotes: inv.creditNotes.map((c) => ({
+      ...c,
+      date: dayOf(c.date),
+      total: Number(c.total),
+    })),
+    balance: invoiceDue(inv),
     payments: inv.allocations.map((a) => ({
       id: a.payment.id,
       number: a.payment.number,
@@ -202,6 +227,7 @@ export const invoicePrintDoc = (inv: InvoiceDoc): PrintDoc => ({
   ],
   quick: [],
   paid: inv.amountPaid,
+  credited: inv.credited,
 });
 
 /** "SIRC-Invoice-INV-000012.pdf", "…-without-pad.pdf" for printing on the pre-printed pad. */

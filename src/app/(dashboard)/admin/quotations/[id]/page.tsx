@@ -3,6 +3,7 @@
 // answer, turning it into an order, and its history.
 
 import {
+  AlarmClock,
   Eye,
   History,
   Link2,
@@ -29,6 +30,7 @@ import {
 import { NoteForm } from "@/components/admin/record-forms";
 import { btn, primary, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
+import { ReminderBox } from "@/components/admin/todo-forms";
 import {
   DetailList,
   OriginWarning,
@@ -51,12 +53,13 @@ import {
 } from "@/lib/admin/labels";
 import { getActivities } from "@/lib/admin/queries";
 import { getQuotation } from "@/lib/admin/quotations";
+import { reminderFor } from "@/lib/admin/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { toPo } from "@/lib/customer-po/po";
 import { quotationUrl } from "@/lib/mail/alerts";
 import { mailConfigured } from "@/lib/mail/send";
-import { formatDay } from "@/lib/quotations/dates";
+import { dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { loadQuotationDoc } from "@/lib/quotations/document";
 
 type Props = {
@@ -80,11 +83,12 @@ export default function QuotationPage(props: Props) {
 async function QuotationView({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [q, doc, activities, staff, sp] = await Promise.all([
+  const [q, doc, activities, staff, reminder, sp] = await Promise.all([
     getQuotation(id),
     loadQuotationDoc({ id }),
     getActivities("QUOTATION", id),
     requireStaff(),
+    reminderFor("QUOTATION", id),
     searchParams,
   ]);
   if (!q || !doc) notFound();
@@ -277,6 +281,17 @@ async function QuotationView({ params, searchParams }: Props) {
                   <OutcomeButtons id={q.id} status={q.status} />
                 ) : null}
               </div>
+            </Panel>
+          ) : null}
+
+          {q.status === "SENT" || (q.status === "ACCEPTED" && !q.orderId) ? (
+            <Panel title="Reminder" icon={AlarmClock}>
+              <ReminderBox
+                kind="QUOTATION"
+                id={q.id}
+                reminder={reminder}
+                today={dhakaToday()}
+              />
             </Panel>
           ) : null}
 

@@ -1,6 +1,7 @@
 // src/app/(dashboard)/admin/leads/[id]/page.tsx
 
 import {
+  AlarmClock,
   Check,
   FilePlus2,
   FileSignature,
@@ -18,6 +19,7 @@ import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { NoteForm, StatusButtons } from "@/components/admin/record-forms";
 import { btn, primary, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
+import { ReminderBox } from "@/components/admin/todo-forms";
 import {
   DetailList,
   PageHeader,
@@ -35,9 +37,10 @@ import {
   quotationStatusName,
 } from "@/lib/admin/labels";
 import { getActivities, getLead, otherLeadsFor } from "@/lib/admin/queries";
+import { reminderFor } from "@/lib/admin/todo";
 import { formatPrice } from "@/lib/catalog/format";
 import { prisma } from "@/lib/prisma";
-import { formatDay } from "@/lib/quotations/dates";
+import { dhakaToday, formatDay } from "@/lib/quotations/dates";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -77,23 +80,26 @@ async function LeadView({ params, searchParams }: Props) {
   const lead = await getLead(id);
   if (!lead) notFound();
 
-  const [activities, others, service, quotations] = await Promise.all([
-    getActivities("LEAD", lead.id),
-    otherLeadsFor(lead.phone, lead.id),
-    lead.service ? serviceName(lead.service) : null,
-    prisma.quotation.findMany({
-      where: { quoteRequestId: lead.id },
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true,
-        number: true,
-        status: true,
-        total: true,
-        validUntil: true,
-        orderId: true,
-      },
-    }),
-  ]);
+  const [activities, reminder, others, service, quotations] = await Promise.all(
+    [
+      getActivities("LEAD", lead.id),
+      reminderFor("LEAD", lead.id),
+      otherLeadsFor(lead.phone, lead.id),
+      lead.service ? serviceName(lead.service) : null,
+      prisma.quotation.findMany({
+        where: { quoteRequestId: lead.id },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          number: true,
+          status: true,
+          total: true,
+          validUntil: true,
+          orderId: true,
+        },
+      }),
+    ],
+  );
 
   const website = lead.source === "WEBSITE";
 
@@ -327,6 +333,17 @@ async function LeadView({ params, searchParams }: Props) {
         </div>
 
         <div className="space-y-6">
+          {lead.status === "NEW" || lead.status === "CONTACTED" ? (
+            <Panel title="Reminder" icon={AlarmClock}>
+              <ReminderBox
+                kind="LEAD"
+                id={lead.id}
+                reminder={reminder}
+                today={dhakaToday()}
+              />
+            </Panel>
+          ) : null}
+
           <Panel
             title="Contact"
             actions={

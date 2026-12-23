@@ -13,6 +13,7 @@ import type { OpenPurchase } from "@/lib/purchases/form";
 import {
   currencyCodes,
   formatMoney,
+  purchaseDue,
   round2,
   splitTaka,
   TAKA,
@@ -57,6 +58,7 @@ export async function openPurchasesFor(
         {
           status: { in: ["ORDERED", "RECEIVED"] },
           amountPaid: { lt: prisma.purchase.fields.total },
+          creditClosed: false,
         },
         ...(paymentId ? [{ allocations: { some: { paymentId } } }] : []),
       ],
@@ -70,6 +72,7 @@ export async function openPurchasesFor(
       dueDate: true,
       currency: true,
       total: true,
+      credited: true,
       amountPaid: true,
       allocations: { select: { paymentId: true, amount: true } },
     },
@@ -87,10 +90,7 @@ export async function openPurchasesFor(
       dueDate: r.dueDate ? dayOf(r.dueDate) : null,
       currency: r.currency,
       total: Number(r.total),
-      balance: Math.max(
-        0,
-        round2(Number(r.total) - Number(r.amountPaid) + applied),
-      ),
+      balance: Math.max(0, round2(purchaseDue(r) + applied)),
       applied,
     };
   });
@@ -123,12 +123,33 @@ export async function saveSupplierPayment(
         where: { id: v.id },
         select: {
           number: true,
+          supplierId: true,
+          currency: true,
+          amount: true,
+          amountTaka: true,
           accountId: true,
           allocations: { select: { purchaseId: true } },
+          refunds: { select: { amount: true } },
         },
       })
     : null;
   if (v.id && !current) return { error: "This payment no longer exists." };
+  const refunded = round2(
+    (current?.refunds ?? []).reduce((n, r) => n + Number(r.amount), 0),
+  );
+  // The refund was worked out from these
+  if (
+    current &&
+    refunded &&
+    (current.supplierId !== supplier.id ||
+      current.currency !== v.currency ||
+      Number(current.amount) !== v.amount ||
+      current.amountTaka !== amountTaka)
+  )
+    return fail(
+      "amount",
+      "The supplier paid part of this back, so its supplier and amount can't change. Delete the refund first.",
+    );
   if (v.accountId) {
     const account = await prisma.moneyAccount.findUnique({
       where: { id: v.accountId },
@@ -145,6 +166,11 @@ export async function saveSupplierPayment(
     return fail(
       "allocations",
       "More is applied to purchases than was paid. Lower the amounts or raise the amount paid.",
+    );
+  if (applied > round2(v.amount - refunded))
+    return fail(
+      "allocations",
+      `The supplier paid ${formatMoney(refunded, v.currency)} of this back, so only ${formatMoney(round2(v.amount - refunded), v.currency)} can be applied.`,
     );
   const open = new Map(
     (await openPurchasesFor(supplier.id, v.id)).map((p) => [p.id, p]),
@@ -251,9 +277,17 @@ export async function deleteSupplierPayment(
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const p = await prisma.supplierPayment.findUnique({
     where: { id },
-    select: { number: true, allocations: { select: { purchaseId: true } } },
+    select: {
+      number: true,
+      allocations: { select: { purchaseId: true } },
+      _count: { select: { refunds: true } },
+    },
   });
   if (!p) redirect("/admin/supplier-payments");
+  if (p._count.refunds)
+    return {
+      error: "The supplier paid part of this back. Delete the refund first.",
+    };
   await prisma.$transaction([
     prisma.activity.deleteMany({
       where: { subjectType: "SUPPLIER_PAYMENT", subjectId: id },

@@ -7,8 +7,9 @@
 "use client";
 
 import { BarChart3, Table2 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/utils";
+import { panel } from "./styles";
 
 export type ActivityDay = { day: string; orders: number; leads: number };
 
@@ -48,7 +49,14 @@ function scale(max: number) {
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
-export function ActivityChart({ data }: { data: ActivityDay[] }) {
+export function ActivityChart({
+  data,
+  tabs,
+}: {
+  data: ActivityDay[];
+  /** Shown in place of the title, when the card switches between charts. */
+  tabs?: ReactNode;
+}) {
   const [view, setView] = useState<"chart" | "table">("chart");
   const [hover, setHover] = useState<number | null>(null);
   const totals = {
@@ -64,18 +72,24 @@ export function ActivityChart({ data }: { data: ActivityDay[] }) {
   return (
     <section
       aria-labelledby="activity-title"
-      className="flex h-full flex-col rounded-2xl border bg-background shadow-xs [--series-1:#257de0] [--series-2:#f47230] dark:[--series-1:#338ced] dark:[--series-2:#e76624]"
+      className={cn(
+        panel,
+        "flex h-full flex-col [--series-1:#257de0] [--series-2:#f47230] dark:[--series-1:#338ced] dark:[--series-2:#e76624]",
+      )}
     >
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
         <div>
+          {tabs}
           <h2
             id="activity-title"
-            className="font-heading text-base font-semibold"
+            className={
+              tabs ? "sr-only" : "font-heading text-base font-semibold"
+            }
           >
-            Activity
+            Orders and leads
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Orders and leads, last {data.length} days
+          <p className={cn("text-sm text-muted-foreground", tabs && "mt-2")}>
+            Received per day, last {data.length} days
           </p>
         </div>
         <div className="flex items-center gap-4">
@@ -122,7 +136,7 @@ export function ActivityChart({ data }: { data: ActivityDay[] }) {
 
       {view === "chart" ? (
         <div className="flex flex-1 flex-col px-5 pt-6 pb-4">
-          <div className="relative ml-7 min-h-48 flex-1">
+          <div className="relative ml-7 min-h-56 flex-1">
             {/* Gridlines and y-axis ticks (hairline, recessive) */}
             {ticks.map((t) => (
               <div

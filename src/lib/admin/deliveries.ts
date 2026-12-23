@@ -14,6 +14,7 @@ import { orderLines } from "./fulfilment";
 import { deliveryStatuses } from "./labels";
 import { peekDocumentCounter } from "./numbering";
 import { PAGE_SIZE } from "./queries";
+import { stockForChallan } from "./stock";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -169,6 +170,9 @@ export async function newDeliveryValues(
   ]);
   if (!order || order.status === "CANCELLED") return null;
   if (!lines.some((l) => l.ordered > l.delivered)) return "nothing-left";
+  const stock = await stockForChallan(
+    lines.flatMap((l) => (l.productId ? [l.productId] : [])),
+  );
   return {
     id: null,
     number: counter.preview,
@@ -197,6 +201,7 @@ export async function newDeliveryValues(
       quantity: Math.max(0, l.ordered - l.delivered),
       inTheBox: l.inTheBox,
       serials: "",
+      stock: (l.productId && stock.get(l.productId)) || null,
     })),
     methods: sales.deliveryMethods,
   };
@@ -222,6 +227,10 @@ export async function deliveryFormValues(
     orderLines(d.orderId, d.id),
     getSalesSettings(),
   ]);
+  const stock = await stockForChallan(
+    lines.flatMap((l) => (l.productId ? [l.productId] : [])),
+    d.id,
+  );
   return {
     id: d.id,
     number: d.number,
@@ -250,6 +259,7 @@ export async function deliveryFormValues(
         quantity: mine?.quantity ?? 0,
         inTheBox: mine ? (mine.inTheBox ?? "") : l.inTheBox,
         serials: mine?.serials ?? "",
+        stock: (l.productId && stock.get(l.productId)) || null,
       };
     }),
     methods: sales.deliveryMethods,

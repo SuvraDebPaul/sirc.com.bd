@@ -73,11 +73,13 @@ export async function deleteMoneyAccount(
     prisma.paymentReceived.count(where),
     prisma.supplierPayment.count(where),
     prisma.expense.count(where),
+    prisma.moneyMove.count({ where: { OR: [{ fromId: id }, { toId: id }] } }),
+    prisma.moneyAccount.count({ where: { id, openingBalance: { not: 0 } } }),
   ]);
   if (used.some((n) => n > 0))
     return {
       error:
-        "Payments or expenses are recorded on this account. Switch it off instead.",
+        "This account has an opening balance, or money recorded on it. Switch it off instead.",
     };
   await prisma.moneyAccount.delete({ where: { id } });
   refresh();

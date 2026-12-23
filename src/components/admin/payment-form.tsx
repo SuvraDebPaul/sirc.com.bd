@@ -140,6 +140,7 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
           date: v.date,
           amount: v.amount,
           bankCharges: v.bankCharges,
+          taxDeducted: v.taxDeducted,
           mode: v.mode,
           accountId: v.accountId,
           reference: v.reference,
@@ -185,7 +186,11 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
             id={id("amount")}
             label="Amount received (৳)"
             error={errors.amount}
-            hint={v.amount ? takaInWords(v.amount) : undefined}
+            hint={
+              v.amount
+                ? takaInWords(v.amount)
+                : "What it counts for on their invoices, before anything below is taken off."
+            }
           >
             <input
               id={id("amount")}
@@ -208,6 +213,22 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
               inputMode="numeric"
               value={v.bankCharges ? v.bankCharges.toLocaleString("en-US") : ""}
               onChange={(e) => set("bankCharges", takaOf(e.target.value))}
+              className={cn(input, "tabular-nums")}
+              placeholder="0"
+            />
+          </Field>
+          <Field
+            id={id("taxDeducted")}
+            label="VAT and AIT kept back, if any (৳)"
+            error={errors.taxDeducted}
+            hint="Deducted at source by the customer, who pays it to the government for you. They're still credited the full amount."
+          >
+            <input
+              id={id("taxDeducted")}
+              inputMode="numeric"
+              value={v.taxDeducted ? v.taxDeducted.toLocaleString("en-US") : ""}
+              onChange={(e) => set("taxDeducted", takaOf(e.target.value))}
+              aria-invalid={Boolean(errors.taxDeducted)}
               className={cn(input, "tabular-nums")}
               placeholder="0"
             />
@@ -426,6 +447,16 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
         ) : null}
 
         <dl className="mt-5 ml-auto max-w-sm space-y-1.5 rounded-xl border bg-muted/20 p-4 text-sm">
+          {v.bankCharges || v.taxDeducted ? (
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Goes into the account</dt>
+              <dd className="tabular-nums">
+                {formatPrice(
+                  Math.max(0, v.amount - v.bankCharges - v.taxDeducted),
+                )}
+              </dd>
+            </div>
+          ) : null}
           <div className="flex justify-between gap-4">
             <dt className="text-muted-foreground">Amount received</dt>
             <dd className="tabular-nums">{formatPrice(v.amount)}</dd>

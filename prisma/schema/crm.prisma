@@ -254,6 +254,7 @@ model Customer {
   contacts       CustomerContact[]
   invoices       Invoice[]
   payments       PaymentReceived[]
+  refunds        Refund[]
   deliveries     Delivery[]
   orders         Order[]
   quoteRequests  QuoteRequest[]

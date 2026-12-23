@@ -16,6 +16,7 @@ enum SupplierKind {
 model Supplier {
   id              String       @id @default(uuid(7))
   name            String
+  refunds         Refund[]
   kind            SupplierKind @default(LOCAL)
   country         String?
   /// "BDT", "USD", "CNY"… pre-filled on their purchases.
@@ -82,18 +83,22 @@ model Purchase {
   items PurchaseItem[]
 
   // In the purchase's currency
-  subtotal   Decimal @db.Decimal(14, 2)
-  discount   Decimal @default(0) @db.Decimal(14, 2)
+  subtotal     Decimal @db.Decimal(14, 2)
+  discount     Decimal @default(0) @db.Decimal(14, 2)
   /// Freight or delivery charged by the supplier on their bill.
-  freight    Decimal @default(0) @db.Decimal(14, 2)
-  vatPercent Float   @default(0)
-  vatAmount  Decimal @default(0) @db.Decimal(14, 2)
-  adjustment Decimal @default(0) @db.Decimal(14, 2)
-  total      Decimal @db.Decimal(14, 2)
+  freight      Decimal @default(0) @db.Decimal(14, 2)
+  vatPercent   Float   @default(0)
+  vatAmount    Decimal @default(0) @db.Decimal(14, 2)
+  adjustment   Decimal @default(0) @db.Decimal(14, 2)
+  total        Decimal @db.Decimal(14, 2)
   /// Sum of the payments applied, in the purchase's currency and in taka (kept in step by
   /// syncPurchases).
-  amountPaid Decimal @default(0) @db.Decimal(14, 2)
-  paidTaka   Int     @default(0)
+  amountPaid   Decimal @default(0) @db.Decimal(14, 2)
+  paidTaka     Int     @default(0)
+  /// Taken off by the supplier's credit notes, and whether nothing is left to pay because of
+  /// them (kept in step by syncPurchases).
+  credited     Decimal @default(0) @db.Decimal(14, 2)
+  creditClosed Boolean @default(false)
 
   /// "FOB Shanghai", "By air, CIF Dhaka", "Your delivery"…
   shipping     String?
@@ -114,6 +119,8 @@ model Purchase {
   /// Import costs: freight, duty, C&F… shared over the items.
   costs       Expense[]
   allocations SupplierPaymentAllocation[]
+  creditNotes CreditNote[]
+  serials     StockSerial[]
 
   createdById String?
   createdBy   Staff?  @relation("PurchaseCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -148,6 +155,8 @@ model PurchaseItem {
   unitPrice   Decimal    @db.Decimal(14, 2)
   lineTotal   Decimal    @db.Decimal(14, 2)
 
+  creditItems CreditNoteItem[]
+
   @@index([purchaseId])
   @@index([productId])
   @@index([orderItemId])
@@ -175,6 +184,7 @@ model SupplierPayment {
   notes      String?
 
   allocations SupplierPaymentAllocation[]
+  refunds     RefundAllocation[]
 
   recordedById String?
   recordedBy   Staff?  @relation("SupplierPaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)

@@ -249,7 +249,7 @@ export function IndustryForm({
         />
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
         <StatusCard
           published={published}
           pending={pending}

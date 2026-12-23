@@ -2,9 +2,12 @@
 // The back office's pages, grouped by job. Used by the sidebar (components/admin/admin-nav)
 // and by page headers, which show the section's icon and group name.
 import {
+  Boxes,
+  ChartColumn,
   ClipboardCheck,
   Contact,
   Factory,
+  FileMinus2,
   FileSignature,
   FileText,
   FolderTree,
@@ -14,9 +17,12 @@ import {
   Images,
   Landmark,
   LayoutDashboard,
+  ListTodo,
   type LucideIcon,
   Newspaper,
   Package,
+  Percent,
+  PiggyBank,
   ReceiptText,
   ScrollText,
   Settings,
@@ -24,6 +30,7 @@ import {
   ShoppingCart,
   Tags,
   Truck,
+  Undo2,
   UserRound,
   Users,
   Wallet,
@@ -69,6 +76,7 @@ export const adminNavGroups: NavGroup[] = [
   {
     items: [
       { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+      { href: "/admin/todo", label: "To do", icon: ListTodo },
     ],
   },
   {
@@ -119,6 +127,8 @@ export const adminNavGroups: NavGroup[] = [
         label: "Payments received",
         icon: HandCoins,
       },
+      { href: "/admin/credit-notes", label: "Credit notes", icon: FileMinus2 },
+      { href: "/admin/refunds", label: "Refunds", icon: Undo2 },
     ],
   },
   {
@@ -132,12 +142,27 @@ export const adminNavGroups: NavGroup[] = [
         icon: ShoppingCart,
         badge: { count: "billsDue", hint: "bills overdue" },
       },
+      { href: "/admin/stock", label: "Stock", icon: Boxes },
       {
         href: "/admin/supplier-payments",
         label: "Payments made",
         icon: Landmark,
       },
       { href: "/admin/expenses", label: "Expenses", icon: Wallet },
+    ],
+  },
+  {
+    id: "reports",
+    label: "Accounts & reports",
+    adminOnly: true,
+    items: [
+      { href: "/admin/money", label: "Money accounts", icon: PiggyBank },
+      {
+        href: "/admin/reports",
+        label: "Business reports",
+        icon: ChartColumn,
+      },
+      { href: "/admin/vat", label: "VAT", icon: Percent },
     ],
   },
   {
@@ -183,6 +208,23 @@ export const adminNavGroups: NavGroup[] = [
     ],
   },
 ];
+
+/** What the top bar's "New" menu and the search offer to start. */
+export const newDocuments: { label: string; href: string; section: string }[] =
+  [
+    ["Quotation", "quotations"],
+    ["Lead", "leads"],
+    ["Invoice", "invoices"],
+    ["Delivery challan", "deliveries"],
+    ["Payment received", "payments"],
+    ["Purchase", "purchases"],
+    ["Expense", "expenses"],
+    ["Product", "products"],
+  ].map(([label, page]) => ({
+    label,
+    href: `/admin/${page}/new`,
+    section: `/admin/${page}`,
+  }));
 
 /** Pages that aren't in the menu but still get a header icon. */
 const extraSections: Record<string, { label: string; icon: LucideIcon }> = {

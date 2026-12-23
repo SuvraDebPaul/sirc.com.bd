@@ -1,0 +1,63 @@
+// prisma/schema/vat.prisma
+// VAT forms given to customers: the tax invoice (Mushak 6.3) and the credit note (Mushak 6.7).
+// Each keeps its own copy of what was printed, so later changes elsewhere never alter it.
+
+enum VatFormKind {
+  /// Mushak 6.3, against an invoice.
+  INVOICE
+  /// Mushak 6.7, against a credit note.
+  CREDIT
+}
+
+model VatForm {
+  id         String      @id @default(uuid(7))
+  kind       VatFormKind
+  /// "2026-27": serial numbers start again every July.
+  fiscalYear String
+  serial     Int
+  issuedAt   DateTime
+
+  invoiceId    String?
+  invoice      Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  creditNoteId String?
+  creditNote   CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: SetNull)
+  /// Mushak 6.7: the Mushak 6.3 it corrects.
+  againstId    String?
+  against      VatForm?    @relation("VatFormAgainst", fields: [againstId], references: [id], onDelete: SetNull)
+  corrections  VatForm[]   @relation("VatFormAgainst")
+
+  // As printed
+  sellerName        String
+  sellerBin         String
+  sellerAddress     String
+  buyerName         String
+  buyerBin          String?
+  buyerAddress      String?
+  destination       String?
+  vehicle           String?
+  reason            String?
+  signerName        String
+  signerDesignation String?
+
+  vatPercent Float
+  /// The invoice's prices already had the VAT in them.
+  included   Boolean @default(false)
+  /// [{ name, unit, quantity, value, rate, vat }], whole taka
+  lines      Json
+  value      Int
+  vatAmount  Int
+
+  /// A cancelled form keeps its number, so the series has no gap.
+  cancelledAt  DateTime?
+  cancelReason String?
+
+  createdById String?
+  createdBy   Staff?   @relation("VatFormIssuer", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@unique([kind, fiscalYear, serial])
+  @@index([issuedAt])
+  @@index([invoiceId])
+  @@index([creditNoteId])
+  @@map("vat_forms")
+}

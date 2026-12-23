@@ -1,5 +1,6 @@
 // src/lib/deliveries/form.ts
 // Shapes shared by the delivery challan editor (client) and its server code.
+import type { LineStock } from "@/lib/stock/stock";
 
 /** One order line on the challan editor. */
 export type DeliveryLineInput = {
@@ -18,6 +19,8 @@ export type DeliveryLineInput = {
   inTheBox: string;
   /** Serial numbers, one per line. */
   serials: string;
+  /** Null for items that aren't in the catalogue. */
+  stock: LineStock | null;
 };
 
 export type DeliveryFormValues = {

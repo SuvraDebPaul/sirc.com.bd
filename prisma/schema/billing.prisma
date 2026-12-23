@@ -56,6 +56,10 @@ model Invoice {
   total           Int
   /// Sum of the payments applied (kept in step by the payment actions).
   amountPaid      Int     @default(0)
+  /// Taken off by credit notes (kept in step by syncInvoices).
+  credited        Int     @default(0)
+  /// VAT inside the prices, set when a Mushak 6.3 says so (vatAmount is VAT added on top).
+  vatIncluded     Int     @default(0)
 
   notes String?
   terms String?
@@ -70,6 +74,8 @@ model Invoice {
   signedBy    Staff?  @relation("InvoiceSigner", fields: [signedById], references: [id], onDelete: SetNull)
 
   allocations PaymentAllocation[]
+  creditNotes CreditNote[]
+  vatForms    VatForm[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -103,6 +109,8 @@ model InvoiceItem {
   lineTotal  Int
   taxable    Boolean  @default(true)
 
+  creditItems CreditNoteItem[]
+
   @@index([invoiceId])
   @@index([productId])
   @@map("invoice_items")
@@ -117,17 +125,22 @@ enum MoneyAccountKind {
 /// Where money comes in and goes out: cash in hand, a bank account, bKash/Nagad. Never deleted once
 /// used (deactivate instead), so past receipts keep their account.
 model MoneyAccount {
-  id       String           @id @default(uuid(7))
-  name     String           @unique
-  kind     MoneyAccountKind @default(BANK)
+  id             String           @id @default(uuid(7))
+  name           String           @unique
+  kind           MoneyAccountKind @default(BANK)
   /// Account number, branch, wallet number: shown to staff only.
-  details  String?
-  isActive Boolean          @default(true)
-  position Int              @default(0)
+  details        String?
+  isActive       Boolean          @default(true)
+  position       Int              @default(0)
+  /// Taka in it when the books start; below zero for an overdraft.
+  openingBalance Int              @default(0)
 
   payments         PaymentReceived[]
   supplierPayments SupplierPayment[]
   expenses         Expense[]
+  refunds          Refund[]
+  movesOut         MoneyMove[]       @relation("MoveFrom")
+  movesIn          MoneyMove[]       @relation("MoveTo")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -146,6 +159,8 @@ model PaymentReceived {
   amount      Int
   /// Deducted by the bank; the customer still paid `amount`.
   bankCharges Int           @default(0)
+  /// VAT and AIT the customer kept back to pay the government for us; they still paid `amount`.
+  taxDeducted Int           @default(0)
   /// "Cash", "Cheque", "Bank transfer", "bKash"… (choices in Settings).
   mode        String
   accountId   String?
@@ -158,6 +173,7 @@ model PaymentReceived {
   po          CustomerPo?   @relation(fields: [poId], references: [id], onDelete: SetNull)
 
   allocations PaymentAllocation[]
+  refunds     RefundAllocation[]
 
   recordedById String?
   recordedBy   Staff?  @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)

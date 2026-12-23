@@ -9,6 +9,7 @@ enum StaffRole {
 }
 
 model Staff {
+  vatForms           VatForm[] @relation("VatFormIssuer")
   id                 String    @id @default(uuid(7))
   name               String
   /// Sign in with either the username or the email; an account needs at least one
@@ -56,6 +57,11 @@ model Staff {
   purchasesSigned   Purchase[]        @relation("PurchaseSigner")
   supplierPayments  SupplierPayment[] @relation("SupplierPaymentRecorder")
   expensesRecorded  Expense[]         @relation("ExpenseRecorder")
+  stockChanges      StockAdjustment[] @relation("StockAdjuster")
+  moneyMoves        MoneyMove[]       @relation("MoneyMoveRecorder")
+  reminders         Reminder[]
+  creditNotes       CreditNote[]      @relation("CreditNoteCreator")
+  refundsRecorded   Refund[]          @relation("RefundRecorder")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -107,6 +113,9 @@ enum ActivitySubject {
   PURCHASE
   SUPPLIER_PAYMENT
   EXPENSE
+  MONEY_MOVE
+  CREDIT_NOTE
+  REFUND
 }
 
 /// Timeline entry on an order or lead: status changes, notes, edits.
@@ -131,7 +140,7 @@ model Activity {
 /// (id = 1, CHECK site_settings_single_row). The storefront reads it through a cache
 /// that is refreshed when the settings are saved.
 model SiteSettings {
-  id                   Int      @id @default(1)
+  id                   Int       @id @default(1)
   /// As shown on the site, e.g. "+880 1335-487308"; the tel: link uses the digits.
   phone                String
   /// Digits only with the country code, no "+": the format wa.me expects.
@@ -146,62 +155,76 @@ model SiteSettings {
   /// { facebook, linkedin, x, instagram, youtube }: profile links, "" hides an icon.
   socialLinks          Json
   /// Registered company name, used in page titles, policies and search results.
-  legalName            String   @default("")
+  legalName            String    @default("")
   /// e.g. "2015"; empty hides the "Since" figure on the About page.
-  foundedYear          String   @default("")
+  foundedYear          String    @default("")
   /// Google Maps link for "Get directions"; empty hides the button.
-  mapUrl               String   @default("")
+  mapUrl               String    @default("")
   /// Trade licence / BIN, shown under the policies and in the footer when set.
-  tradeLicence         String   @default("")
+  tradeLicence         String    @default("")
   /// [{ title: value, body: label }] headline figures on the About page, e.g. "500+" / "Instruments calibrated a year".
-  aboutStats           Json     @default("[]")
+  aboutStats           Json      @default("[]")
   /// [{ title, body }] the "Why SIRC" cards on the About page.
-  aboutValues          Json     @default("[]")
+  aboutValues          Json      @default("[]")
   /// Staff addresses that get an email for each new order, quote request and accepted
   /// quotation, one per line or comma-separated. Empty: no alerts.
-  alertEmails          String   @default("")
+  alertEmails          String    @default("")
+  /// Who gets the to-do list by email every morning. Empty: nobody.
+  reminderEmails       String    @default("")
+  /// Days without an answer before a sent quotation (or an unanswered lead) is on the list.
+  reminderDays         Int       @default(4)
+  /// The day the list was last emailed, so it can't go out twice.
+  remindersSentOn      DateTime? @db.Date
   /// Days a new quotation's prices hold.
-  quoteValidDays       Int      @default(15)
+  quoteValidDays       Int       @default(15)
   /// Terms & conditions pre-filled on new quotations; a line ending in ":" is a heading.
-  quoteTerms           String   @default("")
+  quoteTerms           String    @default("")
   /// Closing paragraph under the signature on quotations.
-  quoteClosing         String   @default("")
+  quoteClosing         String    @default("")
   /// Notes pre-filled on new quotations (the "customer notes" under the totals).
-  quoteNotes           String   @default("")
+  quoteNotes           String    @default("")
   /// VAT and AIT percentages pre-filled on new quotations (0 = none).
-  quoteVatPercent      Float    @default(0)
-  quoteAitPercent      Float    @default(0)
+  quoteVatPercent      Float     @default(0)
+  quoteAitPercent      Float     @default(0)
   /// Choices offered on quotations for delivery time, warranty and payment, one per line,
   /// and the one pre-filled on new quotations ("" = left empty).
-  quoteDeliveryOptions String   @default("")
-  quoteDeliveryDefault String   @default("")
-  quoteWarrantyOptions String   @default("")
-  quoteWarrantyDefault String   @default("")
-  quotePaymentOptions  String   @default("")
-  quotePaymentDefault  String   @default("")
+  quoteDeliveryOptions String    @default("")
+  quoteDeliveryDefault String    @default("")
+  quoteWarrantyOptions String    @default("")
+  quoteWarrantyDefault String    @default("")
+  quotePaymentOptions  String    @default("")
+  quotePaymentDefault  String    @default("")
   /// Invoice defaults: terms & conditions, customer notes, payment term in days (-1 end of
   /// month, -2 end of next month) for customers without their own.
-  invoiceTerms         String   @default("")
-  invoiceNotes         String   @default("")
-  invoiceTermDays      Int      @default(0)
+  invoiceTerms         String    @default("")
+  invoiceNotes         String    @default("")
+  invoiceTermDays      Int       @default(0)
   /// Payment modes offered when recording a payment, one per line.
-  paymentModes         String   @default("")
+  paymentModes         String    @default("")
   /// Categories offered when recording an expense, one per line.
-  expenseCategories    String   @default("")
+  expenseCategories    String    @default("")
+  /// The day account balances count from; what's dated earlier is in the opening balances.
+  booksStart           DateTime? @db.Date
+  /// Sales to reach each month in taka, without VAT; 0 = no target.
+  salesTarget          Int       @default(0)
   /// Printed at the bottom of money receipts.
-  receiptNote          String   @default("")
+  receiptNote          String    @default("")
   /// How goods go out (own vehicle, courier, pickup…), one per line.
-  deliveryMethods      String   @default("")
+  deliveryMethods      String    @default("")
   /// Printed above the signatures on delivery challans.
-  deliveryNote         String   @default("")
+  deliveryNote         String    @default("")
   /// Blank space (mm) left at the top and bottom of "pad" prints, made for paper with the
   /// letterhead already printed on it.
-  padTopMm             Int      @default(45)
-  padBottomMm          Int      @default(25)
+  padTopMm             Int       @default(45)
+  padBottomMm          Int       @default(25)
   /// The letterhead artwork (full A4 page), drawn behind "letterhead" PDFs. Uploaded on
   /// /admin/settings; without it the built-in drawing is used.
   letterheadUrl        String?
-  updatedAt            DateTime @updatedAt
+  /// Printed on VAT forms only, never on the website: as on the BIN certificate.
+  vatName              String    @default("")
+  vatBin               String    @default("")
+  vatAddress           String    @default("")
+  updatedAt            DateTime  @updatedAt
   updatedById          String?
 
   @@map("site_settings")

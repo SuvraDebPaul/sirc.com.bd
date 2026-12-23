@@ -8,11 +8,12 @@ import type {
   PurchaseFormValues,
   PurchaseLineInput,
 } from "@/lib/purchases/form";
+import { purchaseDue } from "@/lib/purchases/money";
 import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import type { Prisma } from "../../../generated/prisma/client";
 import { orderLines } from "./fulfilment";
 import { purchaseIsPayable, purchaseStatuses } from "./labels";
-import { landedLines, lastPrices } from "./purchase-costs";
+import { landedLines, lastPrices, unitsKept } from "./purchase-costs";
 import { PAGE_SIZE } from "./queries";
 import { supplierHitSelect, toSupplierHit } from "./suppliers";
 
@@ -23,6 +24,7 @@ export const purchaseViews = [...purchaseStatuses, "UNPAID"] as const;
 
 const unpaidWhere = (): Prisma.PurchaseWhereInput => ({
   amountPaid: { lt: prisma.purchase.fields.total },
+  creditClosed: false,
   OR: [
     { status: "RECEIVED" },
     { status: "ORDERED", billNumber: { not: null } },
@@ -75,6 +77,7 @@ export async function listPurchases(params: {
         dueDate: true,
         currency: true,
         total: true,
+        credited: true,
         amountPaid: true,
         supplier: { select: { name: true } },
         _count: { select: { items: true } },
@@ -87,6 +90,7 @@ export async function listPurchases(params: {
       select: {
         dueDate: true,
         total: true,
+        credited: true,
         amountPaid: true,
         exchangeRate: true,
       },
@@ -100,24 +104,20 @@ export async function listPurchases(params: {
   const today = dhakaToday();
   const owed = (list: typeof unpaid) =>
     Math.round(
-      list.reduce(
-        (n, p) =>
-          n + taka(Number(p.total) - Number(p.amountPaid), p.exchangeRate),
-        0,
-      ),
+      list.reduce((n, p) => n + taka(purchaseDue(p), p.exchangeRate), 0),
     );
   const overdue = unpaid.filter((p) => p.dueDate && dayOf(p.dueDate) < today);
   return {
     rows: rows.map((r) => ({
       ...r,
       total: Number(r.total),
-      balance: Number(r.total) - Number(r.amountPaid),
+      balance: purchaseDue(r),
       payable: purchaseIsPayable(r),
       overdue: Boolean(
         purchaseIsPayable(r) &&
           r.dueDate &&
           dayOf(r.dueDate) < today &&
-          Number(r.amountPaid) < Number(r.total),
+          purchaseDue(r) > 0,
       ),
     })),
     total,
@@ -162,6 +162,19 @@ export async function getPurchase(id: string) {
               },
             },
           },
+          creditItems: {
+            select: { goods: true, quantity: true, amount: true },
+          },
+        },
+      },
+      creditNotes: {
+        orderBy: [{ date: "asc" }, { number: "asc" }],
+        select: {
+          id: true,
+          number: true,
+          date: true,
+          reason: true,
+          total: true,
         },
       },
       costs: {
@@ -201,13 +214,16 @@ export async function getPurchase(id: string) {
     adjustment: n(p.adjustment),
     total: n(p.total),
     amountPaid: n(p.amountPaid),
-    balance: n(p.total) - n(p.amountPaid),
+    credited: n(p.credited),
+    balance: purchaseDue(p),
+    creditNotes: p.creditNotes.map((c) => ({ ...c, total: n(c.total) })),
     payable: purchaseIsPayable(p),
     items: p.items.map((i, k) => ({
       ...i,
       unitPrice: n(i.unitPrice),
       lineTotal: n(i.lineTotal),
       unitCost: Math.round(landed.lines[k].unit),
+      sentBack: i.quantity - unitsKept(i),
       order: i.orderItem?.order ?? null,
     })),
     allocations: p.allocations.map((a) => ({ ...a, amount: n(a.amount) })),
@@ -264,17 +280,23 @@ export async function linesToBuy(
       select: { number: true, name: true, company: true },
     }),
     orderLines(orderId),
-    prisma.purchaseItem.groupBy({
-      by: ["orderItemId"],
+    prisma.purchaseItem.findMany({
       where: {
         orderItem: { orderId },
         purchase: { status: { not: "CANCELLED" } },
       },
-      _sum: { quantity: true },
+      select: {
+        orderItemId: true,
+        quantity: true,
+        creditItems: { select: { goods: true, quantity: true } },
+      },
     }),
   ]);
   if (!order) return [];
-  const had = new Map(bought.map((b) => [b.orderItemId, b._sum.quantity ?? 0]));
+  // Units sent back to the supplier have to be bought again
+  const had = new Map<string | null, number>();
+  for (const b of bought)
+    had.set(b.orderItemId, (had.get(b.orderItemId) ?? 0) + unitsKept(b));
   const open = lines
     .map((l) => ({ ...l, left: l.ordered - (had.get(l.orderItemId) ?? 0) }))
     .filter((l) => l.left > 0);

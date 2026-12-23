@@ -36,7 +36,7 @@ async function NewStaffView() {
       <Panel
         title="What happens next"
         icon={ListChecks}
-        className="lg:sticky lg:top-6"
+        className="lg:sticky lg:top-24"
       >
         <ol className="space-y-4 text-sm">
           {STEPS.map(([title, text], i) => (

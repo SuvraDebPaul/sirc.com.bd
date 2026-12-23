@@ -1,7 +1,7 @@
 // src/app/(dashboard)/admin/deliveries/[id]/page.tsx
 // One delivery challan: the challan itself, where the deal stands, and its history.
 
-import { History, PencilLine, Truck, UserRound } from "lucide-react";
+import { History, PencilLine, ScanLine, Truck, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -14,6 +14,8 @@ import {
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { poDetail } from "@/components/admin/po-panel";
 import { NoteForm } from "@/components/admin/record-forms";
+import { ChallanSerialsForm } from "@/components/admin/stock-forms";
+import { StockNotice } from "@/components/admin/stock-parts";
 import { btn, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import {
@@ -27,9 +29,11 @@ import { DeliverySheet } from "@/components/quotations/delivery-sheet";
 import { formatDateTime } from "@/lib/admin/format";
 import { deliveryStatusName } from "@/lib/admin/labels";
 import { getActivities } from "@/lib/admin/queries";
+import { challanSerials } from "@/lib/admin/stock";
 import { requireStaff } from "@/lib/auth/session";
 import { loadDeliveryDoc } from "@/lib/deliveries/document";
 import { formatDay } from "@/lib/quotations/dates";
+import { serialKeys, stockWarnings } from "@/lib/stock/stock";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -52,14 +56,22 @@ export default function DeliveryPage(props: Props) {
 async function DeliveryView({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [d, activities, staff, sp] = await Promise.all([
+  const [d, lines, activities, staff, sp] = await Promise.all([
     loadDeliveryDoc(id),
+    challanSerials(id),
     getActivities("DELIVERY", id),
     requireStaff(),
     searchParams,
   ]);
   if (!d) notFound();
   const open = d.status === "DRAFT" || d.status === "DISPATCHED";
+  const left = d.status === "DISPATCHED" || d.status === "DELIVERED";
+  const warnings = d.status === "DRAFT" ? stockWarnings(lines) : [];
+  // Once the goods have left, serial numbers are filled in here
+  const followed = left ? lines.filter((l) => l.stock?.serials) : [];
+  const missing = followed.some(
+    (l) => serialKeys(l.serials).length < l.quantity,
+  );
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -95,6 +107,31 @@ async function DeliveryView({ params, searchParams }: Props) {
         <div className="min-w-0 space-y-6">
           <DeliverySheet d={d} />
 
+          {followed.length ? (
+            <Panel
+              id="serials"
+              title="Serial numbers"
+              icon={ScanLine}
+              description={
+                missing
+                  ? "Some are missing. Add them here; the challan and stock are updated."
+                  : "Correct a mistake here; the challan and stock are updated."
+              }
+            >
+              <ChallanSerialsForm
+                key={followed.map((l) => l.serials).join("|")}
+                deliveryId={d.id}
+                rows={followed.map((l) => ({
+                  id: l.id,
+                  name: l.name,
+                  quantity: l.quantity,
+                  serials: l.serials,
+                  pick: l.stock?.units ?? [],
+                }))}
+              />
+            </Panel>
+          ) : null}
+
           <Panel title="Notes and history" icon={History}>
             <NoteForm subject="DELIVERY" id={d.id} />
             <div className="mt-6 border-t pt-6">
@@ -103,10 +140,19 @@ async function DeliveryView({ params, searchParams }: Props) {
           </Panel>
         </div>
 
-        <div className="space-y-6 lg:sticky lg:top-6 lg:self-start">
+        <div className="space-y-6 lg:sticky lg:top-24 lg:self-start">
           {open ? (
             <Panel title="Status" icon={Truck}>
+              {warnings.length ? (
+                <div className="mb-4">
+                  <StockNotice
+                    title="Doesn't match the stock"
+                    items={warnings}
+                  />
+                </div>
+              ) : null}
               <DeliveryStatusTools
+                warnings={warnings}
                 id={d.id}
                 number={d.number}
                 status={d.status}

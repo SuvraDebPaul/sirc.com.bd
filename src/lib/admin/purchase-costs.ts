@@ -1,6 +1,6 @@
 // src/lib/admin/purchase-costs.ts
-// Keeps purchases in step with the payments applied to them, and works out what things
-// really cost. Not a "use server" file: callers check the session.
+// Keeps purchases in step with the payments applied to them and the supplier's credit notes,
+// and works out what things really cost. Not a "use server" file: callers check the session.
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import {
@@ -8,21 +8,37 @@ import {
   formatMoney,
   goodsCost,
   landedCosts,
+  round2,
 } from "@/lib/purchases/money";
 import { formatDay } from "@/lib/quotations/dates";
+import type { CreditGoods } from "../../../generated/prisma/enums";
+import type { Db } from "./stock-levels";
 
-/** Recounts what's been paid from the allocations. */
-export async function syncPurchases(ids: string[]) {
+/** Recounts what's paid and what the supplier credited. */
+export async function syncPurchases(ids: string[], db: Db = prisma) {
   for (const id of new Set(ids)) {
-    const sum = await prisma.supplierPaymentAllocation.aggregate({
-      where: { purchaseId: id },
-      _sum: { amount: true, amountTaka: true },
-    });
-    await prisma.purchase.update({
+    const [p, sum, notes] = await Promise.all([
+      db.purchase.findUnique({ where: { id }, select: { total: true } }),
+      db.supplierPaymentAllocation.aggregate({
+        where: { purchaseId: id },
+        _sum: { amount: true, amountTaka: true },
+      }),
+      db.creditNote.aggregate({
+        where: { purchaseId: id },
+        _sum: { total: true },
+      }),
+    ]);
+    if (!p) continue;
+    const paid = Number(sum._sum.amount ?? 0);
+    const credited = Number(notes._sum.total ?? 0);
+    await db.purchase.update({
       where: { id },
       data: {
-        amountPaid: sum._sum.amount ?? 0,
+        amountPaid: paid,
         paidTaka: sum._sum.amountTaka ?? 0,
+        credited,
+        creditClosed:
+          credited > 0 && round2(Number(p.total) - credited - paid) <= 0,
       },
     });
   }
@@ -31,6 +47,7 @@ export async function syncPurchases(ids: string[]) {
 /** Prisma select for landedLines(). */
 export const costSelect = {
   total: true,
+  credited: true,
   amountPaid: true,
   paidTaka: true,
   exchangeRate: true,
@@ -43,12 +60,14 @@ export const costSelect = {
       orderItemId: true,
       quantity: true,
       lineTotal: true,
+      creditItems: { select: { goods: true, quantity: true, amount: true } },
     },
   },
 } as const;
 
 type CostRow = {
   total: unknown;
+  credited: unknown;
   amountPaid: unknown;
   paidTaka: number;
   exchangeRate: unknown;
@@ -59,60 +78,108 @@ type CostRow = {
     orderItemId: string | null;
     quantity: number;
     lineTotal: unknown;
+    creditItems: { goods: CreditGoods; quantity: number; amount: unknown }[];
   }[];
 };
 
-/** A purchase's cost in taka, and each line's share of it. */
+/** Units of a purchase line that stayed: bought less sent back. */
+export const unitsKept = (i: {
+  quantity: number;
+  creditItems: { goods: CreditGoods; quantity: number }[];
+}) =>
+  i.quantity -
+  i.creditItems.reduce((n, c) => n + (c.goods === "BACK" ? c.quantity : 0), 0);
+
+/**
+ * A purchase's cost in taka, and each line's share of it. Goods sent back count as never
+ * bought, and a price credit lowers its line; import costs stay with the units that remain.
+ */
 export function landedLines(p: CostRow) {
   const goods = goodsCost({
     total: Number(p.total),
+    credited: Number(p.credited),
     amountPaid: Number(p.amountPaid),
     paidTaka: p.paidTaka,
     exchangeRate: Number(p.exchangeRate),
   });
   const extra = p.costs.reduce((n, c) => n + c.amount, 0);
-  const shares = landedCosts(
-    p.items.map((i) => ({
-      quantity: i.quantity,
-      lineTotal: Number(i.lineTotal),
-    })),
-    goods + extra,
-  );
+  const kept = p.items.map((i) => {
+    const quantity = Math.max(0, unitsKept(i));
+    const credited = i.creditItems.reduce((n, c) => n + Number(c.amount), 0);
+    return {
+      quantity,
+      lineTotal: quantity ? Math.max(0, Number(i.lineTotal) - credited) : 0,
+    };
+  });
+  const shares = landedCosts(kept, goods + extra);
   return {
     goods,
     extra,
     total: goods + extra,
+    /** Everything went back: what it still cost us belongs to no units. */
+    lost: kept.some((k) => k.quantity) ? 0 : goods + extra,
     lines: p.items.map((i, n) => ({
       id: i.id,
       productId: i.productId,
       orderItemId: i.orderItemId,
-      quantity: i.quantity,
+      quantity: kept[n].quantity,
       unit: shares[n].unit,
       total: shares[n].total,
     })),
   };
 }
 
-/** Average landed cost per unit of products bought for stock and received. */
-export async function stockCosts(productIds: string[]) {
+/**
+ * Average landed cost per unit of products bought for stock and received, with opening stock
+ * at the cost entered for it. `forDeals` also counts units bought for a sales order.
+ */
+export async function stockCosts(
+  productIds: string[],
+  forDeals = false,
+  db: Db = prisma,
+) {
   const ids = [...new Set(productIds)];
   if (!ids.length) return new Map<string, number>();
-  const rows = await prisma.purchase.findMany({
-    where: {
-      status: "RECEIVED",
-      items: { some: { productId: { in: ids }, orderItemId: null } },
-    },
-    select: costSelect,
-  });
+  const [rows, opening] = await Promise.all([
+    db.purchase.findMany({
+      where: {
+        status: "RECEIVED",
+        items: {
+          some: {
+            productId: { in: ids },
+            ...(forDeals ? {} : { orderItemId: null }),
+          },
+        },
+      },
+      select: costSelect,
+    }),
+    db.stockAdjustment.findMany({
+      where: {
+        productId: { in: ids },
+        quantity: { gt: 0 },
+        unitCost: { gt: 0 },
+      },
+      select: { productId: true, quantity: true, unitCost: true },
+    }),
+  ]);
+  const wanted = new Set(ids);
   const sums = new Map<string, { units: number; cost: number }>();
+  const add = (id: string, units: number, cost: number) => {
+    const s = sums.get(id) ?? { units: 0, cost: 0 };
+    s.units += units;
+    s.cost += cost;
+    sums.set(id, s);
+  };
   for (const p of rows)
-    for (const l of landedLines(p).lines) {
-      if (!l.productId || l.orderItemId || !ids.includes(l.productId)) continue;
-      const s = sums.get(l.productId) ?? { units: 0, cost: 0 };
-      s.units += l.quantity;
-      s.cost += l.total;
-      sums.set(l.productId, s);
-    }
+    for (const l of landedLines(p).lines)
+      if (
+        l.productId &&
+        wanted.has(l.productId) &&
+        (forDeals || !l.orderItemId)
+      )
+        add(l.productId, l.quantity, l.total);
+  for (const o of opening)
+    add(o.productId, o.quantity, o.quantity * (o.unitCost ?? 0));
   return new Map(
     [...sums].flatMap(([id, s]) => (s.units ? [[id, s.cost / s.units]] : [])),
   );
@@ -164,64 +231,150 @@ export async function lastPrices(productIds: string[]) {
   return out;
 }
 
+/** What each line of these sales orders cost us, by order. */
+export async function orderLineCosts(orderIds: string[], db: Db = prisma) {
+  const ids = [...new Set(orderIds)];
+  if (!ids.length) return new Map<string, OrderLineCost[]>();
+  const items = await db.orderItem.findMany({
+    where: { orderId: { in: ids } },
+    orderBy: { id: "asc" },
+    select: {
+      id: true,
+      orderId: true,
+      productId: true,
+      productName: true,
+      quantity: true,
+      lineTotal: true,
+    },
+  });
+  const [purchases, stock] = await Promise.all([
+    db.purchase.findMany({
+      where: {
+        status: { in: ["ORDERED", "RECEIVED"] },
+        items: { some: { orderItem: { orderId: { in: ids } } } },
+      },
+      select: costSelect,
+    }),
+    stockCosts(
+      items.flatMap((i) => (i.productId ? [i.productId] : [])),
+      false,
+      db,
+    ),
+  ]);
+  const bought = new Map<string, { quantity: number; unitCost: number }[]>();
+  for (const b of purchases.flatMap((p) => landedLines(p).lines))
+    if (b.orderItemId) {
+      const list = bought.get(b.orderItemId) ?? [];
+      list.push({ quantity: b.quantity, unitCost: b.unit });
+      bought.set(b.orderItemId, list);
+    }
+  const out = new Map<string, OrderLineCost[]>(ids.map((id) => [id, []]));
+  for (const i of items)
+    out.get(i.orderId)?.push({
+      id: i.id,
+      productId: i.productId,
+      name: i.productName,
+      quantity: i.quantity,
+      sold: i.lineTotal,
+      ...dealLineCost({
+        name: i.productName,
+        quantity: i.quantity,
+        bought: bought.get(i.id) ?? [],
+        stockCost: i.productId ? (stock.get(i.productId) ?? null) : null,
+      }),
+    });
+  return out;
+}
+
+type OrderLineCost = {
+  id: string;
+  productId: string | null;
+  name: string;
+  quantity: number;
+  sold: number;
+} & ReturnType<typeof dealLineCost>;
+
 /**
  * What one sales order earns: the sale without VAT and AIT, less what its items cost us and
  * what was spent on the deal.
  */
 export async function dealProfit(orderId: string) {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    select: {
-      total: true,
-      vatAmount: true,
-      aitAmount: true,
-      items: {
-        orderBy: { id: "asc" },
-        select: {
-          id: true,
-          productId: true,
-          productName: true,
-          quantity: true,
-          lineTotal: true,
+  const [order, costs, credits, invoices] = await Promise.all([
+    prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        total: true,
+        vatAmount: true,
+        aitAmount: true,
+        expenses: { select: { amount: true } },
+      },
+    }),
+    orderLineCosts([orderId]),
+    // Units taken off an invoice to be invoiced again don't change the deal
+    prisma.creditNoteItem.findMany({
+      where: {
+        goods: { in: ["BACK", "NONE"] },
+        creditNote: {
+          invoice: {
+            OR: [{ orderId }, { orderId: null, quotation: { orderId } }],
+          },
         },
       },
-      expenses: { select: { amount: true } },
-    },
-  });
-  if (!order) return null;
-  const itemIds = order.items.map((i) => i.id);
-  const [purchases, stock] = await Promise.all([
-    prisma.purchase.findMany({
-      where: {
-        status: { in: ["ORDERED", "RECEIVED"] },
-        items: { some: { orderItemId: { in: itemIds } } },
+      select: {
+        goods: true,
+        productId: true,
+        name: true,
+        quantity: true,
+        amount: true,
       },
-      select: costSelect,
     }),
-    stockCosts(order.items.flatMap((i) => (i.productId ? [i.productId] : []))),
+    prisma.invoice.findMany({
+      where: {
+        vatIncluded: { gt: 0 },
+        OR: [{ orderId }, { orderId: null, quotation: { orderId } }],
+      },
+      select: {
+        total: true,
+        vatAmount: true,
+        aitAmount: true,
+        vatIncluded: true,
+        creditNotes: { select: { net: true } },
+      },
+    }),
   ]);
-  const bought = purchases.flatMap((p) => landedLines(p).lines);
-  const lines = order.items.map((i) => ({
-    id: i.id,
-    name: i.productName,
-    quantity: i.quantity,
-    sold: i.lineTotal,
-    ...dealLineCost({
-      name: i.productName,
-      quantity: i.quantity,
-      bought: bought
-        .filter((b) => b.orderItemId === i.id)
-        .map((b) => ({ quantity: b.quantity, unitCost: b.unit })),
-      stockCost: i.productId ? (stock.get(i.productId) ?? null) : null,
-    }),
-  }));
-  const revenue = order.total - order.vatAmount - order.aitAmount;
-  const goods = lines.reduce((n, l) => n + l.cost, 0);
+  if (!order) return null;
+  // VAT that was inside the prices isn't ours
+  const inside = Math.round(
+    invoices.reduce((n, i) => {
+      const gross = i.total - i.vatAmount - i.aitAmount;
+      const back = i.creditNotes.reduce((m, c) => m + Number(c.net), 0);
+      return n + (gross > 0 ? (i.vatIncluded * (gross - back)) / gross : 0);
+    }, 0),
+  );
+  const lines = costs.get(orderId) ?? [];
+  const credited = credits.reduce((n, c) => n + Number(c.amount), 0);
+  const returned = Math.round(
+    credits.reduce((n, c) => {
+      const l =
+        c.goods === "BACK" &&
+        lines.find((l) =>
+          c.productId ? l.productId === c.productId : l.name === c.name,
+        );
+      return l && l.quantity > 0 ? n + (l.cost / l.quantity) * c.quantity : n;
+    }, 0),
+  );
+  const revenue =
+    order.total - order.vatAmount - order.aitAmount - credited - inside;
+  const goods = lines.reduce((n, l) => n + l.cost, 0) - returned;
   const expenses = order.expenses.reduce((n, e) => n + e.amount, 0);
   const profit = revenue - goods - expenses;
   return {
+    /** After credit notes. */
     revenue,
+    credited,
+    /** After taking back what returned goods cost. */
     goods,
+    returned,
     expenses,
     profit,
     margin: revenue > 0 ? (profit / revenue) * 100 : null,

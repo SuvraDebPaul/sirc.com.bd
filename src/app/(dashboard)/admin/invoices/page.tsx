@@ -24,7 +24,7 @@ import {
   invoiceStatusName,
 } from "@/lib/admin/labels";
 import { formatPrice } from "@/lib/catalog/format";
-import { daysBetween } from "@/lib/invoices/terms";
+import { daysBetween, invoiceDue } from "@/lib/invoices/terms";
 import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { cn } from "@/lib/utils";
 
@@ -151,8 +151,7 @@ async function InvoicesView({ searchParams }: Props) {
             {data.rows.map((r) => {
               const state = invoiceState(r.status, r.dueDate);
               const late = daysBetween(dayOf(r.dueDate), today);
-              const balance =
-                r.status === "VOID" ? 0 : Math.max(0, r.total - r.amountPaid);
+              const balance = invoiceDue(r);
               return (
                 <tr key={r.id} className="relative">
                   <td className="whitespace-nowrap text-muted-foreground">

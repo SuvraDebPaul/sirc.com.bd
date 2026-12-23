@@ -1,42 +1,50 @@
 // src/lib/admin/billing.ts
-// Keeps invoices in step with the payments applied to them. Not a "use server" file:
-// called by the invoice and payment actions after they change money.
+// Keeps invoices in step with the payments applied to them and their credit notes. Not a
+// "use server" file: called by the actions after they change money.
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { InvoiceStatus } from "../../../generated/prisma/enums";
+import type { Db } from "./stock-levels";
 
-/** What an invoice's status should be, given what's been paid. */
+/** What an invoice's status should be, given its total less credit notes and what's paid. */
 export function paidStatus(
   current: InvoiceStatus,
   total: number,
   paid: number,
 ): InvoiceStatus {
   if (current === "VOID") return "VOID";
+  if (current !== "DRAFT" && total <= 0) return "PAID";
   if (paid > 0 && paid >= total) return "PAID";
   if (paid > 0) return "PARTIALLY_PAID";
   return current === "DRAFT" ? "DRAFT" : "SENT";
 }
 
-/** Recounts amountPaid from the allocations and sets the status to match. */
-export async function syncInvoices(ids: string[]) {
+/** Recounts what's paid and credited, and sets the status to match. */
+export async function syncInvoices(ids: string[], db: Db = prisma) {
   for (const id of new Set(ids)) {
-    const [inv, sum] = await Promise.all([
-      prisma.invoice.findUnique({
+    const [inv, sum, notes] = await Promise.all([
+      db.invoice.findUnique({
         where: { id },
         select: { status: true, total: true },
       }),
-      prisma.paymentAllocation.aggregate({
+      db.paymentAllocation.aggregate({
         where: { invoiceId: id },
         _sum: { amount: true },
+      }),
+      db.creditNote.aggregate({
+        where: { invoiceId: id },
+        _sum: { total: true },
       }),
     ]);
     if (!inv) continue;
     const paid = sum._sum.amount ?? 0;
-    await prisma.invoice.update({
+    const credited = Number(notes._sum.total ?? 0);
+    await db.invoice.update({
       where: { id },
       data: {
         amountPaid: paid,
-        status: paidStatus(inv.status, inv.total, paid),
+        credited,
+        status: paidStatus(inv.status, inv.total - credited, paid),
       },
     });
   }
@@ -44,10 +52,10 @@ export async function syncInvoices(ids: string[]) {
 
 /** A customer's money position: unpaid invoices and advance not yet applied. */
 export async function customerBalance(customerId: string) {
-  const [open, received, applied] = await Promise.all([
+  const [open, received, applied, refunded] = await Promise.all([
     prisma.invoice.aggregate({
       where: { customerId, status: { in: ["SENT", "PARTIALLY_PAID"] } },
-      _sum: { total: true, amountPaid: true },
+      _sum: { total: true, credited: true, amountPaid: true },
     }),
     prisma.paymentReceived.aggregate({
       where: { customerId },
@@ -57,9 +65,19 @@ export async function customerBalance(customerId: string) {
       where: { payment: { customerId } },
       _sum: { amount: true },
     }),
+    prisma.refund.aggregate({
+      where: { customerId },
+      _sum: { amountTaka: true },
+    }),
   ]);
   return {
-    outstanding: (open._sum.total ?? 0) - (open._sum.amountPaid ?? 0),
-    unusedCredit: (received._sum.amount ?? 0) - (applied._sum.amount ?? 0),
+    outstanding:
+      (open._sum.total ?? 0) -
+      (open._sum.credited ?? 0) -
+      (open._sum.amountPaid ?? 0),
+    unusedCredit:
+      (received._sum.amount ?? 0) -
+      (applied._sum.amount ?? 0) -
+      (refunded._sum.amountTaka ?? 0),
   };
 }

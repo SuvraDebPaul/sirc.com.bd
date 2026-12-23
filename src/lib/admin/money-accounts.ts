@@ -10,7 +10,7 @@ export type MoneyAccountRow = {
   kind: MoneyAccountKind;
   details: string | null;
   isActive: boolean;
-  /** Payments in and out and expenses (used accounts can't be deleted). */
+  /** Payments, expenses, transfers and other movements (used accounts can't be deleted). */
   used: number;
 };
 
@@ -24,13 +24,20 @@ export async function listMoneyAccounts(): Promise<MoneyAccountRow[]> {
       details: true,
       isActive: true,
       _count: {
-        select: { payments: true, supplierPayments: true, expenses: true },
+        select: {
+          payments: true,
+          supplierPayments: true,
+          refunds: true,
+          expenses: true,
+          movesIn: true,
+          movesOut: true,
+        },
       },
     },
   });
   return rows.map(({ _count, ...r }) => ({
     ...r,
-    used: _count.payments + _count.supplierPayments + _count.expenses,
+    used: Object.values(_count).reduce((a, b) => a + b, 0),
   }));
 }
 

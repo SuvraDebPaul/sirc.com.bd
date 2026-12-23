@@ -1,0 +1,151 @@
+// prisma/schema/returns.prisma
+// Credit notes and refunds, both ways. A credit note lowers what an invoice (or a supplier's
+// bill) is owed; money already paid above that is taken off it and becomes an advance again.
+// A refund pays an advance back. So: goods come back → credit note → refund, or use the
+// advance on another invoice.
+
+enum PartyKind {
+  CUSTOMER
+  SUPPLIER
+}
+
+/// What happened to the goods on a credited line.
+enum CreditGoods {
+  /// Customer: back on our shelf. Supplier: sent back, or never came.
+  BACK
+  /// Customer only: off the invoice, stock unchanged. Never delivered, or to be invoiced again.
+  UNBILLED
+  /// Nothing moved: a price correction, or goods not worth taking back.
+  NONE
+}
+
+model CreditNote {
+  vatForms VatForm[]
+  id       String    @id @default(uuid(7))
+  /// CUSTOMER: ours, CN-0000001. SUPPLIER: our record of theirs, SC-0000001.
+  number   String    @unique
+  kind     PartyKind
+  date     DateTime  @db.Date
+
+  invoiceId  String?
+  invoice    Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  purchaseId String?
+  purchase   Purchase? @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+
+  /// Printed: "Goods returned", "Price corrected"…
+  reason    String
+  /// The supplier's own credit note number.
+  reference String?
+  /// Internal.
+  notes     String?
+
+  items CreditNoteItem[]
+
+  // In the invoice's or purchase's currency; whole taka for customers
+  currency  String  @default("BDT")
+  /// Without VAT and AIT.
+  net       Decimal @db.Decimal(14, 2)
+  vatAmount Decimal @default(0) @db.Decimal(14, 2)
+  aitAmount Decimal @default(0) @db.Decimal(14, 2)
+  total     Decimal @db.Decimal(14, 2)
+
+  /// Stock changes made with it. They stay (as plain returns) if the note is deleted.
+  stockChanges StockAdjustment[]
+
+  createdById String?
+  createdBy   Staff?  @relation("CreditNoteCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kind, date])
+  @@index([invoiceId])
+  @@index([purchaseId])
+  @@map("credit_notes")
+}
+
+model CreditNoteItem {
+  id             String        @id @default(uuid(7))
+  creditNoteId   String
+  creditNote     CreditNote    @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  position       Int
+  /// The line it credits; neither for delivery charges and rounding.
+  invoiceItemId  String?
+  invoiceItem    InvoiceItem?  @relation(fields: [invoiceItemId], references: [id], onDelete: SetNull)
+  purchaseItemId String?
+  purchaseItem   PurchaseItem? @relation(fields: [purchaseItemId], references: [id], onDelete: SetNull)
+  productId      String?
+  product        Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name           String
+  unit           String?
+  /// 0 when only the price is corrected.
+  quantity       Int
+  /// Without VAT and AIT.
+  amount         Decimal       @db.Decimal(14, 2)
+  goods          CreditGoods   @default(NONE)
+  serials        String?
+
+  @@index([creditNoteId])
+  @@index([invoiceItemId])
+  @@index([purchaseItemId])
+  @@index([productId])
+  @@map("credit_note_items")
+}
+
+/// Money paid back: to a customer, or by a supplier. Always out of an advance.
+model Refund {
+  id     String    @id @default(uuid(7))
+  /// CUSTOMER: RF-0000001. SUPPLIER: SR-0000001.
+  number String    @unique
+  kind   PartyKind
+  date   DateTime  @db.Date
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  supplierId String?
+  supplier   Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+
+  currency   String  @default("BDT")
+  amount     Decimal @db.Decimal(14, 2)
+  /// What left or reached our account, in taka.
+  amountTaka Int
+
+  mode      String
+  accountId String?
+  account   MoneyAccount? @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  reference String?
+  notes     String?
+
+  allocations RefundAllocation[]
+
+  recordedById String?
+  recordedBy   Staff?  @relation("RefundRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kind, date])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([accountId])
+  @@map("refunds")
+}
+
+/// The payments whose advance it used, oldest first.
+model RefundAllocation {
+  id                String           @id @default(uuid(7))
+  refundId          String
+  refund            Refund           @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  paymentId         String?
+  payment           PaymentReceived? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  supplierPaymentId String?
+  supplierPayment   SupplierPayment? @relation(fields: [supplierPaymentId], references: [id], onDelete: Restrict)
+  amount            Decimal          @db.Decimal(14, 2)
+  /// That part of the payment in taka, at what was paid then.
+  amountTaka        Int
+
+  @@index([refundId])
+  @@index([paymentId])
+  @@index([supplierPaymentId])
+  @@map("refund_allocations")
+}

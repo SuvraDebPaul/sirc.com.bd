@@ -92,7 +92,13 @@ export async function saveInvoice(
   if (v.id) {
     const current = await prisma.invoice.findUnique({
       where: { id: v.id },
-      select: { status: true, amountPaid: true, customerId: true },
+      select: {
+        status: true,
+        amountPaid: true,
+        credited: true,
+        customerId: true,
+        vatForms: { where: { cancelledAt: null }, select: { id: true } },
+      },
     });
     if (!current) return { error: "This invoice no longer exists." };
     if (current.status === "PAID" || current.status === "VOID")
@@ -101,6 +107,16 @@ export async function saveInvoice(
           current.status === "VOID"
             ? "Void invoices can't be changed. Make a copy instead."
             : "Paid invoices can't be changed. Remove the payment first.",
+      };
+    if (current.vatForms.length)
+      return {
+        error:
+          "This invoice has a Mushak 6.3, so it can't be changed. Make a credit note, or ask an admin to cancel the Mushak 6.3 first.",
+      };
+    if (current.credited > 0)
+      return {
+        error:
+          "This invoice has a credit note, so it can't be changed. Make another credit note, or a new invoice.",
       };
     if (totals.total < current.amountPaid)
       return {
@@ -296,10 +312,25 @@ export async function voidInvoice(id: string): Promise<AdminActionState> {
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const inv = await prisma.invoice.findUnique({
     where: { id },
-    select: { status: true, amountPaid: true },
+    select: {
+      status: true,
+      amountPaid: true,
+      credited: true,
+      vatForms: { where: { cancelledAt: null }, select: { id: true } },
+    },
   });
   if (!inv) return { error: "This invoice no longer exists." };
   if (inv.status === "VOID") return { ok: true };
+  if (inv.vatForms.length)
+    return {
+      error:
+        "This invoice has a Mushak 6.3. Make a credit note, or ask an admin to cancel the Mushak 6.3 first.",
+    };
+  if (inv.credited > 0)
+    return {
+      error:
+        "This invoice has a credit note, so it can't be voided. Credit the rest of it instead.",
+    };
   if (inv.amountPaid > 0)
     return {
       error:
@@ -332,6 +363,8 @@ export async function duplicateInvoice(id: string): Promise<AdminActionState> {
     sentAt: _sa,
     voidedAt: _v,
     amountPaid: _p,
+    credited: _cr,
+    vatIncluded: _vi,
     createdAt: _c,
     updatedAt: _u,
     createdById: _cb,
@@ -377,9 +410,17 @@ export async function deleteInvoice(id: string): Promise<AdminActionState> {
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const inv = await prisma.invoice.findUnique({
     where: { id },
-    select: { quotationId: true, _count: { select: { allocations: true } } },
+    select: {
+      quotationId: true,
+      _count: { select: { allocations: true, creditNotes: true } },
+      vatForms: { where: { cancelledAt: null }, select: { id: true } },
+    },
   });
   if (!inv) redirect("/admin/invoices");
+  if (inv.vatForms.length)
+    return { error: "This invoice has a Mushak 6.3. Cancel that first." };
+  if (inv._count.creditNotes)
+    return { error: "This invoice has a credit note. Delete that first." };
   if (inv._count.allocations)
     return {
       error: "Payments are applied to this invoice. Remove them first.",

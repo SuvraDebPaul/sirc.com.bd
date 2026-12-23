@@ -41,6 +41,10 @@ export type SettingsValues = {
   purchaseCounter: Counter;
   supplierPaymentCounter: Counter;
   expenseCounter: Counter;
+  creditNoteCounter: Counter;
+  supplierCreditCounter: Counter;
+  refundCounter: Counter;
+  supplierRefundCounter: Counter;
   quoteCounter: {
     prefix: string;
     next: number;
@@ -50,6 +54,8 @@ export type SettingsValues = {
   moneyAccounts: MoneyAccountRow[];
   /** Whether the server can send email (SMTP settings present). */
   mailReady: boolean;
+  /** Whether the server can be started by the morning schedule (CRON_SECRET present). */
+  cronReady: boolean;
   updatedAt: Date | null;
   updatedBy: string | null;
 };
@@ -73,8 +79,13 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
       purchaseCounter: await peekDocumentCounter("purchase"),
       supplierPaymentCounter: await peekDocumentCounter("supplierPayment"),
       expenseCounter: await peekDocumentCounter("expense"),
+      creditNoteCounter: await peekDocumentCounter("creditNote"),
+      supplierCreditCounter: await peekDocumentCounter("supplierCredit"),
+      refundCounter: await peekDocumentCounter("refund"),
+      supplierRefundCounter: await peekDocumentCounter("supplierRefund"),
       moneyAccounts: await listMoneyAccounts(),
       mailReady: mailConfigured(),
+      cronReady: Boolean(process.env.CRON_SECRET),
       updatedAt: null,
       updatedBy: null,
     };
@@ -102,8 +113,13 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
     purchaseCounter: await peekDocumentCounter("purchase"),
     supplierPaymentCounter: await peekDocumentCounter("supplierPayment"),
     expenseCounter: await peekDocumentCounter("expense"),
+    creditNoteCounter: await peekDocumentCounter("creditNote"),
+    supplierCreditCounter: await peekDocumentCounter("supplierCredit"),
+    refundCounter: await peekDocumentCounter("refund"),
+    supplierRefundCounter: await peekDocumentCounter("supplierRefund"),
     moneyAccounts: await listMoneyAccounts(),
     mailReady: mailConfigured(),
+    cronReady: Boolean(process.env.CRON_SECRET),
     updatedAt: row.updatedAt,
     updatedBy: editor?.name ?? null,
   };

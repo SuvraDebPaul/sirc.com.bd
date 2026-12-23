@@ -101,7 +101,7 @@ async function AccountView() {
             <ChangePasswordForm forced={false} />
           </Panel>
         </div>
-        <div className="space-y-6 lg:sticky lg:top-6">
+        <div className="space-y-6 lg:sticky lg:top-24">
           <Panel title="Signed-in devices" icon={MonitorSmartphone}>
             <SignOutOtherDevicesButton count={otherSessions} />
           </Panel>

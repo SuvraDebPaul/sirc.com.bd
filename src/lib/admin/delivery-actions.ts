@@ -1,7 +1,8 @@
 // src/lib/admin/delivery-actions.ts
 // Delivery challans against a sales order. Staff create, edit (until delivered), dispatch,
 // mark delivered and cancel; only admins delete. Quantities can never exceed what's left
-// on the order, and the order's status follows its challans (see fulfilment.ts).
+// on the order, and the order's status follows its challans (see fulfilment.ts). Dispatching
+// takes the goods out of stock; too little stock is only a warning, on the page.
 "use server";
 
 import { refresh } from "next/cache";
@@ -19,8 +20,10 @@ import { logActivity } from "./activity-log";
 import { type DocSaveState, dayField, parsePayload } from "./document-input";
 import { orderLines, syncOrderFromDeliveries } from "./fulfilment";
 import { nextDocumentNumber } from "./numbering";
+import { claimSerials, releaseSerials, StockProblem } from "./stock-serials";
 
 const idSchema = z.string().uuid();
+const TX = { maxWait: 10_000, timeout: 20_000 };
 
 const saveSchema = z.object({
   id: z.string().uuid().nullable(),
@@ -79,7 +82,12 @@ export async function saveDelivery(
   const existing = v.id
     ? await prisma.delivery.findUnique({
         where: { id: v.id },
-        select: { status: true, orderId: true, number: true },
+        select: {
+          status: true,
+          orderId: true,
+          number: true,
+          items: { select: { productId: true, serials: true } },
+        },
       })
     : null;
   if (v.id && !existing) return { error: "This challan no longer exists." };
@@ -160,21 +168,32 @@ export async function saveDelivery(
   const dispatchNow = v.dispatch && (!existing || existing.status === "DRAFT");
 
   let saved: { id: string; number: string } | null = null;
+  const serialProblem = (e: StockProblem): DocSaveState => ({
+    error: "Please fix the highlighted fields.",
+    fieldErrors: { lines: e.message },
+  });
   if (existing && v.id) {
-    await prisma.$transaction([
-      prisma.deliveryItem.deleteMany({ where: { deliveryId: v.id } }),
-      prisma.delivery.update({
-        where: { id: v.id },
-        data: {
-          ...data,
-          ...(dispatchNow
-            ? { status: "DISPATCHED", dispatchedAt: new Date() }
-            : {}),
-          items: { create: items },
-        },
-      }),
-    ]);
-    saved = { id: v.id, number: existing.number };
+    const id = v.id;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.deliveryItem.deleteMany({ where: { deliveryId: id } });
+        await tx.delivery.update({
+          where: { id },
+          data: {
+            ...data,
+            ...(dispatchNow
+              ? { status: "DISPATCHED", dispatchedAt: new Date() }
+              : {}),
+            items: { create: items },
+          },
+        });
+        await claimSerials(tx, id, items, existing.items);
+      }, TX);
+    } catch (e) {
+      if (e instanceof StockProblem) return serialProblem(e);
+      throw e;
+    }
+    saved = { id, number: existing.number };
     await logActivity(
       "DELIVERY",
       v.id,
@@ -185,21 +204,27 @@ export async function saveDelivery(
   } else {
     for (let attempt = 0; attempt < 3 && !saved; attempt++) {
       try {
-        saved = await prisma.delivery.create({
-          select: { id: true, number: true },
-          data: {
-            ...data,
-            number: await nextDocumentNumber("delivery"),
-            orderId: order.id,
-            customerId: order.customerId,
-            createdById: staff.id,
-            ...(dispatchNow
-              ? { status: "DISPATCHED", dispatchedAt: new Date() }
-              : {}),
-            items: { create: items },
-          },
-        });
+        const number = await nextDocumentNumber("delivery");
+        saved = await prisma.$transaction(async (tx) => {
+          const made = await tx.delivery.create({
+            select: { id: true, number: true },
+            data: {
+              ...data,
+              number,
+              orderId: order.id,
+              customerId: order.customerId,
+              createdById: staff.id,
+              ...(dispatchNow
+                ? { status: "DISPATCHED", dispatchedAt: new Date() }
+                : {}),
+              items: { create: items },
+            },
+          });
+          await claimSerials(tx, made.id, items);
+          return made;
+        }, TX);
       } catch (e) {
+        if (e instanceof StockProblem) return serialProblem(e);
         if (!isUniqueClash(e)) throw e;
       }
     }
@@ -321,10 +346,10 @@ export async function cancelDelivery(id: string): Promise<AdminActionState> {
   if (!d) return { error: "This challan no longer exists." };
   if (d.status !== "DRAFT" && d.status !== "DISPATCHED")
     return { error: "A delivered challan can't be cancelled." };
-  await prisma.delivery.update({
-    where: { id },
-    data: { status: "CANCELLED" },
-  });
+  await prisma.$transaction(async (tx) => {
+    await tx.delivery.update({ where: { id }, data: { status: "CANCELLED" } });
+    await releaseSerials(tx, id);
+  }, TX);
   await logActivity("DELIVERY", id, staff.id, "status", "Cancelled");
   await logActivity(
     "ORDER",
@@ -347,7 +372,10 @@ export async function deleteDelivery(id: string): Promise<AdminActionState> {
   const staff = await requireAdmin();
   const d = await load(id);
   if (!d) return { error: "This challan no longer exists." };
-  await prisma.delivery.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    await releaseSerials(tx, id);
+    await tx.delivery.delete({ where: { id } });
+  }, TX);
   await logActivity(
     "ORDER",
     d.orderId,

@@ -4,6 +4,7 @@ import "server-only";
 import { requireStaff } from "@/lib/auth/session";
 import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
+import { unusedOf } from "@/lib/payments/unused";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
 import { customerBalance } from "./billing";
@@ -124,27 +125,38 @@ export async function listCustomers(params: {
 
 const poInvoices = {
   where: { status: { not: "VOID" } },
-  select: { id: true, total: true, amountPaid: true },
+  select: { id: true, total: true, credited: true, amountPaid: true },
 } as const satisfies Prisma.Quotation$invoicesArgs;
+
+type PoInvoice = {
+  id: string;
+  total: number;
+  credited: number;
+  amountPaid: number;
+};
 
 type PoRow = {
   id: string;
   number: string;
   date: Date;
   fileName: string | null;
-  payments: { amount: number; allocations: { amount: number }[] }[];
+  payments: {
+    amount: number;
+    allocations: { amount: number }[];
+    refunds: { amount: unknown }[];
+  }[];
   quotation: {
     id: string;
     number: string;
     total: number;
-    invoices: { id: string; total: number; amountPaid: number }[];
+    invoices: PoInvoice[];
     order: {
       id: string;
       number: string;
       total: number;
       items: { quantity: number }[];
       deliveries: { items: { quantity: number }[] }[];
-      invoices: { id: string; total: number; amountPaid: number }[];
+      invoices: PoInvoice[];
     } | null;
   };
 };
@@ -161,11 +173,9 @@ export function poProgress(po: PoRow) {
     ).values(),
   ];
   const total = q.order?.total ?? q.total;
-  const advance = payments.reduce(
-    (n, p) => n + p.amount - p.allocations.reduce((m, a) => m + a.amount, 0),
-    0,
-  );
+  const advance = payments.reduce((n, p) => n + unusedOf(p), 0);
   const invoiced = invoices.reduce((n, i) => n + i.total, 0);
+  const credited = invoices.reduce((n, i) => n + i.credited, 0);
   const received = invoices.reduce((n, i) => n + i.amountPaid, 0) + advance;
   return {
     ...rest,
@@ -176,7 +186,7 @@ export function poProgress(po: PoRow) {
     delivered: units(q.order?.deliveries.flatMap((d) => d.items) ?? []),
     invoiced,
     received,
-    due: Math.max(0, Math.max(total, invoiced) - received),
+    due: Math.max(0, Math.max(total, invoiced) - credited - received),
   };
 }
 
@@ -227,7 +237,11 @@ export async function getCustomer(id: string) {
         select: {
           ...poSelect.select,
           payments: {
-            select: { amount: true, allocations: { select: { amount: true } } },
+            select: {
+              amount: true,
+              allocations: { select: { amount: true } },
+              refunds: { select: { amount: true } },
+            },
           },
           quotation: {
             select: {
@@ -274,6 +288,7 @@ export async function getCustomer(id: string) {
           invoiceDate: true,
           dueDate: true,
           total: true,
+          credited: true,
           amountPaid: true,
         },
       },

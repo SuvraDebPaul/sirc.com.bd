@@ -130,7 +130,7 @@ function Section({
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className={cn(card, "scroll-mt-6 overflow-hidden")}
+      className={cn(card, "scroll-mt-24 overflow-hidden")}
     >
       <header className="flex items-start gap-3 border-b bg-muted/20 px-5 py-4 sm:px-6">
         <span
@@ -387,7 +387,7 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
-      <aside className="min-w-0 space-y-4 lg:sticky lg:top-6">
+      <aside className="min-w-0 space-y-4 lg:sticky lg:top-24">
         <SectionNav active={active} />
         {savedAt ? (
           <p className="hidden rounded-2xl border border-dashed px-4 py-3 text-xs leading-relaxed text-muted-foreground lg:block">
@@ -681,6 +681,40 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
               className={area}
             />
           </Field>
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+            <Field
+              id={id("reminderEmails")}
+              label="Morning to-do email"
+              error={errors.reminderEmails}
+              hint={
+                values.cronReady
+                  ? "Each address gets the to-do list between 8 and 9 every morning, when something is waiting. It shows customer names and amounts. Leave empty to switch it off."
+                  : "Not running yet: add a CRON_SECRET variable on the server (see .env.example), then publish. Until then an admin can send the list from the To do page."
+              }
+            >
+              <textarea
+                id={id("reminderEmails")}
+                name="reminderEmails"
+                rows={3}
+                defaultValue={values.sales.reminderEmails.join("\n")}
+                placeholder="sales@sirc.com.bd"
+                aria-invalid={Boolean(errors.reminderEmails)}
+                className={area}
+              />
+            </Field>
+            {text(
+              "reminderDays",
+              "Chase after",
+              String(values.sales.reminderDays),
+              {
+                inputMode: "numeric",
+                maxLength: 2,
+                autoComplete: "off",
+                icon: CalendarDays,
+                hint: "Days without an answer before a quotation or lead is on the to-do list.",
+              },
+            )}
+          </div>
           <div className="grid gap-4 sm:grid-cols-3">
             {text(
               "quoteValidDays",
@@ -941,6 +975,30 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
                 "Expense numbers",
                 values.expenseCounter,
                 "Every expense gets the next one.",
+              ],
+              [
+                "creditNote",
+                "Credit note numbers",
+                values.creditNoteCounter,
+                "Every credit note to a customer gets the next one.",
+              ],
+              [
+                "supplierCredit",
+                "Supplier credit numbers",
+                values.supplierCreditCounter,
+                "Our own number for each credit note a supplier gives us.",
+              ],
+              [
+                "refund",
+                "Refund numbers",
+                values.refundCounter,
+                "Every refund to a customer gets the next one.",
+              ],
+              [
+                "supplierRefund",
+                "Supplier refund numbers",
+                values.supplierRefundCounter,
+                "Every refund from a supplier gets the next one.",
               ],
             ] as const
           ).map(([p, title, counter, nextHint]) => (

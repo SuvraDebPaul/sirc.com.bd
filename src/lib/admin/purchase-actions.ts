@@ -41,6 +41,7 @@ import { purchaseStatusName } from "./labels";
 import { nextDocumentNumber } from "./numbering";
 import { lastPrices } from "./purchase-costs";
 import { lastRate, linesToBuy, orderLabel } from "./purchases";
+import { dropPurchaseSerials } from "./stock-serials";
 
 const idSchema = z.string().uuid();
 const amount = z.coerce.number().min(0).max(999_999_999).transform(round2);
@@ -141,6 +142,7 @@ export async function savePurchase(
           supplierId: true,
           currency: true,
           amountPaid: true,
+          credited: true,
           total: true,
         },
       })
@@ -148,6 +150,11 @@ export async function savePurchase(
   if (v.id && !current) return { error: "This purchase no longer exists." };
   if (current?.status === "CANCELLED")
     return { error: "Reopen this purchase before changing it." };
+  if (Number(current?.credited))
+    return {
+      error:
+        "This purchase has a credit note from the supplier, so it can't be changed. Record another credit note instead.",
+    };
   const paid = Number(current?.amountPaid ?? 0);
   if (current && paid > 0) {
     if (current.supplierId !== v.supplierId || current.currency !== v.currency)
@@ -215,22 +222,38 @@ export async function savePurchase(
   };
 
   if (v.id && current) {
-    await prisma.$transaction([
-      prisma.purchaseItem.deleteMany({ where: { purchaseId: v.id } }),
-      prisma.purchase.update({
-        where: { id: v.id },
-        data: { ...data, items: { create: items } },
-      }),
-    ]);
+    const id = v.id;
+    const dropped = await prisma.$transaction(
+      async (tx) => {
+        await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
+        await tx.purchase.update({
+          where: { id },
+          data: { ...data, items: { create: items } },
+        });
+        return dropPurchaseSerials(
+          tx,
+          id,
+          items.flatMap((i) => (i.productId ? [i.productId] : [])),
+        );
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
     const was = Number(current.total);
     await logActivity(
       "PURCHASE",
       v.id,
       staff.id,
       "edited",
-      was === totals.total
-        ? "Edited"
-        : `Edited: total ${formatMoney(was, current.currency)} → ${formatMoney(totals.total, v.currency)}`,
+      [
+        was === totals.total
+          ? "Edited"
+          : `Edited: total ${formatMoney(was, current.currency)} → ${formatMoney(totals.total, v.currency)}`,
+        dropped
+          ? `${dropped} serial number${dropped === 1 ? "" : "s"} removed with their items`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("; "),
     );
     redirect(`/admin/purchases/${v.id}?saved=1`);
   }
@@ -295,12 +318,20 @@ export async function setPurchaseStatus(
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const p = await prisma.purchase.findUnique({
     where: { id },
-    select: { status: true, _count: { select: { allocations: true } } },
+    select: {
+      status: true,
+      _count: { select: { allocations: true, creditNotes: true } },
+    },
   });
   if (!p) return { error: "This purchase no longer exists." };
   if (!nextStatuses[p.status].includes(to))
     return {
       error: `A purchase that is ${purchaseStatusName[p.status].toLowerCase()} can't be moved there. Reload to see it.`,
+    };
+  if (p._count.creditNotes)
+    return {
+      error:
+        "The supplier's credit note is for goods that arrived. An admin has to delete it first.",
     };
   if ((to === "CANCELLED" || to === "DRAFT") && p._count.allocations)
     return {
@@ -450,21 +481,22 @@ export async function deletePurchase(id: string): Promise<AdminActionState> {
     where: { id },
     select: {
       billFilePublicId: true,
-      _count: { select: { allocations: true, costs: true } },
+      _count: { select: { allocations: true, costs: true, creditNotes: true } },
     },
   });
   if (!p) redirect("/admin/purchases");
-  if (p._count.allocations || p._count.costs)
+  if (p._count.allocations || p._count.costs || p._count.creditNotes)
     return {
       error:
-        "Payments or import costs are recorded on this purchase, so it can't be deleted. Cancel it instead.",
+        "Payments, import costs or credit notes are recorded on this purchase, so it can't be deleted. Cancel it instead.",
     };
-  await prisma.$transaction([
-    prisma.activity.deleteMany({
+  await prisma.$transaction(async (tx) => {
+    await tx.activity.deleteMany({
       where: { subjectType: "PURCHASE", subjectId: id },
-    }),
-    prisma.purchase.delete({ where: { id } }),
-  ]);
+    });
+    await dropPurchaseSerials(tx, id);
+    await tx.purchase.delete({ where: { id } });
+  });
   if (p.billFilePublicId) await destroyPrivateFile(p.billFilePublicId);
   redirect("/admin/purchases?deleted=1");
 }

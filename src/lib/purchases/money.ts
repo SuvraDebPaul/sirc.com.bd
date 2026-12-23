@@ -71,17 +71,28 @@ export function purchaseTotals(
   };
 }
 
+/** Still to pay on a purchase, in its currency: after credit notes and payments. */
+export const purchaseDue = (p: {
+  total: unknown;
+  credited: unknown;
+  amountPaid: unknown;
+}) => round2(Number(p.total) - Number(p.credited) - Number(p.amountPaid));
+
 /**
  * What the supplier's bill costs in taka: the paid part at the taka that left our account,
- * the rest at the purchase's exchange rate.
+ * the rest at the purchase's exchange rate. Less what the supplier credited.
  */
 export const goodsCost = (p: {
   total: number;
+  credited: number;
   amountPaid: number;
   paidTaka: number;
   exchangeRate: number;
 }) =>
-  Math.round(p.paidTaka + Math.max(0, p.total - p.amountPaid) * p.exchangeRate);
+  Math.round(
+    p.paidTaka +
+      Math.max(0, p.total - p.credited - p.amountPaid) * p.exchangeRate,
+  );
 
 /**
  * The real cost of each line in taka: the bill (with its discount, freight and VAT) plus the

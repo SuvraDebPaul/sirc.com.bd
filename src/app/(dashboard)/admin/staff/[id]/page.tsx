@@ -117,7 +117,7 @@ async function StaffMemberView({ params }: Props) {
           </Panel>
         </div>
 
-        <div className="space-y-6 lg:sticky lg:top-6">
+        <div className="space-y-6 lg:sticky lg:top-24">
           {self ? (
             <Panel title="Your own account">
               <p className="text-sm leading-relaxed text-muted-foreground">

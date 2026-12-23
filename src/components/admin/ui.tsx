@@ -146,7 +146,7 @@ export function Panel({
   return (
     <section
       id={id}
-      className={cn(card, "overflow-hidden scroll-mt-6", className)}
+      className={cn(card, "overflow-hidden scroll-mt-24", className)}
     >
       {title ? (
         <div className={cn(cardHeader, "rounded-t-2xl")}>

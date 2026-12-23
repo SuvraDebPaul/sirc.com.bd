@@ -8,7 +8,8 @@ import { getStaffBadge, requireStaff } from "@/lib/auth/session";
 import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
-import { dhakaToday } from "@/lib/quotations/dates";
+import { addDays, dhakaToday } from "@/lib/quotations/dates";
+import { quotationResults } from "@/lib/reports/outlook";
 import type {
   ActivitySubject,
   LeadStatus,
@@ -317,8 +318,9 @@ async function getDailyActivity(today: Date) {
   });
 }
 
-/** Catalogue numbers that need attention, for the overview. */
-async function getCatalogueHealth() {
+/** Catalogue numbers that need attention, for the top of the products page. */
+export async function getCatalogueHealth() {
+  await requireStaff();
   const [byStatus, noPhoto, outOfStock, noBrand, onRequest] = await Promise.all(
     [
       prisma.product.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -384,6 +386,7 @@ export const getNavCounts = cache(async () => {
         status: { in: ["ORDERED", "RECEIVED"] },
         dueDate: { lt: new Date(`${dhakaToday()}T00:00:00Z`) },
         amountPaid: { lt: prisma.purchase.fields.total },
+        creditClosed: false,
       },
     }),
   ]);
@@ -400,28 +403,52 @@ export const getNavCounts = cache(async () => {
 
 export type NavCounts = Awaited<ReturnType<typeof getNavCounts>>;
 
+/** How far back the overview looks for how quotations ended. */
+const RESULT_DAYS = 180;
+
+/** The overview for everyone: the deals in hand by stage, how quotations end, the latest records. */
 export async function getOverview() {
   const staff = await requireStaff();
-  const { today, month } = dhakaStarts();
-
+  const { today } = dhakaStarts();
+  // Money figures are for admins only
+  const admin = staff.role === "ADMIN";
+  const day = dhakaToday();
+  const resultsFrom = new Date(`${addDays(day, -RESULT_DAYS)}T00:00:00Z`);
   const [
-    newLeads,
-    pendingOrders,
+    leads,
+    quotations,
+    orders,
     toShip,
-    ordersToday,
-    leadsToday,
+    onTheWay,
+    invoices,
     recentOrders,
     recentLeads,
-    revenue,
+    daily,
+    quoted,
   ] = await Promise.all([
-    prisma.quoteRequest.count({ where: { status: "NEW" } }),
-    prisma.order.count({ where: { status: "PENDING" } }),
+    prisma.quoteRequest.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.quotation.groupBy({
+      by: ["status"],
+      where: { status: { in: ["SENT", "ACCEPTED"] }, orderId: null },
+      _count: { _all: true },
+      _sum: { total: true },
+    }),
+    prisma.order.groupBy({
+      by: ["status"],
+      where: { status: { in: ["PENDING", "CONFIRMED", "SHIPPED"] } },
+      _count: { _all: true },
+      _sum: { total: true },
+    }),
     prisma.order.count({ where: { status: "CONFIRMED" } }),
-    prisma.order.count({ where: { createdAt: { gte: today } } }),
-    prisma.quoteRequest.count({ where: { createdAt: { gte: today } } }),
+    prisma.delivery.count({ where: { status: "DISPATCHED" } }),
+    prisma.invoice.aggregate({
+      where: { status: { in: ["SENT", "PARTIALLY_PAID"] } },
+      _count: { _all: true },
+      _sum: { total: true, amountPaid: true, credited: true },
+    }),
     prisma.order.findMany({
       orderBy: { createdAt: "desc" },
-      take: 6,
+      take: 5,
       select: {
         id: true,
         number: true,
@@ -433,7 +460,7 @@ export async function getOverview() {
     }),
     prisma.quoteRequest.findMany({
       orderBy: { createdAt: "desc" },
-      take: 6,
+      take: 5,
       select: {
         id: true,
         reference: true,
@@ -443,46 +470,61 @@ export async function getOverview() {
         createdAt: true,
       },
     }),
-    // Money figures are for admins only
-    staff.role === "ADMIN"
-      ? prisma.order.aggregate({
-          where: { status: "DELIVERED", createdAt: { gte: month } },
-          _sum: { total: true },
-          _count: true,
-        })
-      : null,
-  ]);
-
-  const [daily, orderGroups, leadGroups, catalogue] = await Promise.all([
     getDailyActivity(today),
-    prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.quoteRequest.groupBy({ by: ["status"], _count: { _all: true } }),
-    getCatalogueHealth(),
+    prisma.quotation.findMany({
+      where: { status: { not: "DRAFT" }, quoteDate: { gte: resultsFrom } },
+      select: {
+        status: true,
+        total: true,
+        quoteDate: true,
+        sentAt: true,
+        acceptedAt: true,
+        declinedAt: true,
+        validUntil: true,
+      },
+    }),
   ]);
-  const orderCount = new Map(orderGroups.map((g) => [g.status, g._count._all]));
-  const leadCount = new Map(leadGroups.map((g) => [g.status, g._count._all]));
-
+  const leadsIn = (status: LeadStatus) =>
+    leads.find((l) => l.status === status)?._count._all ?? 0;
+  const sent = quotations.find((q) => q.status === "SENT");
+  const sum = invoices._sum;
   return {
     staff,
     daily,
-    ordersByStatus: orderStatuses.map((status) => ({
-      status,
-      count: orderCount.get(status) ?? 0,
-    })),
-    leadsByStatus: leadStatuses.map((status) => ({
-      status,
-      count: leadCount.get(status) ?? 0,
-    })),
-    catalogue,
-    newLeads,
-    pendingOrders,
-    toShip,
-    ordersToday,
-    leadsToday,
+    results: quotationResults(
+      quoted.flatMap((q) =>
+        q.status === "DRAFT"
+          ? []
+          : {
+              status: q.status,
+              total: admin ? q.total : 0,
+              sentAt: q.sentAt ?? q.quoteDate,
+              answeredAt: q.status === "DECLINED" ? q.declinedAt : q.acceptedAt,
+              validUntil: q.validUntil.toISOString().slice(0, 10),
+            },
+      ),
+      day,
+    ),
     recentOrders,
     recentLeads,
-    revenue: revenue
-      ? { total: revenue._sum.total ?? 0, orders: revenue._count }
-      : null,
+    pipeline: {
+      leads: leadsIn("NEW") + leadsIn("CONTACTED"),
+      newLeads: leadsIn("NEW"),
+      quotations: sent?._count._all ?? 0,
+      quoted: admin ? (sent?._sum.total ?? 0) : null,
+      accepted:
+        quotations.find((q) => q.status === "ACCEPTED")?._count._all ?? 0,
+      orders: orders.reduce((n, o) => n + o._count._all, 0),
+      ordered: admin
+        ? orders.reduce((n, o) => n + (o._sum.total ?? 0), 0)
+        : null,
+      pending: orders.find((o) => o.status === "PENDING")?._count._all ?? 0,
+      toShip,
+      onTheWay,
+      invoices: invoices._count._all,
+      unpaid: admin
+        ? (sum.total ?? 0) - (sum.amountPaid ?? 0) - (sum.credited ?? 0)
+        : null,
+    },
   };
 }

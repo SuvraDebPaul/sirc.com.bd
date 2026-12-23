@@ -6,6 +6,8 @@
 // what to do next. Website orders (no lead or quotation) only have the last four steps.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
+import { invoiceDue } from "@/lib/invoices/terms";
+import { unusedOf } from "@/lib/payments/unused";
 import { prisma } from "@/lib/prisma";
 import { formatDay } from "@/lib/quotations/dates";
 import type {
@@ -152,6 +154,7 @@ export async function getDealFlow(
                 number: true,
                 amount: true,
                 allocations: { select: { amount: true } },
+                refunds: { select: { amount: true } },
               },
             },
           },
@@ -200,7 +203,18 @@ export async function getDealFlow(
         status: true,
         dueDate: true,
         total: true,
+        credited: true,
         amountPaid: true,
+        creditNotes: {
+          orderBy: { number: "asc" },
+          select: {
+            id: true,
+            number: true,
+            total: true,
+            net: true,
+            items: { select: { goods: true, amount: true } },
+          },
+        },
         allocations: {
           select: {
             amount: true,
@@ -226,10 +240,21 @@ export async function getDealFlow(
       .filter((d) => states.includes(d.status))
       .reduce((n, d) => n + d.items.reduce((m, i) => m + i.quantity, 0), 0);
   const delivered = units(["DELIVERED"]);
-  const invoiced = liveInvoices.reduce((n, i) => n + i.total, 0);
+  // Taken off an invoice to be invoiced again
+  const toInvoiceAgain = (i: (typeof liveInvoices)[number]) =>
+    i.creditNotes.reduce((n, c) => {
+      const part = c.items.reduce(
+        (m, l) => m + (l.goods === "UNBILLED" ? Number(l.amount) : 0),
+        0,
+      );
+      return n + (Number(c.net) ? (Number(c.total) * part) / Number(c.net) : 0);
+    }, 0);
+  const invoiced = Math.round(
+    liveInvoices.reduce((n, i) => n + i.total - toInvoiceAgain(i), 0),
+  );
   const orderTotal = liveOrders.reduce((n, o) => n + o.total, 0);
   const paid = liveInvoices.reduce((n, i) => n + i.amountPaid, 0);
-  const due = invoiced - paid;
+  const due = liveInvoices.reduce((n, i) => n + invoiceDue(i), 0);
   const pos = quotations.flatMap((q) =>
     q.customerPo ? [{ ...q.customerPo, quotationId: q.id }] : [],
   );
@@ -239,7 +264,7 @@ export async function getDealFlow(
     .map((p) => ({
       id: p.id,
       number: p.number,
-      amount: p.amount - p.allocations.reduce((n, a) => n + a.amount, 0),
+      amount: unusedOf(p),
     }))
     .filter((p) => p.amount > 0);
   const advance = advances.reduce((n, p) => n + p.amount, 0);
@@ -388,17 +413,28 @@ export async function getDealFlow(
       : liveOrders.length
         ? "Not invoiced yet"
         : "After the order",
-    docs: invoices.map((i) => {
+    docs: invoices.flatMap((i): FlowDoc[] => {
       const st = invoiceState(i.status as InvoiceStatus, i.dueDate);
-      return {
-        id: i.id,
-        number: i.number,
-        href: `/admin/invoices/${i.id}`,
-        status: st,
-        statusLabel: invoiceStatusName[st],
-        detail: money(i.total),
-        current: is("invoice", i.id),
-      };
+      return [
+        {
+          id: i.id,
+          number: i.number,
+          href: `/admin/invoices/${i.id}`,
+          status: st,
+          statusLabel: invoiceStatusName[st],
+          detail: money(i.total),
+          current: is("invoice", i.id),
+        },
+        ...i.creditNotes.map((c) => ({
+          id: c.id,
+          number: c.number,
+          href: `/admin/credit-notes/${c.id}`,
+          status: "VOID" as const,
+          statusLabel: "Credit note",
+          detail: `−${money(Number(c.total))}`,
+          current: false,
+        })),
+      ];
     }),
   };
 
@@ -509,9 +545,9 @@ export async function getDealFlow(
       primary: !actions.some((a) => a.primary),
     });
   const unpaid = liveInvoices.find(
-    (i) => i.status !== "DRAFT" && i.total > i.amountPaid,
+    (i) => i.status !== "DRAFT" && invoiceDue(i) > 0,
   );
-  if (advances.length && liveInvoices.some((i) => i.total > i.amountPaid))
+  if (advances.length && liveInvoices.some((i) => invoiceDue(i) > 0))
     actions.push({
       label: `Apply advance ${advances[0].number} to the invoice`,
       href: `/admin/payments/${advances[0].id}/edit`,

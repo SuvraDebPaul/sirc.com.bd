@@ -1,0 +1,81 @@
+// prisma/schema/stock.prisma
+// Stock on hand isn't stored: it's what was received on purchases, plus or minus the changes
+// recorded here, less what left on delivery challans (see lib/admin/stock-levels.ts). The
+// website's availability (Product.stockStatus, stockQty) is separate and set by hand.
+
+enum StockReason {
+  /// Counted on the shelf; the quantity is the difference from what the system had.
+  COUNT
+  /// A customer sent it back.
+  RETURN
+  SUPPLIER_RETURN
+  DAMAGED
+  LOST
+  /// Used in our own work or kept as a demo.
+  OWN_USE
+}
+
+/// A change to stock that isn't a purchase or a delivery. Never edited: a mistake is put right
+/// with another count.
+model StockAdjustment {
+  id           String      @id @default(uuid(7))
+  productId    String
+  product      Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  reason       StockReason
+  date         DateTime    @db.Date
+  /// Units added (+) or taken out (−). 0 for a count that agreed.
+  quantity     Int
+  /// What one added unit cost, in taka (opening stock), for the average cost.
+  unitCost     Int?
+  /// The serial numbers it was about, one per line.
+  serials      String?
+  notes        String?
+  /// The credit note it came with.
+  creditNoteId String?
+  creditNote   CreditNote? @relation(fields: [creditNoteId], references: [id], onDelete: SetNull)
+
+  unitsAdded   StockSerial[] @relation("SerialAdded")
+  unitsRemoved StockSerial[] @relation("SerialRemoved")
+
+  staffId String?
+  staff   Staff?  @relation("StockAdjuster", fields: [staffId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([productId, date])
+  @@index([creditNoteId])
+  @@map("stock_adjustments")
+}
+
+/// One unit of a product that has serial numbers, and where it is now: on a challan
+/// (deliveryId), taken out (removedById), else in stock once its purchase is received.
+model StockSerial {
+  id        String  @id @default(uuid(7))
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// Upper case, single spaces (serialKey).
+  serial    String
+
+  // Where it came from. Neither: it was first seen on a challan.
+  purchaseId String?
+  purchase   Purchase?        @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  addedById  String?
+  addedBy    StockAdjustment? @relation("SerialAdded", fields: [addedById], references: [id], onDelete: SetNull)
+
+  // Where it went
+  deliveryId  String?
+  delivery    Delivery?        @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  removedById String?
+  removedBy   StockAdjustment? @relation("SerialRemoved", fields: [removedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, serial])
+  @@index([serial])
+  @@index([purchaseId])
+  @@index([deliveryId])
+  @@index([addedById])
+  @@index([removedById])
+  @@map("stock_serials")
+}

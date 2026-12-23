@@ -1,0 +1,85 @@
+// src/app/(dashboard)/admin/vat/new/page.tsx
+// Issue a Mushak 6.3 for ?invoice= or a Mushak 6.7 for ?credit=.
+import { Landmark } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { btn } from "@/components/admin/styles";
+import { EmptyState, PageHeader } from "@/components/admin/ui";
+import { VatIssueForm } from "@/components/admin/vat-form";
+import { getVatSettings, vatFormValues } from "@/lib/admin/vat";
+
+export const metadata: Metadata = { title: "Issue a VAT form" };
+
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export default function NewVatFormPage(props: Props) {
+  // Session and searchParams are read inside <Suspense> so navigation stays instant
+  return (
+    <Suspense fallback={<AdminPageSkeleton />}>
+      <NewVatFormView {...props} />
+    </Suspense>
+  );
+}
+
+async function NewVatFormView({ searchParams }: Props) {
+  const sp = await searchParams;
+  const invoice = one(sp.invoice);
+  const id = invoice ?? one(sp.credit);
+  if (!id) notFound();
+  const [settings, initial] = await Promise.all([
+    getVatSettings(),
+    vatFormValues(invoice ? "INVOICE" : "CREDIT", id),
+  ]);
+  if (!initial) notFound();
+  const number = "error" in initial ? initial.number : initial.sourceNumber;
+  const back = {
+    href: `/admin/${invoice ? "invoices" : "credit-notes"}/${id}`,
+    label: number,
+  };
+  const problem = !settings.ready
+    ? {
+        title: "Your BIN details are missing",
+        text: "An admin enters the registered name, BIN and address once, on the VAT page.",
+      }
+    : "error" in initial
+      ? { title: "Can't issue this form", text: initial.error }
+      : null;
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader
+        back={back}
+        title={
+          invoice ? "Tax invoice (Mushak 6.3)" : "VAT credit note (Mushak 6.7)"
+        }
+        description={`For ${invoice ? "invoice" : "credit note"} ${number}.`}
+      />
+      {problem || "error" in initial ? (
+        <EmptyState
+          icon={Landmark}
+          title={problem?.title ?? ""}
+          text={problem?.text}
+          action={
+            settings.ready ? (
+              <Link href={back.href} className={btn}>
+                Back to {number}
+              </Link>
+            ) : (
+              <Link href="/admin/vat#details" className={btn}>
+                Open the VAT page
+              </Link>
+            )
+          }
+        />
+      ) : (
+        <VatIssueForm initial={initial} />
+      )}
+    </div>
+  );
+}

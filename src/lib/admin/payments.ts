@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { dayOf, dhakaToday } from "@/lib/quotations/dates";
 import { getSalesSettings } from "@/lib/settings";
 import type { Prisma } from "../../../generated/prisma/client";
+import { unusedOf } from "../payments/unused";
 import { activeMoneyAccounts } from "./money-accounts";
 import { peekDocumentCounter } from "./numbering";
 import { customerPoChoices, openInvoicesFor } from "./payment-actions";
@@ -82,6 +83,7 @@ export async function listPayments(params: {
         allocations: {
           select: { amount: true, invoice: { select: { number: true } } },
         },
+        refunds: { select: { amount: true } },
       },
     }),
     prisma.paymentReceived.count({ where }),
@@ -97,13 +99,17 @@ export async function listPayments(params: {
     }),
     prisma.paymentReceived.aggregate({ _sum: { amount: true } }),
   ]);
-  const appliedAll = await prisma.paymentAllocation.aggregate({
-    _sum: { amount: true },
-  });
+  const [appliedAll, refundedAll] = await Promise.all([
+    prisma.paymentAllocation.aggregate({ _sum: { amount: true } }),
+    prisma.refund.aggregate({
+      where: { kind: "CUSTOMER" },
+      _sum: { amountTaka: true },
+    }),
+  ]);
   return {
-    rows: rows.map((r) => ({
+    rows: rows.map(({ refunds, ...r }) => ({
       ...r,
-      unused: r.amount - r.allocations.reduce((n, a) => n + a.amount, 0),
+      unused: unusedOf({ ...r, refunds }),
     })),
     total,
     page,
@@ -113,7 +119,10 @@ export async function listPayments(params: {
     summary: {
       thisMonth: thisMonth._sum.amount ?? 0,
       thisMonthCount: thisMonth._count,
-      unused: (allTime._sum.amount ?? 0) - (appliedAll._sum.amount ?? 0),
+      unused:
+        (allTime._sum.amount ?? 0) -
+        (appliedAll._sum.amount ?? 0) -
+        (refundedAll._sum.amountTaka ?? 0),
     },
   };
 }
@@ -162,6 +171,7 @@ export async function paymentFormValues(from: {
       date: dayOf(p.date),
       amount: p.amount,
       bankCharges: p.bankCharges,
+      taxDeducted: p.taxDeducted,
       mode: p.mode,
       accountId: p.accountId,
       reference: p.reference ?? "",
@@ -180,6 +190,7 @@ export async function paymentFormValues(from: {
     date: dhakaToday(),
     amount: 0,
     bankCharges: 0,
+    taxDeducted: 0,
     mode: base.modes[0] ?? "Cash",
     accountId: base.accounts[0]?.id ?? null,
     reference: "",

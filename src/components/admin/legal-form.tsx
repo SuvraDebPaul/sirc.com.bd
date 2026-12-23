@@ -99,7 +99,7 @@ export function LegalForm({ doc }: { doc: LegalForEdit }) {
         </div>
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
         <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
           <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
             Save

@@ -122,7 +122,8 @@ export function MoneyAccounts({ accounts }: { accounts: MoneyAccountRow[] }) {
       </legend>
       <p className="-mt-1 text-sm text-muted-foreground">
         Picked when recording a payment. Accounts already used can only be
-        switched off. Changes here save straight away.
+        switched off. Changes here save straight away. What&apos;s in each
+        account is under Money accounts.
       </p>
       <ul className="divide-y rounded-xl border">
         {accounts.map((a) => {

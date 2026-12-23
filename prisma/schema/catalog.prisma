@@ -53,11 +53,12 @@ model Brand {
 }
 
 model Product {
-  id          String  @id @default(uuid(7))
-  slug        String  @unique
+  id          String           @id @default(uuid(7))
+  slug        String           @unique
+  creditItems CreditNoteItem[]
   name        String
   model       String?
-  sku         String? @unique
+  sku         String?          @unique
   summary     String?
   description String?
 
@@ -72,6 +73,10 @@ model Product {
   compareAtPrice Int?
   stockStatus    StockStatus   @default(ON_ORDER)
   stockQty       Int?
+  /// Set when its units are followed by serial number; challans before that aren't checked.
+  serialsSince   DateTime?
+  /// Warn when what's free to sell falls to this number.
+  reorderLevel   Int?
 
   specs           Json     @default("[]")
   /// Short selling points shown as bullets under the title ("At a glance").
@@ -95,6 +100,8 @@ model Product {
   invoiceItems   InvoiceItem[]
   deliveryItems  DeliveryItem[]
   purchaseItems  PurchaseItem[]
+  stockChanges   StockAdjustment[]
+  serials        StockSerial[]
   heroSlides     HeroSlideProduct[]
 
   createdAt DateTime @default(now())

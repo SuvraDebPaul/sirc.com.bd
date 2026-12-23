@@ -31,6 +31,7 @@ const saveSchema = z.object({
     "Enter the amount received",
   ),
   bankCharges: taka(10_000_000),
+  taxDeducted: taka(1_000_000_000),
   mode: z.string().trim().min(1, "Pick how it was paid").max(40),
   accountId: z.string().uuid().nullable(),
   reference: optionalText(80),
@@ -66,6 +67,7 @@ export async function openInvoicesFor(
       invoiceDate: true,
       dueDate: true,
       total: true,
+      credited: true,
       amountPaid: true,
       quotation: { select: { customerPo: { select: { number: true } } } },
       order: {
@@ -92,7 +94,7 @@ export async function openInvoicesFor(
           (r.quotation?.customerPo ?? r.order?.quotation?.customerPo)?.number ??
           null,
         total: r.total,
-        balance: Math.max(0, r.total - r.amountPaid + applied),
+        balance: Math.max(0, r.total - r.credited - r.amountPaid + applied),
         applied,
       };
     });
@@ -129,6 +131,12 @@ export async function savePayment(
     fieldErrors: { [field]: message },
   });
 
+  if (v.bankCharges + v.taxDeducted > v.amount)
+    return fail(
+      v.taxDeducted ? "taxDeducted" : "bankCharges",
+      "More is taken off than was paid",
+    );
+
   const customer = await prisma.customer.findUnique({
     where: { id: v.customerId },
     select: { id: true, name: true, company: true },
@@ -143,10 +151,25 @@ export async function savePayment(
           customerId: true,
           accountId: true,
           allocations: { select: { invoiceId: true } },
+          refunds: { select: { amount: true } },
         },
       })
     : null;
   if (v.id && !current) return { error: "This payment no longer exists." };
+  const refunded = (current?.refunds ?? []).reduce(
+    (n, r) => n + Number(r.amount),
+    0,
+  );
+  if (refunded && v.customerId !== current?.customerId)
+    return fail(
+      "customerId",
+      "Part of this payment was refunded, so it can't move to another customer.",
+    );
+  if (v.amount < refunded)
+    return fail(
+      "amount",
+      `${refunded.toLocaleString("en-US")} taka of it was refunded: the amount can't be less.`,
+    );
 
   if (v.accountId) {
     const account = await prisma.moneyAccount.findUnique({
@@ -177,6 +200,11 @@ export async function savePayment(
   const open = new Map(
     (await openInvoicesFor(customer.id, v.id)).map((i) => [i.id, i]),
   );
+  if (applied > v.amount - refunded)
+    return fail(
+      "allocations",
+      `${refunded.toLocaleString("en-US")} taka of this payment was refunded, so only ${(v.amount - refunded).toLocaleString("en-US")} can be applied.`,
+    );
   for (const a of allocations) {
     const inv = open.get(a.invoiceId);
     if (!inv)
@@ -196,6 +224,7 @@ export async function savePayment(
     date: new Date(`${v.date}T00:00:00Z`),
     amount: v.amount,
     bankCharges: v.bankCharges,
+    taxDeducted: v.taxDeducted,
     mode: v.mode,
     accountId: v.accountId,
     reference: v.reference ?? null,
@@ -270,9 +299,17 @@ export async function deletePayment(id: string): Promise<AdminActionState> {
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const p = await prisma.paymentReceived.findUnique({
     where: { id },
-    select: { number: true, allocations: { select: { invoiceId: true } } },
+    select: {
+      number: true,
+      allocations: { select: { invoiceId: true } },
+      _count: { select: { refunds: true } },
+    },
   });
   if (!p) redirect("/admin/payments");
+  if (p._count.refunds)
+    return {
+      error: "Part of this payment was refunded. Delete the refund first.",
+    };
   const staff = await requireStaff();
   await prisma.$transaction([
     prisma.activity.deleteMany({

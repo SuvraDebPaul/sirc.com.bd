@@ -25,6 +25,10 @@ export const danger =
 /** White content card. */
 export const card = "rounded-2xl border bg-background shadow-xs";
 
+/** Card of the new design: no line around it, a soft shadow lifts it off the page. */
+export const panel =
+  "rounded-[1.125rem] bg-background shadow-[0_1px_2px_rgb(45_15_12/0.06),0_10px_28px_-14px_rgb(45_15_12/0.14)] ring-1 ring-[rgb(45_15_12/0.05)]";
+
 /** Card heading strip (title on the left, actions on the right). */
 export const cardHeader =
   "flex items-center justify-between gap-3 border-b bg-muted/20 px-5 py-3.5";

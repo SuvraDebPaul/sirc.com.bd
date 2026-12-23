@@ -99,10 +99,13 @@ export function DeliveryStatusTools({
   number,
   status,
   receiver,
+  warnings = [],
 }: {
   id: string;
   number: string;
   status: "DRAFT" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
+  /** What doesn't match the stock, asked about before the goods leave. */
+  warnings?: string[];
   /** Suggested "received by": the contact person. */
   receiver: string;
 }) {
@@ -118,12 +121,25 @@ export function DeliveryStatusTools({
           <button
             type="button"
             disabled={pending}
-            onClick={() =>
+            onClick={async () => {
+              if (
+                warnings.length &&
+                !(await confirm({
+                  title: "Dispatch anyway?",
+                  message:
+                    "The goods can still go out, but these don't match the stock:",
+                  details: warnings,
+                  tip: "Until they're corrected, they show under “Needs fixing” in Stock.",
+                  confirmLabel: "Dispatch anyway",
+                  cancelLabel: "Go back",
+                }))
+              )
+                return;
               start(async () => {
                 const res = await dispatchDelivery(id);
                 setError(res.error ?? null);
-              })
-            }
+              });
+            }}
             className={primary}
           >
             {pending ? (

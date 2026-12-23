@@ -131,7 +131,9 @@ export function NoteForm({
     | "DELIVERY"
     | "SUPPLIER"
     | "PURCHASE"
-    | "SUPPLIER_PAYMENT";
+    | "SUPPLIER_PAYMENT"
+    | "CREDIT_NOTE"
+    | "REFUND";
   id: string;
 }) {
   const [state, action, pending] = useActionState<AdminActionState, FormData>(

@@ -88,6 +88,10 @@ const lines = (text: string | null | undefined) => [
 export type SalesSettings = {
   /** Lower-case addresses for new-order, quote-request and accepted-quotation alerts. */
   alertEmails: string[];
+  /** Lower-case addresses that get the to-do list every morning. */
+  reminderEmails: string[];
+  /** Days without an answer before a quotation or lead is on the to-do list. */
+  reminderDays: number;
   /** Days a new quotation's prices hold. */
   quoteValidDays: number;
   /** Terms pre-filled on new quotations. */
@@ -123,12 +127,17 @@ export type SalesSettings = {
   letterheadUrl: string | null;
 };
 
+const emailList = (text: string | undefined) =>
+  (text ?? "")
+    .split(/[\s,;]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+
 export function salesFromRow(row: SettingsRow | null): SalesSettings {
   return {
-    alertEmails: (row?.alertEmails ?? "")
-      .split(/[\s,;]+/)
-      .map((e) => e.trim().toLowerCase())
-      .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)),
+    alertEmails: emailList(row?.alertEmails),
+    reminderEmails: emailList(row?.reminderEmails),
+    reminderDays: row?.reminderDays ?? 4,
     quoteValidDays: row?.quoteValidDays ?? 15,
     quoteTerms: row?.quoteTerms ?? "",
     quoteClosing: row?.quoteClosing ?? "",
