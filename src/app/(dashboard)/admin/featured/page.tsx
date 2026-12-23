@@ -41,8 +41,8 @@ async function FeaturedView({ searchParams }: Props) {
     getCurrentStaff(),
     searchParams,
   ]);
-  const full = slides.length >= MAX_SLIDES;
   const showing = slides.filter((s) => s.active).length;
+  const full = slides.length >= MAX_SLIDES;
 
   return (
     <>

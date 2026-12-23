@@ -29,10 +29,27 @@ export type HeroSlide = {
   href: string;
   /** Published products only, in the order set in the back office. */
   models: HeroModel[];
+  /** Published products in the whole range: the category it links to, or its models. */
+  total: number;
 };
 
 /** A highlight tile; `icon` is an id from SPEC_ICONS, or picked from the label when absent. */
 export type HeroHighlight = SpecRow & { icon?: string };
+
+/** Published products in the category a slide links to; 0 for any other link. */
+export async function countLinkedProducts(href: string): Promise<number> {
+  const [, slug, sub] =
+    /^\/category\/([\w-]+)(?:\/([\w-]+))?$/.exec(href) ?? [];
+  if (!slug) return 0;
+  return prisma.product.count({
+    where: {
+      status: "ACTIVE",
+      category: sub
+        ? { slug: sub, parent: { slug } }
+        : { OR: [{ slug }, { parent: { slug } }] },
+    },
+  });
+}
 
 /** At most this many slides are shown. */
 export const MAX_HERO_SLIDES = 9;
@@ -153,7 +170,11 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
     },
   });
 
-  return rows.map((r) => ({
+  const totals = await Promise.all(
+    rows.map((r) => countLinkedProducts(r.linkHref)),
+  );
+
+  return rows.map((r, i) => ({
     id: r.id,
     title: r.title,
     text: r.text,
@@ -170,5 +191,6 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
       brand: p.brand?.name ?? null,
       image: p.images[0]?.url ?? null,
     })),
+    total: Math.max(totals[i], r.products.length),
   }));
 }

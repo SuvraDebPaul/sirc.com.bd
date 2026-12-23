@@ -150,7 +150,7 @@
 @keyframes hero-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -166,14 +166,34 @@
   }
 }
 .hero-in {
-  animation: hero-in 0.5s ease both;
+  animation: hero-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+/* The end of this animation moves the slider on, so pausing it pauses the slides. */
 .hero-progress {
   transform-origin: left;
   animation: hero-progress 6s linear both;
 }
-.hero-root:hover .hero-progress {
+.hero-root:has(:focus-visible) .hero-progress {
   animation-play-state: paused;
+}
+/* Paused with the button: a full line, and no end to wait for */
+.hero-root[data-paused] .hero-progress {
+  animation: none;
+}
+@media (hover: hover) {
+  .hero-root:hover .hero-progress {
+    animation-play-state: paused;
+  }
+}
+/* Photos fade out at the sides instead of being cut off */
+.hero-photos {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 7%,
+    #000 93%,
+    transparent
+  );
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-in,

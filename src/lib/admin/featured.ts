@@ -6,10 +6,10 @@ import { requireStaff } from "@/lib/auth/session";
 import { asHighlights, MAX_HERO_SLIDES, modelLabel } from "@/lib/catalog/hero";
 import { prisma } from "@/lib/prisma";
 
-/** The slider shows at most this many slides. */
+/** The slider shows at most this many slides, hidden ones included. */
 export const MAX_SLIDES = MAX_HERO_SLIDES;
 
-/** Models one slide can list (the home page shows as many as fit, then "+N more"). */
+/** Models one slide can list (the home page shows as many as fit, then "View all"). */
 export const MAX_SLIDE_MODELS = 40;
 
 const productPick = {
@@ -99,22 +99,26 @@ export async function getFeaturedForEdit(id: string) {
   });
   if (!row) return null;
   const { products, highlights, updatedById, ...rest } = row;
-  const [editor, total] = await Promise.all([
+  const [editor, before, showing] = await Promise.all([
     updatedById
       ? prisma.staff.findUnique({
           where: { id: updatedById },
           select: { name: true },
         })
       : null,
-    prisma.heroSlide.count(),
+    prisma.heroSlide.count({
+      where: { active: true, position: { lt: row.position } },
+    }),
+    prisma.heroSlide.count({ where: { active: true } }),
   ]);
   return {
     ...rest,
     highlights: asHighlights(highlights),
     models: products.map((p) => toModel(p.product)),
     updatedBy: editor?.name ?? null,
-    /** Slides in the slider, this one included. */
-    total,
+    /** Its place among the slides that show, and how many show with it (0-based). */
+    index: before,
+    total: row.active ? showing : showing + 1,
   };
 }
 
@@ -122,29 +126,48 @@ export type FeaturedForEdit = NonNullable<
   Awaited<ReturnType<typeof getFeaturedForEdit>>
 >;
 
-export type LinkOption = { href: string; label: string; group: string };
+export type LinkOption = {
+  href: string;
+  label: string;
+  group: string;
+  /** Published products on that page. */
+  count: number;
+};
 
 /** Category pages a slide can link to ("View all models"). */
 export async function getSlideLinkOptions(): Promise<LinkOption[]> {
   await requireStaff();
+  const _count = {
+    select: { products: { where: { status: "ACTIVE" } } },
+  } as const;
   const categories = await prisma.category.findMany({
     where: { parentId: null },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: {
       name: true,
       slug: true,
+      _count,
       children: {
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        select: { name: true, slug: true },
+        select: { name: true, slug: true, _count },
       },
     },
   });
   return categories.flatMap((c) => [
-    { href: categoryHref(c.slug), label: `All ${c.name}`, group: c.name },
+    {
+      href: categoryHref(c.slug),
+      label: `All ${c.name}`,
+      group: c.name,
+      count: c.children.reduce(
+        (sum, s) => sum + s._count.products,
+        c._count.products,
+      ),
+    },
     ...c.children.map((s) => ({
       href: subcategoryHref(c.slug, s.slug),
       label: s.name,
       group: c.name,
+      count: s._count.products,
     })),
   ]);
 }

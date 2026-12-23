@@ -71,7 +71,7 @@ async function EditSlideView({ params, searchParams }: Props) {
             <span className="min-w-0 break-words">{slide.title}</span>
             <Pill tone={slide.active ? "green" : "gray"}>
               {slide.active
-                ? `Slide ${slide.position} of ${slide.total}`
+                ? `Slide ${slide.index + 1} of ${slide.total}`
                 : "Hidden"}
             </Pill>
           </span>
@@ -112,7 +112,7 @@ async function EditSlideView({ params, searchParams }: Props) {
         }}
         links={links}
         maxModels={MAX_SLIDE_MODELS}
-        counter={{ index: slide.position - 1, total: slide.total }}
+        counter={{ index: slide.index, total: slide.total }}
         uploadsEnabled={cloudinaryConfigured()}
       />
     </div>

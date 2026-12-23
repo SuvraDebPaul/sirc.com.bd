@@ -95,8 +95,8 @@ const TITLE_MAX = 60;
 const TEXT_MAX = 220;
 const TAGLINE_MAX = 80;
 const MAX_HIGHLIGHTS = 6;
-/** What the home-page box holds before "+N more": beside highlights, and without them. */
-const SHOWN_WITH_HIGHLIGHTS = 6;
+/** What the home-page box holds before "View all": beside highlights, and without them. */
+const SHOWN_WITH_HIGHLIGHTS = 8;
 const SHOWN_WITHOUT = 12;
 /** The home page is laid out for this width; the preview scales it down. */
 const PREVIEW_WIDTH = 1280;
@@ -216,6 +216,10 @@ export function FeaturedForm({
       brand: m.brand,
       image: m.image,
     })),
+    total: Math.max(
+      links.find((l) => l.href === linkHref)?.count ?? 0,
+      published.length,
+    ),
   };
 
   const checks = [
@@ -607,7 +611,7 @@ export function FeaturedForm({
             id={fid("linkHref")}
             label="Opens"
             error={errors.linkHref}
-            hint="Where the photo, “View all models” and “+N more” go."
+            hint="Choose the category the slide is about: the photo and “View all” open it, and the slide shows how many models it has."
           >
             <select
               id={fid("linkHref")}
@@ -979,7 +983,7 @@ function ModelPicker({
     }, 250);
   };
 
-  // The home page lists published models only; a full box keeps its last spot for "+N more"
+  // The home page lists published models only; a full box keeps its last spot for "View all"
   const published = models.filter((m) => m.status === "ACTIVE");
   const fits = published.length <= capacity;
   const shownIds = new Set(
@@ -1119,7 +1123,7 @@ function ModelPicker({
             </span>
             <span className="text-muted-foreground">
               {more
-                ? `${shownIds.size} shown + “${more} more”`
+                ? `First ${shownIds.size} shown, then “View all”`
                 : `All ${published.length} shown · room for ${capacity - published.length} more`}
             </span>
             <button
@@ -1248,7 +1252,7 @@ function ModelPicker({
         The slide holds {capacity} models{" "}
         {capacity === SHOWN_WITH_HIGHLIGHTS
           ? "beside the highlights (12 without them)"
-          : "when there are no highlights (6 with them)"}
+          : "when there are no highlights (8 with them)"}
         . Put the best sellers first.
       </p>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}

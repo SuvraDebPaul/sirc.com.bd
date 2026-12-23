@@ -1,14 +1,25 @@
 // src/components/home/hero-slider.tsx
-// Home-page hero: one product group per slide (e.g. "Digital Multimeters") with a group
-// photo, price card, highlight tiles and the models it covers.
+// Home-page hero: one product range per slide (e.g. "Digital Multimeters"). A stage with the
+// title, price card and a line-up of the range, a strip with every range's name and size,
+// and below it the range's figures and related models. Sizes follow the slider's own width (container
+// queries), so the back-office preview matches the home page. Heights are fixed: changing
+// slides never moves the page.
 "use client";
 
-import Autoplay from "embla-carousel-autoplay";
 import useEmblaCarousel from "embla-carousel-react";
-import { ArrowLeft, ArrowRight, MessageCircle, Package } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  MessageCircle,
+  Package,
+  Pause,
+  Play,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { pictureGround } from "@/components/catalog/showcase-picture";
+import { Container } from "@/components/layout/container";
 import { useSiteSettings } from "@/components/site-settings";
 import { whatsappLink } from "@/config/site";
 import { formatPrice } from "@/lib/catalog/format";
@@ -17,9 +28,15 @@ import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import { cn } from "@/lib/utils";
 import { SpecIcon } from "./spec-icon";
 
-/** Models the box holds: 3 rows of 2 beside the highlight tiles, 3 rows of 4 without them. */
-const MODELS_NARROW = 6;
+/** Models shown at most: beside the highlight tiles, and with the row to themselves. */
+const MODELS_NARROW = 8;
 const MODELS_WIDE = 12;
+
+/** Tiles in a swipeable row on phones, and in equal columns that fill the box on desktop. */
+const tileRow =
+  "grid min-h-0 snap-x auto-cols-[minmax(11.25rem,30%)] grid-flow-col gap-2 overflow-x-auto [scrollbar-width:none] @5xl:auto-cols-auto @5xl:grid-flow-row @5xl:grid-cols-[repeat(var(--cols),minmax(0,1fr))] @5xl:overflow-visible";
+const columns = (count: number, rows: number) =>
+  ({ "--cols": Math.ceil(count / rows) }) as CSSProperties;
 
 export function HeroSlider({
   slides,
@@ -30,42 +47,63 @@ export function HeroSlider({
   counter?: { index: number; total: number };
 }) {
   const { contact } = useSiteSettings();
-  const [emblaRef, embla] = useEmblaCarousel(
-    { loop: slides.length > 2, align: "center" },
-    [
-      Autoplay({
-        delay: 6000,
-        stopOnInteraction: false,
-        stopOnMouseEnter: true,
-      }),
-    ],
-  );
+  const [emblaRef, embla] = useEmblaCarousel({
+    loop: slides.length > 2,
+    align: "center",
+  });
   const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  // The first slide is there at once; only later ones fade in
+  const [moved, setMoved] = useState(false);
 
   useEffect(() => {
     if (!embla) return;
-    const onSelect = () => setIndex(embla.selectedScrollSnap());
-    onSelect();
-    embla.on("select", onSelect).on("reInit", onSelect);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      embla.plugins().autoplay?.stop();
-    }
+    const onSelect = () => {
+      setIndex(embla.selectedScrollSnap());
+      setMoved(true);
+    };
+    embla.on("select", onSelect);
     return () => {
-      embla.off("select", onSelect).off("reInit", onSelect);
+      embla.off("select", onSelect);
     };
   }, [embla]);
 
+  const next = () =>
+    embla?.canScrollNext() ? embla.scrollNext() : embla?.scrollTo(0);
+  const previous = () =>
+    embla?.canScrollPrev()
+      ? embla.scrollPrev()
+      : embla?.scrollTo(slides.length - 1);
+
   const s = slides[index] ?? slides[0];
+  const several = slides.length > 1;
+  const number = (counter?.index ?? index) + 1;
+  const total = counter?.total ?? slides.length;
+
   const hasHighlights = s.highlights.length > 0;
-  const capacity = hasHighlights ? MODELS_NARROW : MODELS_WIDE;
-  // A full box keeps its last spot for "+N more"
-  const shown =
-    s.models.length > capacity ? s.models.slice(0, capacity - 1) : s.models;
-  const more = s.models.length - shown.length;
+  const hasModels = s.models.length > 0;
+  const both = hasHighlights && hasModels;
+  const singleProduct = s.href.startsWith("/product/");
+  const capacity = both ? MODELS_NARROW : MODELS_WIDE;
+  // The last spot goes to the rest of the range. Two rows stay even: 7 models and
+  // "View all", or 5 and "View all"
+  const hasRest =
+    s.models.length > capacity ||
+    (s.total > s.models.length && s.href !== "" && !singleProduct);
+  const room = Math.min(s.models.length, hasRest ? capacity - 1 : capacity);
+  const shown = s.models.slice(
+    0,
+    hasRest && room > capacity / 2 && room % 2 === 0 ? room - 1 : room,
+  );
+  const modelTiles = shown.length + (hasRest ? 1 : 0);
+  const modelRows = modelTiles > capacity / 2 ? 2 : 1;
+  // Narrow desktops hold three columns: the sixth and seventh models wait for more width
+  const threeColumns = both && modelTiles === MODELS_NARROW;
+  const highlightRows = s.highlights.length > 3 ? 2 : 1;
+
   const hasPrice = s.priceMin !== null;
   const isRange =
     s.priceMin !== null && s.priceMax !== null && s.priceMax > s.priceMin;
-  const singleProduct = s.href.startsWith("/product/");
 
   const enquiry = whatsappLink(
     contact.whatsapp,
@@ -79,275 +117,466 @@ export function HeroSlider({
     }. Please share prices and availability.`,
   );
 
-  /** Wraps the photo in the slide's link when it has one. */
-  const linked = (href: string, focusable: boolean, children: ReactNode) =>
-    href ? (
-      <Link
-        href={href}
-        tabIndex={focusable ? 0 : -1}
-        className="relative mx-auto block h-[200px] w-[300px] sm:h-[280px] sm:w-[420px] lg:h-[320px] lg:w-[480px]"
-      >
-        {children}
-      </Link>
-    ) : (
-      <div className="relative mx-auto h-[200px] w-[300px] sm:h-[280px] sm:w-[420px] lg:h-[320px] lg:w-[480px]">
-        {children}
-      </div>
-    );
+  /** Fade-in for the parts that change with the slide, one after the other. */
+  const enter = (step: number) =>
+    moved
+      ? {
+          className: "hero-in",
+          style: { animationDelay: `${step * 70}ms` },
+        }
+      : { className: "" };
 
   return (
     <section
       aria-roledescription="carousel"
       aria-label="Featured product ranges"
-      className="hero-root relative overflow-hidden bg-gradient-to-b from-muted/60 to-background"
+      data-paused={paused || undefined}
+      className="hero-root @container bg-linear-to-b from-muted/60 to-background"
     >
-      <div className="mx-auto max-w-7xl px-4 pt-5 pb-6 md:pt-8">
-        {/* ── Top: title + counter ────────────────────────── */}
+      <Container className="pt-4 pb-6 @5xl:pt-6 @5xl:pb-8">
+        {/* ── Stage ───────────────────────────────────────── */}
         <div
-          key={`head-${s.id}`}
-          className="hero-in flex items-start justify-between gap-6"
+          className={cn(
+            "relative overflow-hidden rounded-3xl border border-primary/10",
+            pictureGround,
+          )}
         >
-          <div className="min-w-0">
-            <h2 className="line-clamp-1 text-2xl font-bold tracking-tight md:text-4xl">
-              {s.title}
-            </h2>
-            <p className="mt-1.5 line-clamp-2 h-10 max-w-2xl text-sm text-muted-foreground">
-              {s.text}
-            </p>
-          </div>
-          <div className="hidden shrink-0 text-right md:block">
-            <p className="text-3xl font-bold tabular-nums">
-              {String((counter?.index ?? index) + 1).padStart(2, "0")}
-              <span className="text-lg text-muted-foreground">
-                {" "}
-                / {String(counter?.total ?? slides.length).padStart(2, "0")}
-              </span>
-            </p>
-            {s.href ? (
-              <Link
-                href={s.href}
-                className="text-sm text-muted-foreground hover:text-primary"
-              >
-                {singleProduct ? "View full details →" : "View all models →"}
-              </Link>
-            ) : null}
-          </div>
-        </div>
-
-        {/* ── Middle: the group photo, sliding in and out ─── */}
-        <div ref={emblaRef} className="mt-2 overflow-hidden">
-          <div className="flex">
-            {slides.map((slide, i) => (
-              // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA carousel slide pattern; a fieldset would be wrong here
-              <div
-                key={slide.id}
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${i + 1} of ${slides.length}`}
-                aria-hidden={i !== index}
-                className="min-w-0 flex-[0_0_100%]"
-              >
-                {/* Fixed 3:2 box: 300×200, 420×280, 480×320. Upload images at 1200×800. */}
-                {linked(
-                  slide.href,
-                  i === index,
-                  slide.image ? (
-                    <Image
-                      src={slide.image}
-                      alt={slide.title}
-                      fill
-                      priority={i === 0}
-                      sizes="(min-width: 1024px) 480px, (min-width: 640px) 420px, 300px"
-                      // Uploads are resized by Cloudinary; files in public/hero by Next; other links as-is
-                      {...(isCloudinaryUrl(slide.image)
-                        ? { loader: cloudinaryLoader }
-                        : slide.image.startsWith("/")
-                          ? {}
-                          : { unoptimized: true })}
-                      className="object-contain"
-                    />
-                  ) : null,
-                )}
+          <div className="grid @5xl:h-[27rem] @5xl:grid-cols-[minmax(0,10fr)_minmax(0,14fr)] @5xl:grid-rows-[1fr_auto_auto_auto_1fr]">
+            {/* Title */}
+            <div
+              key={`head-${s.id}`}
+              className="h-[12.75rem] px-5 pt-6 @2xl:h-auto @5xl:row-start-2 @5xl:pt-0 @5xl:pr-0 @5xl:pl-8 @6xl:pl-12"
+            >
+              <div {...enter(0)}>
+                <p className="flex h-5 items-center gap-2.5 text-xs font-semibold text-primary @5xl:text-sm">
+                  <span
+                    aria-hidden="true"
+                    className="h-0.5 w-6 shrink-0 rounded-full bg-amber-500"
+                  />
+                  <span className="truncate">{s.tagline}</span>
+                </p>
               </div>
-            ))}
+              <div {...enter(1)}>
+                <h2
+                  className={cn(
+                    "mt-2 line-clamp-2 font-heading text-[1.65rem] leading-[1.15] font-bold tracking-tight text-balance text-foreground @5xl:mt-3 @5xl:line-clamp-3 @5xl:leading-[1.08]",
+                    s.title.length > 36
+                      ? "@5xl:text-[2rem] @6xl:text-[2.35rem]"
+                      : "@5xl:text-[2.15rem] @6xl:text-[2.75rem]",
+                  )}
+                >
+                  {s.title}
+                </h2>
+              </div>
+              <div {...enter(2)}>
+                <p className="mt-2 line-clamp-4 text-sm leading-5 text-foreground/65 @2xl:line-clamp-2 @2xl:h-10 @5xl:mt-4 @5xl:line-clamp-5 @5xl:h-auto @6xl:line-clamp-4 @5xl:max-w-md @5xl:text-[15px] @5xl:leading-6">
+                  {s.text}
+                </p>
+              </div>
+            </div>
+
+            {/* Photo, sliding in and out in front of the dial */}
+            <div className="relative mt-1 h-52 @2xl:mt-3 @2xl:h-72 @5xl:col-start-2 @5xl:row-span-5 @5xl:row-start-1 @5xl:mt-0 @5xl:h-full">
+              <Dial value={number / total} />
+              <div
+                ref={emblaRef}
+                className="hero-photos absolute inset-0 overflow-hidden"
+              >
+                <div className="flex h-full">
+                  {slides.map((slide, i) => (
+                    // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA carousel slide pattern; a fieldset would be wrong here
+                    <div
+                      key={slide.id}
+                      role="group"
+                      aria-roledescription="slide"
+                      aria-label={`${i + 1} of ${slides.length}`}
+                      aria-hidden={i !== index}
+                      className={cn(
+                        "h-full min-w-0 flex-[0_0_100%] transition-[opacity,scale] duration-700 ease-out motion-reduce:transition-none",
+                        i === index ? "scale-100" : "scale-90 opacity-0",
+                      )}
+                    >
+                      <PhotoLink href={slide.href} focusable={i === index}>
+                        {slide.image ? (
+                          <Image
+                            src={slide.image}
+                            alt={slide.title}
+                            fill
+                            preload={i === 0}
+                            sizes="(min-width: 1024px) 700px, (min-width: 640px) 600px, 94vw"
+                            {...imageSource(slide.image)}
+                            className="object-contain object-bottom drop-shadow-[0_18px_16px_rgb(70_25_20/0.22)]"
+                          />
+                        ) : null}
+                      </PhotoLink>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Price card */}
+            <div
+              key={`price-${s.id}`}
+              className="px-5 pt-4 @5xl:row-start-3 @5xl:pt-6 @5xl:pr-0 @5xl:pl-8 @6xl:pl-12"
+            >
+              <div {...enter(3)}>
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/85 p-4 shadow-sm ring-1 ring-primary/10 @5xl:max-w-md @5xl:px-5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {!hasPrice
+                        ? "Price"
+                        : isRange
+                          ? "Price range"
+                          : "Starting from"}
+                    </p>
+                    <p className="truncate font-heading text-xl leading-8 font-bold tabular-nums @max-[22.5rem]:text-base @md:text-2xl @5xl:text-xl @6xl:text-[1.75rem]">
+                      {hasPrice
+                        ? formatPrice(s.priceMin as number)
+                        : "On request"}
+                    </p>
+                    <p className="h-5 truncate text-xs leading-5 text-muted-foreground tabular-nums">
+                      {isRange ? (
+                        <>
+                          to{" "}
+                          <span className="font-semibold text-foreground/80">
+                            {formatPrice(s.priceMax as number)}
+                          </span>
+                        </>
+                      ) : hasPrice ? (
+                        "Price varies by model"
+                      ) : (
+                        "Tell us what you need"
+                      )}
+                    </p>
+                  </div>
+                  <a
+                    href={enquiry}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-foreground @5xl:px-6"
+                  >
+                    <MessageCircle
+                      className="size-4 @max-[22.5rem]:hidden"
+                      aria-hidden="true"
+                    />
+                    {hasPrice ? "Buy Now" : "Get a quote"}
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            {/* The range's page, and the slider's controls (never re-mounted: they keep focus) */}
+            <div className="flex items-center gap-3 px-5 pt-3 pb-4 @5xl:row-start-4 @5xl:pt-4 @5xl:pr-0 @5xl:pb-0 @5xl:pl-8 @6xl:pl-12">
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-3 @5xl:max-w-md">
+                {s.href ? (
+                  <Link
+                    href={s.href}
+                    className="group inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap text-foreground hover:text-primary"
+                  >
+                    {singleProduct
+                      ? "View full details"
+                      : `View all ${s.total > 1 ? `${s.total} ` : ""}models`}
+                    <ArrowRight
+                      className="size-4 transition-transform group-hover:translate-x-0.5 @max-[22.5rem]:hidden"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                ) : null}
+                {several || counter ? (
+                  <div className="ml-auto flex shrink-0 items-center gap-3">
+                    <p className="font-heading font-bold tabular-nums @max-md:hidden">
+                      {String(number).padStart(2, "0")}
+                      <span className="text-sm font-medium text-muted-foreground">
+                        {" "}
+                        / {String(total).padStart(2, "0")}
+                      </span>
+                    </p>
+                    <div className="flex rounded-full bg-background p-0.5 shadow-sm ring-1 ring-border">
+                      <ControlButton label="Previous slide" onClick={previous}>
+                        <ArrowLeft className="size-4" aria-hidden="true" />
+                      </ControlButton>
+                      <ControlButton
+                        label={paused ? "Play slides" : "Pause slides"}
+                        onClick={() => setPaused(!paused)}
+                        className="motion-reduce:hidden"
+                      >
+                        {paused ? (
+                          <Play className="size-3.5" aria-hidden="true" />
+                        ) : (
+                          <Pause className="size-3.5" aria-hidden="true" />
+                        )}
+                      </ControlButton>
+                      <ControlButton label="Next slide" onClick={next}>
+                        <ArrowRight className="size-4" aria-hidden="true" />
+                      </ControlButton>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </div>
+
+          {/* Every range by name and size; the line over the current one runs for 6 seconds
+              and then moves the slider on. */}
+          {several ? (
+            <ul className="relative flex gap-1.5 border-t border-primary/10 bg-white/70 px-5 @5xl:gap-3 @5xl:px-6 @6xl:gap-4 @6xl:px-12">
+              {slides.map((slide, i) => (
+                <li key={slide.id} className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    aria-label={`Show ${slide.title}`}
+                    aria-current={i === index || undefined}
+                    onClick={() => embla?.scrollTo(i)}
+                    className={cn(
+                      "group relative flex h-10 w-full flex-col items-start text-left text-[13px] leading-[1.05rem] transition-colors @5xl:h-full @5xl:min-h-[4.5rem] @5xl:py-3",
+                      i === index
+                        ? "font-semibold text-foreground"
+                        : "text-foreground/70 hover:text-foreground",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full transition-colors @5xl:-top-px @5xl:h-[3px] @5xl:translate-y-0",
+                        i === index
+                          ? "bg-primary/35"
+                          : "bg-primary/12 group-hover:bg-primary/30",
+                      )}
+                    >
+                      {i === index && embla ? (
+                        <span
+                          onAnimationEnd={next}
+                          className="hero-progress block h-full rounded-full bg-primary"
+                        />
+                      ) : null}
+                    </span>
+                    <span className="line-clamp-2 hidden @5xl:[display:-webkit-box]">
+                      {slide.title}
+                    </span>
+                    {slide.total > 1 ? (
+                      <span className="mt-auto hidden text-xs font-normal text-muted-foreground tabular-nums @5xl:block">
+                        {slide.total} models
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
 
-        {/* Arrows + progress */}
-        <div className="relative z-10 -mt-5 flex flex-col items-center gap-2">
-          <div className="flex gap-1 rounded-full bg-background p-1 shadow-sm ring-1 ring-border">
-            <button
-              type="button"
-              aria-label="Previous slide"
-              onClick={() => embla?.scrollPrev()}
-              className="grid size-9 place-items-center rounded-full hover:bg-muted"
-            >
-              <ArrowLeft className="size-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Next slide"
-              onClick={() => embla?.scrollNext()}
-              className="grid size-9 place-items-center rounded-full hover:bg-muted"
-            >
-              <ArrowRight className="size-4" />
-            </button>
-          </div>
-          <div className="h-0.5 w-24 overflow-hidden rounded-full bg-border">
-            <span
-              key={`bar-${index}`}
-              className="hero-progress block h-full bg-primary"
-            />
-          </div>
-        </div>
-
-        {/* ── Bottom: price · highlights · models ───────────
-            Fixed height on desktop, so slides never change the page's height. */}
+        {/* ── Highlights · models: they share the row, or one fills it ── */}
         <div
           key={`cards-${s.id}`}
           className={cn(
-            "hero-in mt-4 grid gap-3 lg:h-[200px]",
-            hasHighlights
-              ? "lg:grid-cols-[1fr_2fr_1.15fr]"
-              : "lg:grid-cols-[1fr_2fr]",
+            "mt-3 grid h-[12.5rem] gap-2.5 @5xl:h-[9.5rem] @5xl:gap-3",
+            both &&
+              "grid-rows-[4.5rem_minmax(0,1fr)] @5xl:grid-cols-2 @5xl:grid-rows-1 @6xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)]",
           )}
         >
-          {/* Price card */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card p-4 shadow-sm">
-            <p className="line-clamp-2 text-sm leading-5 text-muted-foreground lg:h-10">
-              {s.tagline}
-            </p>
-            <div className="mt-auto">
-              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {!hasPrice
-                  ? "Price"
-                  : isRange
-                    ? "Price range"
-                    : "Starting from"}
-              </p>
-              <p className="truncate text-2xl font-bold tabular-nums">
-                {hasPrice ? formatPrice(s.priceMin as number) : "On request"}
-              </p>
-              <p className="h-5 truncate text-sm text-muted-foreground tabular-nums">
-                {isRange ? (
-                  <>
-                    to{" "}
-                    <span className="font-semibold text-foreground/80">
-                      {formatPrice(s.priceMax as number)}
-                    </span>
-                  </>
-                ) : hasPrice ? (
-                  "Price varies by model"
-                ) : (
-                  "Tell us what you need"
-                )}
-              </p>
-            </div>
-            <a
-              href={enquiry}
-              target="_blank"
-              rel="noopener"
-              className="mt-3 inline-flex w-fit items-center gap-2 rounded-full bg-foreground px-6 py-2.5 text-sm font-medium text-background transition hover:bg-primary"
-            >
-              <MessageCircle className="size-4" />{" "}
-              {hasPrice ? "Buy Now" : "Get a quote"}
-            </a>
-          </div>
-
-          {/* Highlight tiles */}
           {hasHighlights ? (
-            <ul className="grid min-h-0 grid-cols-2 gap-3 sm:grid-cols-3 lg:h-full lg:grid-rows-2">
-              {s.highlights.map((spec) => (
+            <ul
+              style={columns(s.highlights.length, highlightRows)}
+              className={cn(
+                tileRow,
+                "@5xl:gap-3",
+                highlightRows === 2 && "@5xl:grid-rows-2",
+                !both && highlightRows === 2 && "grid-rows-2",
+              )}
+            >
+              {s.highlights.map((spec, i) => (
                 <li
                   key={spec.label}
-                  className="flex min-h-0 flex-col items-center justify-center rounded-2xl border bg-card px-2 py-3 text-center shadow-sm"
+                  {...enter(i * 0.6 + 2)}
+                  className={cn(
+                    "flex min-w-0 snap-start items-center gap-3 rounded-2xl border bg-card px-3",
+                    enter(0).className,
+                  )}
                 >
-                  <SpecIcon
-                    label={spec.label}
-                    icon={spec.icon}
-                    className="size-5 text-muted-foreground"
-                  />
-                  <p
-                    className="mt-1.5 line-clamp-1 text-sm font-semibold"
-                    title={spec.value}
-                  >
-                    {spec.value}
-                  </p>
-                  <p className="line-clamp-1 text-xs text-muted-foreground">
-                    {spec.label}
-                  </p>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/8 text-primary @5xl:@max-6xl:hidden">
+                    <SpecIcon
+                      label={spec.label}
+                      icon={spec.icon}
+                      className="size-[1.125rem]"
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span
+                      className="line-clamp-2 text-sm leading-[1.1rem] font-semibold"
+                      title={spec.value}
+                    >
+                      {spec.value}
+                    </span>
+                    <span className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                      {spec.label}
+                    </span>
+                  </span>
                 </li>
               ))}
             </ul>
           ) : null}
 
-          {/* Models */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-card p-3.5 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {s.models.length === 1 ? "Model" : "Models"}
-              </p>
-              {s.models.length > 1 ? (
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground tabular-nums">
-                  {s.models.length} available
-                </span>
-              ) : null}
-            </div>
-            {s.models.length === 1 ? (
-              <FeaturedModel model={s.models[0]} />
-            ) : s.models.length ? (
-              <ul
-                className={cn(
-                  "mt-3 grid auto-rows-min gap-1.5",
-                  hasHighlights
-                    ? "grid-cols-2"
-                    : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4",
-                )}
-              >
-                {shown.map((m) => (
-                  <li key={m.slug} className="min-w-0">
-                    <Link
-                      href={`/product/${m.slug}`}
-                      title={m.name}
-                      className="group flex items-center gap-2.5 rounded-md border border-border/70 bg-background p-1 pr-2 transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-primary/40 hover:shadow-md"
-                    >
-                      <ModelThumb src={m.image} className="size-7 rounded-md" />
-                      <span className="min-w-0 leading-tight">
-                        <span className="block truncate text-[13px] font-semibold transition-colors group-hover:text-primary">
-                          {m.label}
-                        </span>
-                        {m.brand ? (
-                          <span className="block truncate text-[11px] text-muted-foreground">
-                            {m.brand}
-                          </span>
-                        ) : null}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-                {more > 0 ? (
-                  <li className="min-w-0">
-                    <MoreModels
-                      href={s.href}
-                      count={more}
-                      images={s.models
-                        .slice(shown.length)
-                        .map((m) => m.image)
-                        .filter((src): src is string => Boolean(src))
-                        .slice(0, 3)}
-                    />
-                  </li>
+          {hasModels || !hasHighlights ? (
+            <div
+              {...enter(3)}
+              className={cn(
+                "flex min-h-0 min-w-0 flex-col rounded-2xl border bg-card p-3",
+                enter(0).className,
+              )}
+            >
+              <div className="flex shrink-0 items-center justify-between gap-2">
+                <p className="text-sm leading-5 font-semibold">
+                  {s.models.length === 1 ? "Model" : "Related models"}
+                </p>
+                {s.total > 1 ? (
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {s.total} in this range
+                  </span>
                 ) : null}
-              </ul>
-            ) : (
-              <p className="mt-3 text-sm text-muted-foreground">
-                Ask us which models we can supply for your work.
-              </p>
-            )}
-          </div>
+              </div>
+              {hasModels ? (
+                <ul
+                  style={columns(modelTiles, modelRows)}
+                  className={cn(
+                    tileRow,
+                    "mt-2 flex-1",
+                    modelRows === 2 && "@5xl:grid-rows-2",
+                    threeColumns && "@5xl:@max-6xl:grid-cols-3",
+                    !both && modelTiles > 1 && "grid-rows-2",
+                    !both && modelRows === 1 && "@5xl:grid-rows-1",
+                    modelTiles === 1 && "auto-cols-[100%]",
+                  )}
+                >
+                  {shown.map((m, i) => (
+                    <li
+                      key={m.slug}
+                      className={cn(
+                        "min-h-0 min-w-0 snap-start",
+                        threeColumns && i > 4 && "@5xl:@max-6xl:hidden",
+                      )}
+                    >
+                      <ModelTile model={m} roomy={modelRows === 1} />
+                    </li>
+                  ))}
+                  {hasRest ? (
+                    <li className="min-h-0 min-w-0 snap-start">
+                      <MoreModels
+                        href={s.href}
+                        title={s.title}
+                        total={s.total}
+                        images={s.models
+                          .slice(shown.length)
+                          .map((m) => m.image)
+                          .filter((src): src is string => Boolean(src))
+                          .slice(0, 2)}
+                      />
+                    </li>
+                  ) : null}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Ask us which models we can supply for your work.
+                </p>
+              )}
+            </div>
+          ) : null}
         </div>
-      </div>
+      </Container>
     </section>
+  );
+}
+
+/** The photo's box, linked when the slide has a link. Photos stand on its bottom edge. */
+function PhotoLink({
+  href,
+  focusable,
+  children,
+}: {
+  href: string;
+  focusable: boolean;
+  children: ReactNode;
+}) {
+  const box =
+    "relative mx-auto block h-[calc(100%-1rem)] w-[94%] @5xl:top-8 @5xl:h-[calc(100%-3.75rem)]";
+  return href ? (
+    <Link href={href} tabIndex={focusable ? 0 : -1} className={box}>
+      {children}
+    </Link>
+  ) : (
+    <div className={box}>{children}</div>
+  );
+}
+
+const TICKS = Array.from({ length: 61 }, (_, i) => i);
+
+/** A meter's dial behind the photo: its red arc shows how far along the slides are. */
+function Dial({ value }: { value: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="30 40 740 370"
+      className="pointer-events-none absolute bottom-0 left-1/2 max-h-full w-[94%] max-w-2xl -translate-x-1/2 text-primary"
+    >
+      <defs>
+        <radialGradient id="hero-glow" cx="50%" cy="100%" r="100%">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
+          <stop offset="0.75" stopColor="#fff" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <path d="M40 410a360 360 0 0 1 720 0z" fill="url(#hero-glow)" />
+      <g stroke="currentColor" strokeLinecap="round">
+        {TICKS.map((t) => (
+          <line
+            key={t}
+            x1={t % 5 ? 46 : 38}
+            x2="58"
+            y1="410"
+            y2="410"
+            strokeWidth={t % 5 ? 1.5 : 2.5}
+            opacity={t % 5 ? 0.22 : 0.4}
+            transform={`rotate(${t * 3} 400 410)`}
+          />
+        ))}
+      </g>
+      <g fill="none" stroke="currentColor" strokeWidth="3">
+        <path d="M70 410a330 330 0 0 1 660 0" opacity="0.14" />
+        <path
+          d="M70 410a330 330 0 0 1 660 0"
+          pathLength={1}
+          strokeDasharray="1 1"
+          strokeDashoffset={1 - value}
+          opacity="0.75"
+          className="transition-[stroke-dashoffset] duration-1000 ease-out motion-reduce:transition-none"
+        />
+      </g>
+    </svg>
+  );
+}
+
+function ControlButton({
+  label,
+  onClick,
+  className,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "grid size-9 place-items-center rounded-full transition-colors hover:bg-primary/10 hover:text-primary",
+        className,
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -403,52 +632,71 @@ function ModelThumb({
   );
 }
 
-/** A slide with one model: a larger card for it. */
-function FeaturedModel({ model }: { model: HeroSlide["models"][number] }) {
+const tileBox =
+  "flex h-full items-center rounded-xl border border-border/70 bg-background transition-colors";
+
+/** One model. `roomy` (a single row): a larger photo and the full name. */
+function ModelTile({
+  model,
+  roomy,
+}: {
+  model: HeroSlide["models"][number];
+  roomy: boolean;
+}) {
   return (
     <Link
       href={`/product/${model.slug}`}
-      className="group mt-3 flex min-h-0 flex-1 items-center gap-4 rounded-md border border-border/70 bg-linear-to-br from-muted/50 to-background p-3 transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-md"
+      title={model.name}
+      className={cn(
+        tileBox,
+        "group gap-2.5 px-2 hover:border-primary/40 hover:bg-primary/5",
+        roomy && "@5xl:gap-3 @5xl:px-3",
+      )}
     >
-      <ModelThumb src={model.image} className="size-20" />
-      <span className="min-w-0">
+      <ModelThumb
+        src={model.image}
+        className={cn("size-9", roomy && "@5xl:size-14")}
+      />
+      <span className="min-w-0 leading-tight">
+        <span className="block truncate text-[13px] font-semibold transition-colors group-hover:text-primary">
+          {model.label}
+        </span>
         {model.brand ? (
-          <span className="block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+          <span
+            className={cn(
+              "block truncate text-xs text-muted-foreground",
+              roomy && "@5xl:hidden",
+            )}
+          >
             {model.brand}
           </span>
         ) : null}
-        <span className="block truncate text-lg font-bold leading-tight transition-colors group-hover:text-primary">
-          {model.label}
-        </span>
-        <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-          {model.name}
-        </span>
-        <span className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary">
-          View details
-          <ArrowRight
-            className="size-3.5 transition-transform group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
-        </span>
+        {roomy ? (
+          <span className="mt-1 hidden text-xs leading-4 text-muted-foreground @5xl:line-clamp-2">
+            {model.name}
+          </span>
+        ) : null}
       </span>
     </Link>
   );
 }
 
-/** The box's last spot when it's full: photos of the next few models and a count. */
+/** The box's last spot: photos of the next few models, and the way to the whole range. */
 function MoreModels({
   href,
-  count,
+  title,
+  total,
   images,
 }: {
   href: string;
-  count: number;
+  title: string;
+  total: number;
   images: string[];
 }) {
   const body = (
     <>
       {images.length ? (
-        <span className="flex shrink-0 -space-x-2.5">
+        <span className="flex shrink-0 -space-x-3 @5xl:@max-6xl:hidden">
           {images.map((src) => (
             <ModelThumb
               key={src}
@@ -459,19 +707,21 @@ function MoreModels({
         </span>
       ) : null}
       <span className="min-w-0 truncate text-[13px] font-semibold">
-        +{count} more
+        {href ? `View all ${total}` : `${total} models`}
       </span>
     </>
   );
-  const box =
-    "flex h-full min-h-9 items-center gap-2 rounded-md border border-dashed bg-muted/30 px-2.5 text-muted-foreground";
+  const box = cn(
+    tileBox,
+    "gap-2 border-dashed bg-muted/30 px-2.5 text-muted-foreground",
+  );
   return href ? (
     <Link
       href={href}
-      aria-label={`${count} more model${count === 1 ? "" : "s"}`}
+      aria-label={`View all ${total} models: ${title}`}
       className={cn(
         box,
-        "transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
+        "hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
       )}
     >
       {body}

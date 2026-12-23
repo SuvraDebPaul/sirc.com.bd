@@ -38,11 +38,12 @@ async function NewSlideView() {
     getSlideLinkOptions(),
   ]);
   if (slides.length >= MAX_SLIDES) redirect("/admin/featured");
+  const showing = slides.filter((s) => s.active).length;
   return (
     <FeaturedForm
       links={links}
       maxModels={MAX_SLIDE_MODELS}
-      counter={{ index: slides.length, total: slides.length + 1 }}
+      counter={{ index: showing, total: showing + 1 }}
       uploadsEnabled={cloudinaryConfigured()}
     />
   );
