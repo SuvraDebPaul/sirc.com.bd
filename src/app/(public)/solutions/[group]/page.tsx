@@ -6,10 +6,9 @@ import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { ContentSkeleton } from "@/components/content/content-skeleton";
+import { CoverImage } from "@/components/content/cover-image";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import {
   CheckList,
@@ -26,7 +25,6 @@ import {
   categoryChips,
   serviceAnchor,
   solutionHref,
-  solutionIcon,
 } from "@/config/menus/solutions-menu";
 import { getInstrumentsFor } from "@/lib/catalog/data";
 import { getCatalogMenu } from "@/lib/catalog/menu";
@@ -42,10 +40,14 @@ import {
   getPublishedSolution,
   getPublishedSolutions,
 } from "@/lib/content/solutions";
-import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
-import { openGraph, pageTitle } from "@/lib/seo";
+import { openGraph, pageTitle, SITE_TITLE, withClosing } from "@/lib/seo";
 
 type Props = { params: Promise<{ group: string }> };
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 export async function generateStaticParams() {
   const areas = await getPublishedSolutions();
@@ -60,9 +62,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!area) return { title: "Not found", robots: { index: false } };
   return {
     title: pageTitle(`${area.name} in Bangladesh`),
-    description: area.summary,
+    description: withClosing(
+      area.summary,
+      `Carried out across Bangladesh by ${SITE_TITLE}.`,
+    ),
     alternates: { canonical: solutionHref(area.slug) },
     openGraph: openGraph({
+      url: solutionHref(area.slug),
       title: area.name,
       description: area.summary,
       ...(area.coverImage ? { images: [area.coverImage] } : {}),
@@ -70,21 +76,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default function SolutionGroupPage({ params }: Props) {
-  // params are awaited inside <Suspense> so client navigations get an instant shell
-  return (
-    <Suspense fallback={<ContentSkeleton />}>
-      <SolutionGroupView params={params} />
-    </Suspense>
-  );
-}
-
-const coverUrl = (url: string) =>
-  isCloudinaryUrl(url)
-    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
-    : url;
-
-async function SolutionGroupView({ params }: Props) {
+export default async function SolutionGroupPage({ params }: Props) {
   const area = await getPublishedSolution((await params).group);
   if (!area) notFound();
   const [all, catalog, posts, services, products] = await Promise.all([
@@ -95,7 +87,6 @@ async function SolutionGroupView({ params }: Props) {
     getInstrumentsFor(linkedProducts(area.intro), area.productCategories),
   ]);
   const service = services.find((s) => s.slug === area.coreService);
-  const Icon = solutionIcon(area.icon);
   const story = resolveStory(area.story ?? fallbackFeatures.story, posts);
   const instruments = categoryChips(area.productCategories, catalog);
   const others = all.filter((a) => a.slug !== area.slug);
@@ -127,11 +118,6 @@ async function SolutionGroupView({ params }: Props) {
           { label: "Solutions", href: "/solutions" },
           { label: area.name },
         ]}
-        badge={
-          <HeroIconBadge>
-            <Icon />
-          </HeroIconBadge>
-        }
         eyebrow="Solution area"
         title={area.name}
         description={area.summary}
@@ -139,16 +125,11 @@ async function SolutionGroupView({ params }: Props) {
 
       <Container className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14 lg:py-14">
         <div className="min-w-0 space-y-12">
-          {area.coverImage ? (
-            // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
-            <img
-              src={coverUrl(area.coverImage)}
-              alt={`Instruments used for ${area.name.toLowerCase()}`}
-              width={1600}
-              height={900}
-              className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover sm:aspect-[2/1]"
-            />
-          ) : null}
+          <CoverImage
+            src={area.coverImage}
+            alt={`Instruments used for ${area.name.toLowerCase()}`}
+            className="sm:aspect-[2/1]"
+          />
           {isEmptyDoc(lead) ? null : (
             <div className="max-w-3xl">
               <RichText doc={lead} />

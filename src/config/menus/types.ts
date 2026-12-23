@@ -6,7 +6,7 @@ export type MegaLink = {
   label: string;
   href: string;
   count?: number;
-  /** Small logo before the label (brand chips). */
+  /** Product photo (column 2 rows) or small logo (brand chips) before the label. */
   image?: string | null;
 };
 
@@ -18,6 +18,10 @@ export type MegaGroup = {
   href: string;
   /** Shown next to the name in column 1 and in "View all N". Omit to hide. */
   count?: number;
+  /** Line under the name at the top of column 2. */
+  summary?: string;
+  /** Ready-made line-up beside it: a file name from config/showcase.ts. */
+  picture: string | null;
   /** Column 2 rows. */
   items: MegaLink[];
   /** Small ↗ chips under the column 2 list (brands, related products…). */
@@ -31,6 +35,8 @@ export type MegaGroup = {
 /** Everything one mega menu (Products, Solutions, Industries) needs. */
 export type MegaMenuConfig = {
   groupsTitle: string;
+  /** Pinned under column 1: the page listing every group. */
+  all: { label: string; href: string };
   featuredTitle: string;
   groups: MegaGroup[];
 };

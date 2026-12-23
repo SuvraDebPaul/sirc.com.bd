@@ -16,9 +16,19 @@ export const openGraphBase = {
   type: "website",
 } as const;
 
+/** The site's own preview picture (src/app/opengraph-image.png). */
+const defaultImage = {
+  url: "/opengraph-image.png",
+  width: 1200,
+  height: 630,
+  alt: `${SITE_TITLE}: test and measurement instruments`,
+};
+
 /**
  * A page's Open Graph data, with the site-wide fields filled in. Photos given as plain
  * URLs become 1200×630 JPEG previews (Cloudinary); give an object to pass one as is.
+ * Without a photo the site's own picture is used, and title and description come from
+ * the page's metadata.
  */
 export function openGraph(og: OpenGraph): OpenGraph {
   const images = og.images
@@ -29,11 +39,11 @@ export function openGraph(og: OpenGraph): OpenGraph {
             ? { url: shareImageUrl(img), width: 1200, height: 630 }
             : img,
       )
-    : undefined;
+    : [defaultImage];
   return {
     ...openGraphBase,
     ...og,
-    ...(images ? { images } : {}),
+    images,
   } as OpenGraph;
 }
 
@@ -49,9 +59,17 @@ export function metaDescription(text: string, max = 158): string {
   return `${atWord.replace(/[\s,;:.–-]+$/, "")}…`;
 }
 
+/** A short summary with a closing line, so the snippet uses the room Google gives it. */
+export const withClosing = (text: string, closing: string): string => {
+  const flat = text.trim();
+  return flat.length < 110
+    ? metaDescription(`${flat}${/[.!?]$/.test(flat) ? "" : "."} ${closing}`)
+    : metaDescription(flat);
+};
+
 /**
  * A page title for Google, which shows about 60 characters. Short titles get "| SIRC
  * Engineering" from the layout; long ones go without it, so the words that matter aren't cut.
  */
 export const pageTitle = (title: string): NonNullable<Metadata["title"]> =>
-  title.length > 46 ? { absolute: title } : title;
+  title.length > 43 ? { absolute: title } : title;

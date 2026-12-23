@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LegalPage } from "@/components/content/legal-page";
 import { getLegalDoc } from "@/lib/content/legal";
+import { openGraph } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const doc = await getLegalDoc("terms");
@@ -11,6 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: doc?.title ?? "Policy",
     description: doc?.summary,
     alternates: { canonical: "/terms" },
+    openGraph: openGraph({ url: "/terms" }),
   };
 }
 

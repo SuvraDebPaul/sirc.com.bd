@@ -3,12 +3,14 @@
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { categoryIcon } from "@/config/category-icons";
 import { featuresFor } from "@/config/menu-features";
+import { categoryPicture } from "@/config/showcase";
 import type { CatalogMenuItem } from "@/lib/catalog/menu";
 import type { MegaMenuConfig } from "./types";
 
 export function buildProductsMenu(catalog: CatalogMenuItem[]): MegaMenuConfig {
   return {
     groupsTitle: "Categories",
+    all: { label: "All products", href: "/products" },
     featuredTitle: "Featured",
     groups: catalog.map((category) => ({
       slug: category.slug,
@@ -16,10 +18,12 @@ export function buildProductsMenu(catalog: CatalogMenuItem[]): MegaMenuConfig {
       icon: categoryIcon(category.slug, category.icon),
       href: categoryHref(category.slug),
       count: category.count,
+      picture: categoryPicture(category.slug),
       items: category.subcategories.map((sub) => ({
         label: sub.name,
         href: subcategoryHref(category.slug, sub.slug),
         count: sub.count,
+        image: sub.photo,
       })),
       chips:
         category.brands.length > 0

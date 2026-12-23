@@ -1,7 +1,7 @@
 // src/components/catalog/listing-extras.tsx
 // What sits under a product list. All server components and plain links, so search engines
 // can reach every product (the list itself shows 24 at a time and loads more on a click).
-import { ArrowRight, BookOpen } from "lucide-react";
+import { ArrowRight, BookOpen, FileCheck2, Gauge, MapPin } from "lucide-react";
 import Link from "next/link";
 import { PostCover } from "@/components/content/post-cover";
 import { Container } from "@/components/layout/container";
@@ -9,7 +9,7 @@ import { categoryHref } from "@/config/catalog-menu";
 import { featuresFor, resolveStory } from "@/config/menu-features";
 import { brandPicture, categoryPicture } from "@/config/showcase";
 import { getBrands, getCategoryTree } from "@/lib/catalog/data";
-import { formatCount } from "@/lib/catalog/format";
+import { formatCount, formatPriceRange, plural } from "@/lib/catalog/format";
 import type { ProductCard, Ref } from "@/lib/catalog/types";
 import { getLivePosts } from "@/lib/content/posts";
 import { cn } from "@/lib/utils";
@@ -85,18 +85,160 @@ export function AllProducts({
   );
 }
 
+/** What an engineer needs to know before suggesting a model. */
+const ASK = [
+  {
+    icon: Gauge,
+    title: "What you measure",
+    text: "The quantity and the highest value you expect to see.",
+  },
+  {
+    icon: MapPin,
+    title: "Where you use it",
+    text: "On a live panel, outdoors, on a bench or in a clean room.",
+  },
+  {
+    icon: FileCheck2,
+    title: "What the auditor asks",
+    text: "Whether the job needs a calibration certificate.",
+  },
+];
+
+/**
+ * What a type of instrument costs, brand by brand, from the listed prices. Every figure is
+ * read from the products, so each page has facts of its own and they stay current.
+ */
+function PriceTable({
+  name,
+  products,
+}: {
+  name: string;
+  products: ProductCard[];
+}) {
+  const priced = products.flatMap((p) =>
+    p.priceMode === "FIXED" && p.price ? [p.price] : [],
+  );
+  const brands = new Map<
+    string,
+    { ref: Ref; count: number; prices: number[] }
+  >();
+  for (const p of products) {
+    if (!p.brand) continue;
+    const row = brands.get(p.brand.slug) ?? {
+      ref: p.brand,
+      count: 0,
+      prices: [],
+    };
+    row.count++;
+    if (p.priceMode === "FIXED" && p.price) row.prices.push(p.price);
+    brands.set(p.brand.slug, row);
+  }
+  // Brands with a listed price first, then the widest range of models
+  const rows = [...brands.values()]
+    .sort(
+      (a, b) =>
+        Number(b.prices.length > 0) - Number(a.prices.length > 0) ||
+        b.count - a.count,
+    )
+    .slice(0, 8);
+  const range = (prices: number[]) =>
+    formatPriceRange(Math.min(...prices), Math.max(...prices));
+
+  const intro = [
+    `We list ${plural(products.length, "model")}${brands.size > 1 ? ` from ${brands.size} brands` : ""}.`,
+    priced.length
+      ? `${formatCount(priced.length)} ${priced.length === 1 ? "has" : "have"} a listed price (${range(priced)}), payable in cash on delivery anywhere in Bangladesh.`
+      : "",
+    priced.length < products.length
+      ? `We quote ${priced.length ? "the others" : products.length === 1 ? "it" : "them"} on request, because the price depends on the version, accessories and calibration.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <>
+      <p className="mt-3 leading-relaxed text-muted-foreground">
+        {intro}{" "}
+        <Link
+          href="/request-quote"
+          prefetch={false}
+          className="font-medium text-primary hover:underline"
+        >
+          Request a quote
+        </Link>
+      </p>
+      {rows.length ? (
+        <div className="mt-6 overflow-hidden rounded-xl border bg-card">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">
+              {name}: listed prices by brand
+            </caption>
+            <thead className="border-b bg-muted/40 text-xs tracking-wide text-muted-foreground uppercase">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-semibold sm:px-5">
+                  Brand
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold sm:px-5">
+                  Models
+                </th>
+                <th
+                  scope="col"
+                  className="px-4 py-3 text-right font-semibold sm:px-5"
+                >
+                  Listed price
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {rows.map((r) => (
+                <tr key={r.ref.slug}>
+                  <th scope="row" className="px-4 py-3 font-semibold sm:px-5">
+                    <Link
+                      href={`/brand/${r.ref.slug}`}
+                      prefetch={false}
+                      className="hover:text-primary hover:underline"
+                    >
+                      {r.ref.name}
+                    </Link>
+                  </th>
+                  <td className="px-4 py-3 text-muted-foreground tabular-nums sm:px-5">
+                    {formatCount(r.count)}
+                  </td>
+                  <td className="px-4 py-3 text-right font-medium tabular-nums sm:px-5">
+                    {r.prices.length ? (
+                      range(r.prices)
+                    ) : (
+                      <span className="font-normal text-muted-foreground">
+                        On request
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * The category's buying guide (written in the back office) and a link to the article that
- * helps choose. `guide` holds paragraphs; one starting with "## " is a heading.
+ * helps choose. `guide` holds paragraphs; one starting with "## " is a heading. Give
+ * `prices` instead to show what one type of instrument costs.
  */
 export async function BuyingGuide({
   topSlug,
   name,
-  guide,
+  guide = [],
+  prices,
 }: {
   topSlug: string;
   name: string;
-  guide: string[];
+  guide?: string[];
+  prices?: { name: string; products: ProductCard[] };
 }) {
   const story = resolveStory(featuresFor(topSlug).story, await getLivePosts());
   return (
@@ -104,15 +246,21 @@ export async function BuyingGuide({
       <Container className="grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-14 lg:py-16">
         <div className="max-w-3xl">
           <p className="text-xs font-semibold tracking-[0.18em] text-primary uppercase">
-            {name}: buying guide
+            {name}: {prices ? "price guide" : "buying guide"}
           </p>
           <h2
             id="buying-guide"
             className="mt-2 font-heading text-2xl font-semibold tracking-tight text-foreground"
           >
-            {guide.length ? "What to check before you buy" : "Not sure which?"}
+            {prices
+              ? `${prices.name}: prices in Bangladesh`
+              : guide.length
+                ? "What to check before you buy"
+                : "Not sure which?"}
           </h2>
-          {guide.length ? (
+          {prices ? (
+            <PriceTable {...prices} />
+          ) : guide.length ? (
             <div className="mt-4 space-y-4 leading-relaxed text-foreground/85">
               {guide.map((p) =>
                 p.startsWith("## ") ? (
@@ -128,17 +276,34 @@ export async function BuyingGuide({
               )}
             </div>
           ) : (
-            <p className="mt-3 leading-relaxed text-muted-foreground">
-              Tell us what you need to measure, the range and the environment.
-              An engineer will suggest a model and send a written quotation.{" "}
-              <Link
-                href="/request-quote"
-                prefetch={false}
-                className="font-medium text-primary hover:underline"
-              >
-                Request a quote
-              </Link>
-            </p>
+            <>
+              <p className="mt-3 leading-relaxed text-muted-foreground">
+                Tell us three things. An engineer will suggest a model and send
+                a written quotation.{" "}
+                <Link
+                  href="/request-quote"
+                  prefetch={false}
+                  className="font-medium text-primary hover:underline"
+                >
+                  Request a quote
+                </Link>
+              </p>
+              <ul className="mt-6 grid gap-3 sm:grid-cols-3">
+                {ASK.map(({ icon: Icon, title, text }) => (
+                  <li key={title} className="rounded-xl border bg-card p-4">
+                    <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
+                      <Icon className="size-4.5" aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-3 text-sm font-semibold text-foreground">
+                      {title}
+                    </h3>
+                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                      {text}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </div>
         <Link

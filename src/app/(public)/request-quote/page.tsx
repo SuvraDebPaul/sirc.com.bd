@@ -1,29 +1,32 @@
 // src/app/(public)/request-quote/page.tsx
 // Quotation request: the main lead form. Links pass ?product=, ?category= or ?service=,
 // which the page turns into a short "You're asking about" summary.
-import { Clock, FileText, Mail, MessageCircle, Phone } from "lucide-react";
+import { Clock, Mail, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { productHref } from "@/components/catalog/product-card";
 import { ProductImage } from "@/components/catalog/product-image";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
 import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
 import { getCategoryTree, getProduct } from "@/lib/catalog/data";
 import { getPublishedServices } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
+import { openGraph } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 import { type QuoteContext, QuoteForm } from "./quote-form";
 
 export const metadata: Metadata = {
-  title: "Request a quote",
+  title: "Request a quote for test instruments",
   description:
     "Ask SIRC Engineering for a written quotation on test and measurement instruments, calibration or testing services.",
   alternates: { canonical: "/request-quote" },
+  openGraph: openGraph({ url: "/request-quote" }),
 };
 
 type Props = {
@@ -53,11 +56,6 @@ export default async function RequestQuotePage({ searchParams }: Props) {
     <>
       <CatalogHero
         crumbs={[{ label: "Request a quote" }]}
-        badge={
-          <HeroIconBadge>
-            <FileText />
-          </HeroIconBadge>
-        }
         eyebrow="Quotation"
         title="Request a quotation"
         description="Prices depend on configuration, accessories and calibration. Tell us what you need and an engineer will reply with a written quotation."
@@ -117,7 +115,7 @@ export default async function RequestQuotePage({ searchParams }: Props) {
                   rel="noopener"
                   className="flex items-center gap-2.5 hover:text-primary"
                 >
-                  <MessageCircle
+                  <WhatsAppIcon
                     className="size-4 text-muted-foreground"
                     aria-hidden="true"
                   />

@@ -11,6 +11,7 @@ import {
   fallbackFeatures,
   type MenuFeature,
 } from "@/config/menu-features";
+import { categoryPicture } from "@/config/showcase";
 import type { CatalogMenuItem } from "@/lib/catalog/menu";
 import { solutionHref } from "./solutions-menu";
 import type { MegaLink, MegaMenuConfig } from "./types";
@@ -77,6 +78,7 @@ export function productRefLinks(
             label: sub.name,
             href: subcategoryHref(category.slug, sub.slug),
             count: sub.count,
+            image: sub.photo,
           },
         ]
       : [];
@@ -116,6 +118,7 @@ export function buildIndustriesMenu(
 ): MegaMenuConfig {
   return {
     groupsTitle: "Industries",
+    all: { label: "All industries", href: "/industries" },
     featuredTitle: "Featured",
     groups: industries.map((i) => {
       const chips = solutionLinksFor(i, solutions);
@@ -124,6 +127,8 @@ export function buildIndustriesMenu(
         name: i.name,
         icon: industryIcon(i.icon),
         href: industryHref(i.slug),
+        summary: i.summary,
+        picture: categoryPicture(i.products[0]?.split("/")[0] ?? ""),
         items: productRefLinks(i.products, catalog),
         chips: chips.length
           ? { title: "Related solutions", links: chips }

@@ -1,10 +1,11 @@
 // src/app/(public)/request-quote/quote-form.tsx
 "use client";
 
-import { CheckCircle2, Loader2, MessageCircle, Send } from "lucide-react";
+import { CheckCircle2, Loader2, Send } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useEffectEvent, useRef } from "react";
 import { Field, FormAlert, inputClass } from "@/components/forms/field";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { useSiteSettings } from "@/components/site-settings";
 import { whatsappLink } from "@/config/site";
 import type { ListItem } from "@/lib/cart/store";
@@ -97,7 +98,7 @@ export function QuoteForm({
             rel="noopener"
             className="inline-flex items-center gap-2 rounded-full bg-[#25D366] px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
           >
-            <MessageCircle className="size-4" aria-hidden="true" /> Send
+            <WhatsAppIcon className="size-4" aria-hidden="true" /> Send
             reference on WhatsApp
           </a>
           <Link

@@ -14,7 +14,7 @@ export function Logo() {
     <Link
       href="/"
       aria-label={`${siteConfig.name} home`}
-      className="flex shrink-0 items-center gap-3"
+      className="flex shrink-0 items-center gap-3 max-[22.5rem]:gap-2"
     >
       <Image
         src="/logo.png"
@@ -25,13 +25,13 @@ export function Logo() {
         className="h-10 w-auto lg:h-12"
       />
 
-      <span className="flex items-center gap-3 lg:hidden xl:flex">
+      <span className="flex items-center gap-3 max-[22.5rem]:gap-2 lg:hidden xl:flex">
         <span aria-hidden="true" className="h-9 w-px bg-border" />
         <span className="flex flex-col leading-tight">
-          <span className="font-heading text-base font-bold tracking-wide uppercase">
+          <span className="font-heading text-base font-bold tracking-wide uppercase max-[22.5rem]:text-sm max-[22.5rem]:tracking-normal">
             {siteConfig.logoTitle}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground max-[22.5rem]:text-[11px]">
             {siteConfig.logoSubtitle}
           </span>
         </span>

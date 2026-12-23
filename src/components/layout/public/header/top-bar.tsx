@@ -8,7 +8,7 @@ import { Container } from "../../container";
 import { SearchBox } from "./search-box";
 
 const linkClass =
-  "flex items-center gap-1.5 transition-colors hover:text-foreground";
+  "flex items-center gap-1.5 transition-colors hover:text-primary [&_svg]:text-primary";
 
 /**
  * Row 1 of the header. Visible on every screen size because it holds the search.
@@ -23,10 +23,10 @@ export async function TopBar() {
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
   return (
-    <div className="border-b bg-muted/40 text-xs text-muted-foreground">
+    <div className="border-b bg-linear-to-r from-muted/50 via-background to-muted/50 text-xs text-muted-foreground">
       <Container className="flex h-12 items-center gap-6">
         <p className="hidden shrink-0 items-center gap-2 xl:flex">
-          <Truck className="size-3.5" aria-hidden="true" />
+          <Truck className="size-3.5 text-primary" aria-hidden="true" />
           Nationwide delivery · Cash on delivery
         </p>
 

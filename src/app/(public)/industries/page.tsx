@@ -1,7 +1,6 @@
 // src/app/(public)/industries/page.tsx
-import { Factory } from "lucide-react";
 import type { Metadata } from "next";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { LinkCard } from "@/components/content/parts";
 import { BrandStrip } from "@/components/home/home-sections";
@@ -10,12 +9,14 @@ import { industryHref, industryIcon } from "@/config/menus/industries-menu";
 import { pagePicture } from "@/config/showcase";
 import { getBrands } from "@/lib/catalog/data";
 import { getPublishedIndustries } from "@/lib/content/industries";
+import { openGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Industries we serve",
+  title: "Test instruments & services by industry",
   description:
     "Instruments, calibration and testing for power, textiles, pharma, oil and gas, manufacturing, construction, food and more across Bangladesh.",
   alternates: { canonical: "/industries" },
+  openGraph: openGraph({ url: "/industries" }),
 };
 
 export default async function IndustriesPage() {
@@ -28,11 +29,6 @@ export default async function IndustriesPage() {
     <>
       <CatalogHero
         crumbs={[{ label: "Industries" }]}
-        badge={
-          <HeroIconBadge>
-            <Factory />
-          </HeroIconBadge>
-        }
         eyebrow="Industries"
         title="Industries we serve"
         description="Every sector measures different things and answers to different auditors. Find the instruments and services that fit yours."
@@ -44,6 +40,7 @@ export default async function IndustriesPage() {
         }
       />
       <Container className="py-12 lg:py-16">
+        <h2 className="sr-only">All industries</h2>
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {industries.map((i) => (
             <li key={i.slug}>

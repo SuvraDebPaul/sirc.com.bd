@@ -214,6 +214,7 @@ export function ProductBrowser({
       </aside>
 
       <section aria-label="Products" className="min-w-0">
+        <h2 className="sr-only">Products</h2>
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <label className="relative min-w-0 flex-1 basis-64">
@@ -411,10 +412,11 @@ function FilterGroup({
 }) {
   return (
     <fieldset className="py-5 first:pt-0">
-      <legend className="mb-3 text-xs font-semibold tracking-wider text-foreground uppercase">
+      {/* Floated: a plain legend sits on the dividing line, above the padding */}
+      <legend className="float-left mb-3 w-full text-xs font-semibold tracking-wider text-foreground uppercase">
         {title}
       </legend>
-      <div className="space-y-0.5">{children}</div>
+      <div className="clear-both space-y-0.5">{children}</div>
     </fieldset>
   );
 }

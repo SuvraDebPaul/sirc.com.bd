@@ -2,10 +2,7 @@
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
-import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
-import { CategoryIcon } from "@/components/catalog/category-icon";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import {
   AllProducts,
   BuyingGuide,
@@ -22,9 +19,14 @@ import {
   getCategoryProducts,
   getCategoryTree,
 } from "@/lib/catalog/data";
-import { pageTitle } from "@/lib/seo";
+import { openGraph, pageTitle } from "@/lib/seo";
 
 type Props = PageProps<"/category/[slug]/[sub]">;
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 // Every sub-category (~110 pages) is prerendered at build
 export async function generateStaticParams() {
@@ -42,24 +44,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: pageTitle(`${match.sub.name} price in Bangladesh`),
     description: `Compare ${match.sub.count} ${match.sub.name.toLowerCase()}: prices, specifications and quotations from SIRC Engineering, Bangladesh.`,
     alternates: { canonical: subcategoryHref(slug, sub) },
+    openGraph: openGraph({
+      url: subcategoryHref(slug, sub),
+      ...(match.sub.photo ? { images: [match.sub.photo] } : {}),
+    }),
   };
 }
 
-export default function SubcategoryPage({ params }: Props) {
-  return (
-    <Suspense fallback={<ListingSkeleton />}>
-      <SubcategoryView params={params} />
-    </Suspense>
-  );
-}
-
-async function SubcategoryView({ params }: Pick<Props, "params">) {
+export default async function SubcategoryPage({ params }: Props) {
   const { slug, sub: subSlug } = await params;
   const match = await findCategory(slug, subSlug);
   if (!match?.sub) notFound();
 
   const { top, sub } = match;
   const products = await getCategoryProducts(slug, subSlug);
+  const brandCount = distinctCount(products.map((p) => p.brand?.slug));
 
   return (
     <>
@@ -69,20 +68,12 @@ async function SubcategoryView({ params }: Pick<Props, "params">) {
           { label: top.name, href: categoryHref(top.slug) },
           { label: sub.name },
         ]}
-        badge={
-          <HeroIconBadge>
-            <CategoryIcon slug={top.slug} />
-          </HeroIconBadge>
-        }
         eyebrow={top.name}
         title={sub.name}
         description={listingIntro(sub.name, products)}
         stats={[
           { value: sub.count, label: "Products" },
-          {
-            value: distinctCount(products.map((p) => p.brand?.slug)),
-            label: "Brands",
-          },
+          ...(brandCount ? [{ value: brandCount, label: "Brands" }] : []),
         ]}
         chips={[
           {
@@ -119,7 +110,11 @@ async function SubcategoryView({ params }: Pick<Props, "params">) {
         products={products}
       />
       <CategoryBrands name={sub.name} products={products} />
-      <BuyingGuide topSlug={top.slug} name={top.name} guide={[]} />
+      <BuyingGuide
+        topSlug={top.slug}
+        name={top.name}
+        prices={{ name: sub.name, products }}
+      />
     </>
   );
 }

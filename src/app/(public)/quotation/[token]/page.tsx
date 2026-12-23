@@ -15,7 +15,7 @@ import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { type ReactNode, Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
 import { QuotationSheet } from "@/components/quotations/quotation-sheet";
@@ -41,11 +41,6 @@ export default function QuotationLinkPage(props: Props) {
     <>
       <CatalogHero
         crumbs={[{ label: "Quotation" }]}
-        badge={
-          <HeroIconBadge>
-            <FileSignature />
-          </HeroIconBadge>
-        }
         eyebrow="Quotation"
         title="Your quotation"
         description="Check the prices and terms, download the PDF, and accept it when you're ready."

@@ -1,7 +1,6 @@
 // src/app/(public)/checkout/page.tsx
-import { Banknote } from "lucide-react";
 import type { Metadata } from "next";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
 import { CheckoutView } from "./checkout-view";
 
@@ -15,11 +14,6 @@ export default function CheckoutPage() {
     <>
       <CatalogHero
         crumbs={[{ label: "Basket", href: "/basket" }, { label: "Checkout" }]}
-        badge={
-          <HeroIconBadge>
-            <Banknote />
-          </HeroIconBadge>
-        }
         eyebrow="Cash on delivery"
         title="Checkout"
         description="Tell us where to deliver. We call to confirm every order before it ships, and you pay in cash when it arrives."

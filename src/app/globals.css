@@ -173,7 +173,8 @@
   transform-origin: left;
   animation: hero-progress 6s linear both;
 }
-.hero-root:has(:focus-visible) .hero-progress {
+/* Only someone reading the highlights or models holds the slide; the rest keeps playing */
+.hero-root:has(.hero-cards :focus-visible) .hero-progress {
   animation-play-state: paused;
 }
 /* Paused with the button: a full line, and no end to wait for */
@@ -181,7 +182,7 @@
   animation: none;
 }
 @media (hover: hover) {
-  .hero-root:hover .hero-progress {
+  .hero-root:has(.hero-cards:hover) .hero-progress {
     animation-play-state: paused;
   }
 }

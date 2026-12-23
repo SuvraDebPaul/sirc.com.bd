@@ -18,7 +18,7 @@ export type HeroStat = { value: number | string; label: string };
 
 type CatalogHeroProps = {
   crumbs: Crumb[];
-  /** Icon tile or monogram on the left of the title. */
+  /** A brand's logo on the left of the title, when it has one. */
   badge?: ReactNode;
   eyebrow?: string;
   title: string;
@@ -135,15 +135,6 @@ export function CatalogHero({
         ) : null}
       </Container>
     </section>
-  );
-}
-
-/** Icon tile used as the hero badge. */
-export function HeroIconBadge({ children }: { children: ReactNode }) {
-  return (
-    <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/20 ring-4 ring-primary/10 sm:size-16 [&_svg]:size-7 sm:[&_svg]:size-8">
-      {children}
-    </span>
   );
 }
 

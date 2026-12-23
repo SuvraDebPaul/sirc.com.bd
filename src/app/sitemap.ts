@@ -66,6 +66,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       select: {
         slug: true,
         updatedAt: true,
+        brand: { select: { slug: true } },
+        category: {
+          select: { slug: true, parent: { select: { slug: true } } },
+        },
         // The main photo, so product images can show in image search
         images: {
           orderBy: { sortOrder: "asc" },
@@ -78,7 +82,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     getPublishedPosts(),
     prisma.solution.findMany({
       where: { status: "PUBLISHED" },
-      select: { slug: true, coverImage: true },
+      select: { slug: true, coverImage: true, updatedAt: true },
       orderBy: { sortOrder: "asc" },
     }),
     getPublishedServices(),
@@ -99,20 +103,40 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(images?.length ? { images } : {}),
   });
 
+  // A list page changed when the newest product on it did
+  const newest = new Map<string, Date>();
+  for (const p of products) {
+    const top = p.category.parent?.slug;
+    for (const path of [
+      "/products",
+      categoryHref(top ?? p.category.slug),
+      ...(top ? [subcategoryHref(top, p.category.slug)] : []),
+      ...(p.brand ? [`/brand/${p.brand.slug}`] : []),
+    ]) {
+      const known = newest.get(path);
+      if (!known || known < p.updatedAt) newest.set(path, p.updatedAt);
+    }
+  }
+
   return [
-    ...STATIC.map(([path, priority]) => page(path, priority)),
+    ...STATIC.map(([path, priority]) => page(path, priority, newest.get(path))),
     // Categories with products only: empty ones aren't worth a crawl
     ...tree.flatMap((c) =>
       c.count
         ? [
-            page(categoryHref(c.slug), 0.8),
+            page(categoryHref(c.slug), 0.8, newest.get(categoryHref(c.slug))),
             ...c.children
               .filter((s) => s.count)
-              .map((s) => page(subcategoryHref(c.slug, s.slug), 0.7)),
+              .map((s) => {
+                const path = subcategoryHref(c.slug, s.slug);
+                return page(path, 0.7, newest.get(path));
+              }),
           ]
         : [],
     ),
-    ...brands.map((b) => page(`/brand/${b.slug}`, 0.6)),
+    ...brands.map((b) =>
+      page(`/brand/${b.slug}`, 0.6, newest.get(`/brand/${b.slug}`)),
+    ),
     ...products.map((p) =>
       page(
         `/product/${p.slug}`,
@@ -125,7 +149,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       page(
         solutionHref(s.slug),
         0.7,
-        undefined,
+        s.updatedAt,
         s.coverImage ? [s.coverImage] : [],
       ),
     ),

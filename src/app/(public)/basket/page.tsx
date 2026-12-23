@@ -1,7 +1,6 @@
 // src/app/(public)/basket/page.tsx
-import { ShoppingCart } from "lucide-react";
 import type { Metadata } from "next";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { ReadyToShip } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
 import { getReadyToShip } from "@/lib/catalog/data";
@@ -18,11 +17,6 @@ export default async function BasketPage() {
     <>
       <CatalogHero
         crumbs={[{ label: "Basket" }]}
-        badge={
-          <HeroIconBadge>
-            <ShoppingCart />
-          </HeroIconBadge>
-        }
         eyebrow="Order online"
         title="Your basket"
         description="Fixed-price instruments you can order now and pay for in cash when they arrive."

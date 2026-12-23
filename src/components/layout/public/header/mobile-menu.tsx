@@ -1,8 +1,24 @@
-// src/components/layout/store/header/mobile-menu.tsx
+// src/components/layout/public/header/mobile-menu.tsx
 "use client";
 
-import { ChevronRight, Menu, Phone } from "lucide-react";
+import {
+  Building2,
+  ClipboardCheck,
+  Factory,
+  FileText,
+  Images,
+  LayoutGrid,
+  type LucideIcon,
+  MapPin,
+  Menu,
+  Newspaper,
+  Package,
+  Phone,
+  Wrench,
+} from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { useSiteSettings } from "@/components/site-settings";
 import {
@@ -25,22 +41,20 @@ import { categoryIcon } from "@/config/category-icons";
 import { siteConfig, whatsappLink } from "@/config/site";
 import type { CatalogMenuItem } from "@/lib/catalog/menu";
 
-const moreLinks = [
-  { label: "Solutions", href: "/solutions" },
-  { label: "Industries", href: "/industries" },
-  { label: "Blog", href: "/blog" },
-  { label: "Activities", href: "/activities" },
-  { label: "Gallery", href: "/gallery" },
-  { label: "Contact", href: "/contact" },
-  { label: "Request a quote", href: "/request-quote" },
-  { label: "Track order", href: "/track" },
+const pageLinks: { label: string; href: string; icon: LucideIcon }[] = [
+  { label: "Products", href: "/products", icon: LayoutGrid },
+  { label: "Solutions", href: "/solutions", icon: Wrench },
+  { label: "Industries", href: "/industries", icon: Factory },
+  { label: "Blog", href: "/blog", icon: Newspaper },
+  { label: "Activities", href: "/activities", icon: ClipboardCheck },
+  { label: "Gallery", href: "/gallery", icon: Images },
+  { label: "About us", href: "/about", icon: Building2 },
+  { label: "Contact", href: "/contact", icon: MapPin },
+  { label: "Track order", href: "/track", icon: Package },
 ];
 
 /** `catalog`: live categories from the database (lib/catalog/menu.ts). */
 export function MobileMenu({ catalog }: { catalog: CatalogMenuItem[] }) {
-  const { contact } = useSiteSettings();
-  const whatsappUrl = (message?: string) =>
-    whatsappLink(contact.whatsapp, message);
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -55,96 +69,137 @@ export function MobileMenu({ catalog }: { catalog: CatalogMenuItem[] }) {
       </SheetTrigger>
 
       <SheetContent side="left" className="w-[86vw] max-w-sm gap-0 p-0">
-        <SheetHeader className="border-b">
-          <SheetTitle>{siteConfig.name}</SheetTitle>
-        </SheetHeader>
+        <MenuBody catalog={catalog} />
+      </SheetContent>
+    </Sheet>
+  );
+}
 
-        <nav aria-label="Mobile" className="flex-1 overflow-y-auto px-4 pb-4">
-          <p className="pt-4 pb-1 text-xs font-medium text-muted-foreground">
-            Shop by category
-          </p>
-          <Accordion type="single" collapsible>
-            {catalog.map((category) => {
-              const Icon = categoryIcon(category.slug, category.icon);
-              return (
-                <AccordionItem key={category.slug} value={category.slug}>
-                  <AccordionTrigger className="py-3">
-                    <span className="flex items-center gap-2.5">
-                      <Icon
-                        className="size-4 text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                      {category.name}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent>
-                    <ul className="space-y-0.5 pl-6">
-                      {category.subcategories.slice(0, 8).map((sub) => (
-                        <li key={sub.slug}>
-                          <SheetClose asChild>
-                            <Link
-                              href={subcategoryHref(category.slug, sub.slug)}
-                              prefetch={false}
-                              className="flex justify-between py-1.5 text-sm text-muted-foreground"
-                            >
-                              {sub.name}
-                              <span className="text-xs">{sub.count}</span>
-                            </Link>
-                          </SheetClose>
-                        </li>
-                      ))}
-                      <li>
-                        <SheetClose asChild>
-                          <Link
-                            href={categoryHref(category.slug)}
-                            prefetch={false}
-                            className="block py-1.5 text-sm text-primary"
-                          >
-                            View all {category.count.toLocaleString()}
-                          </Link>
-                        </SheetClose>
-                      </li>
-                    </ul>
-                  </AccordionContent>
-                </AccordionItem>
-              );
-            })}
-          </Accordion>
+/** Mounted only while the menu is open, so reading the address never holds up a page. */
+function MenuBody({ catalog }: { catalog: CatalogMenuItem[] }) {
+  const pathname = usePathname();
+  const { contact } = useSiteSettings();
+  return (
+    <>
+      <SheetHeader className="border-b bg-muted/40">
+        <SheetTitle className="flex items-center gap-2.5">
+          <Image
+            src="/logo.png"
+            alt=""
+            width={64}
+            height={48}
+            className="h-8 w-auto"
+          />
+          {siteConfig.name}
+        </SheetTitle>
+      </SheetHeader>
 
-          <ul className="mt-2 divide-y border-t">
-            {moreLinks.map((link) => (
-              <li key={link.href}>
+      <nav
+        aria-label="Mobile"
+        className="flex-1 overflow-y-auto px-4 pb-4 [scrollbar-width:thin]"
+      >
+        <ul className="grid grid-cols-3 gap-2 pt-4">
+          {pageLinks.map(({ label, href, icon: Icon }) => {
+            const current =
+              pathname === href || pathname.startsWith(`${href}/`);
+            return (
+              <li key={href}>
                 <SheetClose asChild>
                   <Link
-                    href={link.href}
+                    href={href}
                     prefetch={false}
-                    className="flex items-center justify-between py-3 text-sm"
+                    aria-current={current ? "page" : undefined}
+                    className="flex flex-col items-center gap-1.5 rounded-xl border px-1 py-2.5 text-xs font-medium transition-colors active:bg-primary/8 aria-[current=page]:border-primary/30 aria-[current=page]:bg-primary/8 aria-[current=page]:text-primary"
                   >
-                    {link.label}
-                    <ChevronRight
-                      className="size-4 text-muted-foreground"
-                      aria-hidden="true"
-                    />
+                    <Icon className="size-5 text-primary" aria-hidden="true" />
+                    {label}
                   </Link>
                 </SheetClose>
               </li>
-            ))}
-          </ul>
-        </nav>
+            );
+          })}
+        </ul>
 
-        <div className="grid grid-cols-2 gap-2 border-t p-4">
-          <Button asChild variant="outline">
-            <a href={`tel:${contact.phone}`}>
-              <Phone aria-hidden="true" /> Call
-            </a>
+        <p className="flex items-center gap-2 pt-5 pb-1 text-xs font-semibold text-foreground/80">
+          <span
+            aria-hidden="true"
+            className="h-0.5 w-4 rounded-full bg-amber-500"
+          />
+          Shop by category
+        </p>
+        <Accordion type="single" collapsible>
+          {catalog.map((category) => {
+            const Icon = categoryIcon(category.slug, category.icon);
+            return (
+              <AccordionItem key={category.slug} value={category.slug}>
+                <AccordionTrigger className="items-center py-2 hover:no-underline aria-expanded:text-primary">
+                  <span className="flex items-center gap-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/8 text-primary transition-colors group-aria-expanded/accordion-trigger:bg-primary group-aria-expanded/accordion-trigger:text-primary-foreground">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    {category.name}
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <ul className="ml-4 space-y-0.5 border-l border-primary/20 pl-5">
+                    {category.subcategories.slice(0, 8).map((sub) => (
+                      <li key={sub.slug}>
+                        <SheetClose asChild>
+                          <Link
+                            href={subcategoryHref(category.slug, sub.slug)}
+                            prefetch={false}
+                            className="flex justify-between gap-3 py-2 text-sm text-foreground/80 no-underline! active:text-primary"
+                          >
+                            {sub.name}
+                            <span className="text-xs text-muted-foreground tabular-nums">
+                              {sub.count}
+                            </span>
+                          </Link>
+                        </SheetClose>
+                      </li>
+                    ))}
+                    <li>
+                      <SheetClose asChild>
+                        <Link
+                          href={categoryHref(category.slug)}
+                          prefetch={false}
+                          className="block py-2 text-sm font-semibold text-primary no-underline!"
+                        >
+                          View all {category.count.toLocaleString()}
+                        </Link>
+                      </SheetClose>
+                    </li>
+                  </ul>
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
+        </Accordion>
+      </nav>
+
+      <div className="grid grid-cols-2 gap-2 border-t p-4">
+        <SheetClose asChild>
+          <Button asChild className="col-span-2 h-10 rounded-full">
+            <Link href="/request-quote" prefetch={false}>
+              <FileText aria-hidden="true" /> Request a quote
+            </Link>
           </Button>
-          <Button asChild variant="outline">
-            <a href={whatsappUrl()} target="_blank" rel="noopener noreferrer">
-              <WhatsAppIcon className="size-4" /> WhatsApp
-            </a>
-          </Button>
-        </div>
-      </SheetContent>
-    </Sheet>
+        </SheetClose>
+        <Button asChild variant="outline">
+          <a href={`tel:${contact.phone}`}>
+            <Phone aria-hidden="true" /> Call
+          </a>
+        </Button>
+        <Button asChild variant="outline">
+          <a
+            href={whatsappLink(contact.whatsapp)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <WhatsAppIcon className="size-4" /> WhatsApp
+          </a>
+        </Button>
+      </div>
+    </>
   );
 }

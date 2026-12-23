@@ -1,33 +1,29 @@
 // src/app/(public)/contact/page.tsx
-import {
-  Clock,
-  Mail,
-  MapPin,
-  MessageCircle,
-  Phone,
-  Wrench,
-} from "lucide-react";
+import { Clock, Mail, MapPin, Phone, Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { LinkCard } from "@/components/content/parts";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
 import { iconByName } from "@/config/category-icons";
 import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
 import { getPublishedIndustries } from "@/lib/content/industries";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { openGraph } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 import { QuoteForm } from "../request-quote/quote-form";
 
 export const metadata: Metadata = {
-  title: "Contact us",
+  title: "Contact us in Chattogram, Bangladesh",
   description:
     "Call, WhatsApp or email SIRC Engineering, or send us a message about instruments, calibration and testing.",
   alternates: { canonical: "/contact" },
+  openGraph: openGraph({ url: "/contact" }),
 };
 
 type Props = {
@@ -45,11 +41,6 @@ export default async function ContactPage({ searchParams }: Props) {
     <>
       <CatalogHero
         crumbs={[{ label: "Contact" }]}
-        badge={
-          <HeroIconBadge>
-            <MessageCircle />
-          </HeroIconBadge>
-        }
         eyebrow="Contact"
         title="Talk to an engineer"
         description="Questions about an instrument, a calibration or a job on site? Reach us the way that suits you; we reply during working hours."
@@ -69,7 +60,7 @@ export default async function ContactPage({ searchParams }: Props) {
             href={`tel:${contact.phone}`}
           />
           <Channel
-            icon={<MessageCircle />}
+            icon={<WhatsAppIcon />}
             title="WhatsApp"
             text="Fastest for photos, model numbers and quick questions"
             href={whatsappUrl("Hello SIRC, I have a question.")}

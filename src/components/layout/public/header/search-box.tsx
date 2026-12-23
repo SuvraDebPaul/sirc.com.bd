@@ -19,14 +19,14 @@ export function SearchBox({ className }: { className?: string }) {
         type="search"
         autoComplete="off"
         placeholder="Search instruments, brands, models…"
-        className="h-9 w-full rounded-md border bg-background pr-10 pl-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="h-9 w-full rounded-full border bg-background pr-11 pl-4 text-sm text-foreground shadow-xs outline-none transition-colors hover:border-primary/30 [&::-webkit-search-cancel-button]:hidden placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       />
       <button
         type="submit"
         aria-label="Search"
-        className="absolute inset-y-0 right-0 grid w-9 place-items-center text-muted-foreground hover:text-foreground"
+        className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-primary text-primary-foreground outline-none transition-colors hover:bg-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <Search className="size-4" aria-hidden="true" />
+        <Search className="size-3.5" aria-hidden="true" />
       </button>
     </Form>
   );

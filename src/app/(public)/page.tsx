@@ -21,7 +21,7 @@ import {
   getReadyToShip,
 } from "@/lib/catalog/data";
 import { getHeroSlides } from "@/lib/catalog/hero";
-import { SITE_TITLE } from "@/lib/seo";
+import { openGraph, SITE_TITLE } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
@@ -31,6 +31,7 @@ export const metadata: Metadata = {
   description:
     "Test and measurement instruments from Fluke, Hioki, Megger, Testo and more, with calibration and inspection services across Bangladesh. Cash on delivery.",
   alternates: { canonical: "/" },
+  openGraph: openGraph({ url: "/" }),
 };
 
 export default async function Home() {

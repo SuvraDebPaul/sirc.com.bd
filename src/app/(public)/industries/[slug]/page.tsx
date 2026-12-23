@@ -5,21 +5,16 @@
 import { Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { ContentSkeleton } from "@/components/content/content-skeleton";
+import { CoverImage } from "@/components/content/cover-image";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { ContactCard, LinkCard, Section } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { iconByName } from "@/config/category-icons";
 import { fallbackFeatures, resolveStory } from "@/config/menu-features";
-import {
-  industryHref,
-  industryIcon,
-  productRefLinks,
-} from "@/config/menus/industries-menu";
+import { industryHref, productRefLinks } from "@/config/menus/industries-menu";
 import { solutionHref, solutionIcon } from "@/config/menus/solutions-menu";
 import { getInstrumentsFor } from "@/lib/catalog/data";
 import { getCatalogMenu } from "@/lib/catalog/menu";
@@ -31,10 +26,14 @@ import { getLivePosts } from "@/lib/content/posts";
 import { isEmptyDoc } from "@/lib/content/rich-text";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
-import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
-import { openGraph, pageTitle } from "@/lib/seo";
+import { openGraph, pageTitle, SITE_TITLE, withClosing } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 export async function generateStaticParams() {
   const industries = await getPublishedIndustries();
@@ -49,23 +48,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!industry) return { title: "Not found", robots: { index: false } };
   return {
     title: pageTitle(`${industry.name}: instruments and services`),
-    description: industry.summary,
+    description: withClosing(
+      industry.summary,
+      `Instruments, calibration and testing from ${SITE_TITLE}, Bangladesh.`,
+    ),
     alternates: { canonical: industryHref(industry.slug) },
     openGraph: openGraph({
+      url: industryHref(industry.slug),
       title: industry.name,
       description: industry.summary,
       ...(industry.coverImage ? { images: [industry.coverImage] } : {}),
     }),
   };
-}
-
-export default function IndustryPage({ params }: Props) {
-  // params are awaited inside <Suspense> so client navigations get an instant shell
-  return (
-    <Suspense fallback={<ContentSkeleton />}>
-      <IndustryView params={params} />
-    </Suspense>
-  );
 }
 
 /** Orders `items` like `slugs`, skipping slugs that aren't there. */
@@ -75,12 +69,7 @@ const pick = <T extends { slug: string }>(slugs: string[], items: T[]) =>
     return item ? [item] : [];
   });
 
-const coverUrl = (url: string) =>
-  isCloudinaryUrl(url)
-    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
-    : url;
-
-async function IndustryView({ params }: Props) {
+export default async function IndustryPage({ params }: Props) {
   const industry = await getPublishedIndustry((await params).slug);
   if (!industry) notFound();
   const [catalog, solutions, services, posts, products] = await Promise.all([
@@ -95,7 +84,6 @@ async function IndustryView({ params }: Props) {
       8,
     ),
   ]);
-  const Icon = industryIcon(industry.icon);
   const instruments = productRefLinks(industry.products, catalog);
   const serviceCards = pick(industry.services, services);
   const areas = pick(industry.solutions, solutions);
@@ -108,11 +96,6 @@ async function IndustryView({ params }: Props) {
           { label: "Industries", href: "/industries" },
           { label: industry.name },
         ]}
-        badge={
-          <HeroIconBadge>
-            <Icon />
-          </HeroIconBadge>
-        }
         eyebrow="Industry"
         title={industry.name}
         description={industry.summary}
@@ -122,14 +105,7 @@ async function IndustryView({ params }: Props) {
         <div className="min-w-0 space-y-12">
           {industry.coverImage || !isEmptyDoc(industry.intro) ? (
             <div className="max-w-3xl space-y-8">
-              {industry.coverImage ? (
-                // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
-                <img
-                  src={coverUrl(industry.coverImage)}
-                  alt=""
-                  className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover"
-                />
-              ) : null}
+              <CoverImage src={industry.coverImage} alt="" />
               {isEmptyDoc(industry.intro) ? null : (
                 <RichText doc={industry.intro} />
               )}

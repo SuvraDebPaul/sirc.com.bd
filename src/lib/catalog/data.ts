@@ -150,7 +150,7 @@ const standsFor = (product: string, category: string) => {
 };
 
 /** One product photo per category and per brand, for the picture tiles. */
-async function getTilePhotos(): Promise<{
+export async function getTilePhotos(): Promise<{
   category: Record<string, string>;
   brand: Record<string, string>;
 }> {

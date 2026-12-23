@@ -1,7 +1,7 @@
 // src/components/home/home-sections.tsx
 // The home page sections under the hero slider. All server components; data comes from
 // the cached catalogue reads, so the page stays static.
-import { ArrowRight, BadgeCheck, MessageCircle } from "lucide-react";
+import { ArrowRight, BadgeCheck } from "lucide-react";
 import Link from "next/link";
 import { ProductGrid } from "@/components/catalog/product-card";
 import { SectionHeading } from "@/components/catalog/section-heading";
@@ -14,6 +14,7 @@ import { phoneRow, Spotlights } from "@/components/catalog/spotlights";
 import { LinkCard } from "@/components/content/parts";
 import { PostCard } from "@/components/content/post-card";
 import { PostCover } from "@/components/content/post-cover";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
 import { solutionHref, solutionIcon } from "@/config/menus/solutions-menu";
 import { whatsappLink } from "@/config/site";
@@ -193,7 +194,7 @@ export async function ServicesGrid() {
                 rel="noopener"
                 className="inline-flex items-center gap-2 rounded-full border border-primary-foreground/40 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-primary-foreground/10"
               >
-                <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
+                <WhatsAppIcon className="size-4" aria-hidden="true" /> WhatsApp
               </a>
             </div>
           </div>

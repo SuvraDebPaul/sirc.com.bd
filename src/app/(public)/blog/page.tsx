@@ -1,20 +1,21 @@
 // src/app/(public)/blog/page.tsx
-import { BookOpen } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { PostCover } from "@/components/content/post-cover";
 import { Container } from "@/components/layout/container";
 import { pagePicture } from "@/config/showcase";
 import { formatPostDate } from "@/lib/content/dates";
 import { getPublishedPosts, type PostSummary } from "@/lib/content/posts";
+import { openGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Test, measurement & calibration guides",
   description:
     "Practical guides from SIRC Engineering, Bangladesh: choosing test instruments, earth and insulation testing, calibration, thermography and power quality.",
   alternates: { canonical: "/blog" },
+  openGraph: openGraph({ url: "/blog" }),
 };
 
 export default async function BlogPage() {
@@ -24,11 +25,6 @@ export default async function BlogPage() {
     <>
       <CatalogHero
         crumbs={[{ label: "Blog" }]}
-        badge={
-          <HeroIconBadge>
-            <BookOpen />
-          </HeroIconBadge>
-        }
         eyebrow="Resources"
         title="Blog"
         description="Practical notes from the field and the lab: how to choose, use and keep instruments you can trust."

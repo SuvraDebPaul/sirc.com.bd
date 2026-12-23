@@ -1,7 +1,6 @@
 // src/components/content/legal-page.tsx
-import { ScrollText } from "lucide-react";
 import Link from "next/link";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
 import { legalLinks } from "@/config/site";
 import { formatPostDate } from "@/lib/content/dates";
@@ -15,11 +14,6 @@ export async function LegalPage({ doc }: { doc: LegalDoc }) {
     <>
       <CatalogHero
         crumbs={[{ label: doc.title }]}
-        badge={
-          <HeroIconBadge>
-            <ScrollText />
-          </HeroIconBadge>
-        }
         eyebrow="Policies"
         title={doc.title}
         description={doc.summary}

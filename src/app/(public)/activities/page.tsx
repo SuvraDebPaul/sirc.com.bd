@@ -1,8 +1,7 @@
 // src/app/(public)/activities/page.tsx
 // Field work, written in the back office (/admin/activities). Static; refreshed on save.
-import { HardHat } from "lucide-react";
 import type { Metadata } from "next";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { LinkCard } from "@/components/content/parts";
@@ -10,12 +9,14 @@ import { Container } from "@/components/layout/container";
 import { pagePicture } from "@/config/showcase";
 import { getInstrumentsFor } from "@/lib/catalog/data";
 import { activityHref, getPublishedActivities } from "@/lib/content/activities";
+import { openGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Activities",
+  title: "Field testing & inspection activities",
   description:
-    "Field work by SIRC Engineering: testing, inspection and audits on site, and what each job involves.",
+    "Field work by SIRC Engineering: testing, inspection and audits on site, and what each job involves, across Bangladesh.",
   alternates: { canonical: "/activities" },
+  openGraph: openGraph({ url: "/activities" }),
 };
 
 /** Sub-categories of the instruments used in the field. */
@@ -35,11 +36,6 @@ export default async function ActivitiesPage() {
     <>
       <CatalogHero
         crumbs={[{ label: "Activities" }]}
-        badge={
-          <HeroIconBadge>
-            <HardHat />
-          </HeroIconBadge>
-        }
         eyebrow="Resources"
         title="Activities"
         description="The field work our engineers carry out, and what each job involves from arrival to report."
@@ -51,6 +47,7 @@ export default async function ActivitiesPage() {
         }
       />
       <Container className="py-12 lg:py-16">
+        <h2 className="sr-only">All field work</h2>
         {activities.length ? (
           <ul className="grid gap-5 sm:grid-cols-2">
             {activities.map((a) => (

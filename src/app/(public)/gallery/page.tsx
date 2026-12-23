@@ -1,9 +1,8 @@
 // src/app/(public)/gallery/page.tsx
 // Photo albums, managed in the back office (/admin/gallery). Static; refreshed on save.
 // Hidden from search engines until at least one album with photos is published.
-import { Camera } from "lucide-react";
 import type { Metadata } from "next";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { LinkCard } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
@@ -43,11 +42,6 @@ export default async function GalleryPage() {
     <>
       <CatalogHero
         crumbs={[{ label: "Gallery" }]}
-        badge={
-          <HeroIconBadge>
-            <Camera />
-          </HeroIconBadge>
-        }
         eyebrow="Resources"
         title="Gallery"
         description="Our engineers at work: on site, in the lab and in training."

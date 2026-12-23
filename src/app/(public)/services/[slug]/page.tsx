@@ -2,13 +2,11 @@
 // One core service, written in the back office (/admin/services). Static; refreshed when the
 // service is saved.
 
-import { Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { ContentSkeleton } from "@/components/content/content-skeleton";
+import { CoverImage } from "@/components/content/cover-image";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import {
   CheckList,
@@ -21,7 +19,6 @@ import {
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { JsonLd, ServiceJsonLd } from "@/components/seo/json-ld";
-import { iconByName } from "@/config/category-icons";
 import { fallbackFeatures, resolveStory } from "@/config/menu-features";
 import { categoryChips, solutionHref } from "@/config/menus/solutions-menu";
 import { getInstrumentsFor } from "@/lib/catalog/data";
@@ -34,10 +31,14 @@ import {
   serviceHref,
 } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
-import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
-import { openGraph, pageTitle } from "@/lib/seo";
+import { openGraph, pageTitle, SITE_TITLE, withClosing } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 export async function generateStaticParams() {
   const services = await getPublishedServices();
@@ -52,9 +53,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!service) return { title: "Not found", robots: { index: false } };
   return {
     title: pageTitle(`${service.title} in Bangladesh`),
-    description: service.summary,
+    description: withClosing(
+      service.summary,
+      `Carried out across Bangladesh by ${SITE_TITLE}.`,
+    ),
     alternates: { canonical: serviceHref(service.slug) },
     openGraph: openGraph({
+      url: serviceHref(service.slug),
       title: service.title,
       description: service.summary,
       ...(service.coverImage ? { images: [service.coverImage] } : {}),
@@ -62,24 +67,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default function ServicePage({ params }: Props) {
-  // params are awaited inside <Suspense> so client navigations get an instant shell
-  return (
-    <Suspense fallback={<ContentSkeleton />}>
-      <ServiceView params={params} />
-    </Suspense>
-  );
-}
-
-const coverUrl = (url: string) =>
-  isCloudinaryUrl(url)
-    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
-    : url;
-
-async function ServiceView({ params }: Props) {
+export default async function ServicePage({ params }: Props) {
   const service = await getPublishedService((await params).slug);
   if (!service) notFound();
-  const Icon = iconByName(service.icon, Wrench);
   const [catalog, live, posts, products] = await Promise.all([
     getCatalogMenu(),
     getPublishedSolutions(),
@@ -113,11 +103,6 @@ async function ServiceView({ params }: Props) {
           { label: "Solutions", href: "/solutions" },
           { label: service.title },
         ]}
-        badge={
-          <HeroIconBadge>
-            <Icon />
-          </HeroIconBadge>
-        }
         eyebrow="Core service"
         title={service.title}
         description={service.summary}
@@ -125,16 +110,11 @@ async function ServiceView({ params }: Props) {
 
       <Container className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14 lg:py-14">
         <div className="min-w-0 space-y-12">
-          {service.coverImage ? (
-            // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
-            <img
-              src={coverUrl(service.coverImage)}
-              alt={`Instruments used for our ${service.title} service`}
-              width={1600}
-              height={900}
-              className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover sm:aspect-[2/1]"
-            />
-          ) : null}
+          <CoverImage
+            src={service.coverImage}
+            alt={`Instruments used for our ${service.title} service`}
+            className="sm:aspect-[2/1]"
+          />
           {isEmptyDoc(service.overview) ? null : (
             <div className="max-w-3xl">
               <RichText doc={service.overview} />

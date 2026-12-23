@@ -80,7 +80,7 @@ export function keySpecs(specs: SpecRow[], take = 6): SpecRow[] {
     // Tables and multi-line values don't fit a tile
     if (value.includes("|") || value.includes("\n")) continue;
     if (value.length > 40 || label.length > 40) continue;
-    if (/^(y|yes|n|no|n\/a)$/i.test(value)) continue;
+    if (/^(y|yes|n|no|n\/a|[-–—]+)$/i.test(value.trim())) continue;
     seen.add(key);
     (BACKGROUND_LABEL.test(label) ? background : telling).push({
       label,

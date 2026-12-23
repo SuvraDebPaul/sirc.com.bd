@@ -18,10 +18,8 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { ProductActions } from "@/components/cart/product-actions";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
-import { ProductPageSkeleton } from "@/components/catalog/catalog-skeleton";
 import { BuyingGuide, KeepLooking } from "@/components/catalog/listing-extras";
 import { ProductGrid } from "@/components/catalog/product-card";
 import { ProductGallery } from "@/components/catalog/product-gallery";
@@ -50,10 +48,21 @@ import { discountPercent, formatPrice } from "@/lib/catalog/format";
 import { overviewBullets, specCount } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
 import { shareImageUrl } from "@/lib/images/cloudinary-url";
-import { metaDescription, openGraph, pageTitle, SITE_TITLE } from "@/lib/seo";
+import {
+  metaDescription,
+  openGraph,
+  pageTitle,
+  SITE_TITLE,
+  withClosing,
+} from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
 type Props = PageProps<"/product/[slug]">;
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 // A handful are built ahead; every other product is rendered on its first visit, then cached
 export async function generateStaticParams() {
@@ -106,11 +115,15 @@ function productTitle(product: ProductDetail): string {
  * key specs, so no two products share the same text.
  */
 function productDescription(product: ProductDetail): string {
-  if (product.summary?.trim()) return metaDescription(product.summary);
   const price =
     product.priceMode === "FIXED" && product.price
-      ? `${formatPrice(product.price)}`
+      ? formatPrice(product.price)
       : "Price on request";
+  if (product.summary?.trim())
+    return withClosing(
+      product.summary,
+      `${price}, delivered across Bangladesh by ${SITE_TITLE}.`,
+    );
   const specs = overviewBullets([], product.specs, 3)
     .filter((b) => b.length <= 60)
     .join("; ");
@@ -126,15 +139,7 @@ function productDescription(product: ProductDetail): string {
   );
 }
 
-export default function ProductPage({ params }: Props) {
-  return (
-    <Suspense fallback={<ProductPageSkeleton />}>
-      <ProductView params={params} />
-    </Suspense>
-  );
-}
-
-async function ProductView({ params }: Pick<Props, "params">) {
+export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
   const product = await getProduct(slug);
   if (!product) notFound();
@@ -309,7 +314,7 @@ async function ProductView({ params }: Pick<Props, "params">) {
       ) : (
         <div className="h-16 lg:h-24" />
       )}
-      <BuyingGuide topSlug={product.topSlug} name={top.name} guide={[]} />
+      <BuyingGuide topSlug={product.topSlug} name={top.name} />
       <KeepLooking
         brand={product.brand}
         category={{ name: top.name, slug: top.slug }}

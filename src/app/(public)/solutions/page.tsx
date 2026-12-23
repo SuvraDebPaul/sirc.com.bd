@@ -26,12 +26,14 @@ import {
 } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { thumbUrl } from "@/lib/images/cloudinary-url";
+import { openGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Testing, calibration & inspection services",
   description:
     "Calibration, electrical testing, thermography, energy audits and inspection services across Bangladesh, from SIRC Engineering.",
   alternates: { canonical: "/solutions" },
+  openGraph: openGraph({ url: "/solutions" }),
 };
 
 /** Start from the problem. A line is left out when its page isn't published. */

@@ -34,9 +34,12 @@ const SPOTLIGHTS = [
   },
 ];
 
-/** On a phone, big cards run sideways (swipe) instead of making the page very long. */
+/**
+ * On a phone, big cards run sideways (swipe) instead of making the page very long.
+ * The margins are the Container's own (1/24 of the screen each side), as percentages.
+ */
 export const phoneRow =
-  "max-sm:-mx-4 max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-4 max-sm:auto-cols-[84%] max-sm:grid-flow-col max-sm:grid-cols-none max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-2 max-sm:[&>li]:snap-start";
+  "max-sm:-mx-[4.545%] max-sm:snap-x max-sm:snap-mandatory max-sm:scroll-px-[4.167%] max-sm:auto-cols-[84%] max-sm:grid-flow-col max-sm:grid-cols-none max-sm:overflow-x-auto max-sm:px-[4.167%] max-sm:pb-2 max-sm:[&>li]:snap-start";
 
 export async function Spotlights({ tree }: { tree: CategoryNode[] }) {
   const cards = (

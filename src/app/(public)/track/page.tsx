@@ -1,8 +1,7 @@
 // src/app/(public)/track/page.tsx
-import { PackageSearch } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
 import { TrackForm } from "./track-form";
 
@@ -24,11 +23,6 @@ export default function TrackPage({ searchParams }: Props) {
     <>
       <CatalogHero
         crumbs={[{ label: "Track order" }]}
-        badge={
-          <HeroIconBadge>
-            <PackageSearch />
-          </HeroIconBadge>
-        }
         eyebrow="Orders"
         title="Track your order"
         description="Enter the order number from your confirmation and the mobile number you ordered with."

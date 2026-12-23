@@ -2,14 +2,15 @@
 // Site search. The query string makes this page dynamic, so it renders inside <Suspense>;
 // the product index itself is cached (see lib/catalog/search.ts), so a search costs no
 // database work.
-import { MessageCircle, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
 import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { ProductBrowser } from "@/components/catalog/product-browser";
 import { BrandStrip, CategoryStrip } from "@/components/home/home-sections";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
 import { whatsappLink } from "@/config/site";
 import { getBrands, getCategoryTree } from "@/lib/catalog/data";
@@ -69,11 +70,6 @@ async function SearchView({ searchParams }: SearchProps) {
     <>
       <CatalogHero
         crumbs={[{ label: "Products", href: "/products" }, { label: "Search" }]}
-        badge={
-          <HeroIconBadge>
-            <Search />
-          </HeroIconBadge>
-        }
         eyebrow="Search"
         title={q ? `Results for “${q}”` : "Search the catalogue"}
         description={description}
@@ -138,7 +134,7 @@ async function SearchView({ searchParams }: SearchProps) {
                   rel="noopener"
                   className="inline-flex shrink-0 items-center gap-2 rounded-full bg-foreground px-5 py-2.5 text-sm font-semibold text-background transition-colors hover:bg-primary"
                 >
-                  <MessageCircle className="size-4" aria-hidden="true" /> Ask on
+                  <WhatsAppIcon className="size-4" aria-hidden="true" /> Ask on
                   WhatsApp
                 </a>
               </div>

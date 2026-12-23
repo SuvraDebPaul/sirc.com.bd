@@ -180,7 +180,8 @@ export async function SiteFooter() {
                 ? ` Trade licence / BIN: ${company.tradeLicence}`
                 : null}
             </p>
-            <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {/* Clear of the floating WhatsApp button until the margins are wide enough */}
+            <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 lg:pr-12 min-[1700px]:pr-0">
               {legalLinks.map((link) => (
                 <li key={link.href}>
                   <Link

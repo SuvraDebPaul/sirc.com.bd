@@ -7,18 +7,12 @@
 "use client";
 
 import useEmblaCarousel from "embla-carousel-react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  MessageCircle,
-  Package,
-  Pause,
-  Play,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Package, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { pictureGround } from "@/components/catalog/showcase-picture";
+import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
 import { useSiteSettings } from "@/components/site-settings";
 import { whatsappLink } from "@/config/site";
@@ -256,7 +250,7 @@ export function HeroSlider({
                     rel="noopener"
                     className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-foreground @5xl:px-6"
                   >
-                    <MessageCircle
+                    <WhatsAppIcon
                       className="size-4 @max-[22.5rem]:hidden"
                       aria-hidden="true"
                     />
@@ -365,11 +359,12 @@ export function HeroSlider({
           ) : null}
         </div>
 
-        {/* ── Highlights · models: they share the row, or one fills it ── */}
+        {/* ── Highlights · models: they share the row, or one fills it. Pointing at them
+            holds the slide (globals.css); nothing else does, except the pause button ── */}
         <div
           key={`cards-${s.id}`}
           className={cn(
-            "mt-3 grid h-[12.5rem] gap-2.5 @5xl:h-[9.5rem] @5xl:gap-3",
+            "hero-cards mt-3 grid h-[12.5rem] gap-2.5 @5xl:h-[9.5rem] @5xl:gap-3",
             both &&
               "grid-rows-[4.5rem_minmax(0,1fr)] @5xl:grid-cols-2 @5xl:grid-rows-1 @6xl:grid-cols-[minmax(0,11fr)_minmax(0,13fr)]",
           )}

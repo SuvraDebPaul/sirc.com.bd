@@ -8,6 +8,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { getTilePhotos } from "./data";
 
 export type CatalogMenuItem = {
   name: string;
@@ -16,7 +17,13 @@ export type CatalogMenuItem = {
   icon: string | null;
   /** Active products here and in every sub-category. */
   count: number;
-  subcategories: { name: string; slug: string; count: number }[];
+  subcategories: {
+    name: string;
+    slug: string;
+    count: number;
+    /** One product photo that stands for it. */
+    photo: string | null;
+  }[];
   /** Brands with the most products in this category (up to 5). */
   brands: { name: string; slug: string; logo: string | null }[];
 };
@@ -28,7 +35,7 @@ export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
   cacheLife("max");
   cacheTag("catalog", "categories");
 
-  const [categories, counts, brands] = await Promise.all([
+  const [categories, counts, brands, photos] = await Promise.all([
     prisma.category.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -49,6 +56,7 @@ export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
       where: { isActive: true },
       select: { id: true, name: true, slug: true, logoUrl: true },
     }),
+    getTilePhotos(),
   ]);
 
   const brandOf = new Map(brands.map((b) => [b.id, b]));
@@ -78,6 +86,7 @@ export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
             name: c.name,
             slug: c.slug,
             count: perCategory.get(c.id) ?? 0,
+            photo: photos.category[c.id] ?? null,
           }))
           .filter((c) => c.count > 0);
         const topBrands = [...(brandCounts.get(top.id) ?? new Map()).entries()]

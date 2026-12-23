@@ -4,14 +4,13 @@
 // while empty.
 import {
   BadgeCheck,
-  Building2,
   FileCheck2,
   HardHat,
   LifeBuoy,
   Wrench,
 } from "lucide-react";
 import type { Metadata } from "next";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { ContactCard, LinkCard } from "@/components/content/parts";
@@ -22,13 +21,15 @@ import { pagePicture } from "@/config/showcase";
 import { siteConfig } from "@/config/site";
 import { getBrands, getCatalogStats } from "@/lib/catalog/data";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { openGraph } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
 export const metadata: Metadata = {
-  title: "About us",
+  title: "Test instrument supplier in Bangladesh",
   description:
     "SIRC Engineering supplies test and measurement instruments and provides calibration, testing and inspection services to industry across Bangladesh.",
   alternates: { canonical: "/about" },
+  openGraph: openGraph({ url: "/about" }),
 };
 
 const valueIcons = [BadgeCheck, HardHat, FileCheck2, LifeBuoy];
@@ -46,11 +47,6 @@ export default async function AboutPage() {
     <>
       <CatalogHero
         crumbs={[{ label: "About us" }]}
-        badge={
-          <HeroIconBadge>
-            <Building2 />
-          </HeroIconBadge>
-        }
         eyebrow="About us"
         title={`About ${company.legalName || siteConfig.name}`}
         description={siteConfig.description}

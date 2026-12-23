@@ -38,7 +38,8 @@ export function ProductImage({
   eager = false,
   className,
 }: ProductImageProps) {
-  const [loaded, setLoaded] = useState(false);
+  // An above-the-fold photo shows straight away instead of waiting for JavaScript
+  const [loaded, setLoaded] = useState(eager);
 
   return (
     <div
@@ -58,6 +59,7 @@ export function ProductImage({
             ? { loader: cloudinaryLoader }
             : { unoptimized: true })}
           loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : undefined}
           // next/image also fires onLoad for images that finished (or failed) before
           // hydration, so check the photo really has pixels
           onLoad={(e) => setLoaded(e.currentTarget.naturalWidth > 0)}

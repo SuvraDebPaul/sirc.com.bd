@@ -141,6 +141,13 @@ export const readMinutesOf = (doc: RichDoc) =>
     Math.round(plainText(doc).split(" ").filter(Boolean).length / 200),
   );
 
+/** The main headings, for a table of contents (the renderer gives each one its id). */
+export const headingsOf = (doc: RichDoc): string[] =>
+  doc.content
+    .filter((n) => n.type === "heading" && n.attrs?.level === 2)
+    .map((n) => plainText(n))
+    .filter(Boolean);
+
 /** Every image in the document. */
 export function imagesOf(doc: RichDoc | RichNode): string[] {
   const out: string[] = [];

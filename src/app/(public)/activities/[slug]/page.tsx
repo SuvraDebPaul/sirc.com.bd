@@ -1,14 +1,13 @@
 // src/app/(public)/activities/[slug]/page.tsx
 // One field activity, written in the back office (/admin/activities). Static; refreshed
 // when it (or the service or solution it links to) is saved.
-import { ArrowRight, HardHat } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { ContentSkeleton } from "@/components/content/content-skeleton";
+import { CoverImage } from "@/components/content/cover-image";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { ContactCard, LinkCard } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
@@ -22,10 +21,14 @@ import {
 import { isEmptyDoc, linkedProducts } from "@/lib/content/rich-text";
 import { getPublishedServices } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
-import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
-import { openGraph } from "@/lib/seo";
+import { openGraph, SITE_TITLE, withClosing } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 export async function generateStaticParams() {
   const activities = await getPublishedActivities();
@@ -40,29 +43,19 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!activity) return { title: "Not found", robots: { index: false } };
   return {
     title: activity.title,
-    description: activity.summary,
+    description: withClosing(
+      activity.summary,
+      `Field work across Bangladesh by ${SITE_TITLE}.`,
+    ),
     alternates: { canonical: activityHref(activity.slug) },
     openGraph: openGraph({
+      url: activityHref(activity.slug),
       title: activity.title,
       description: activity.summary,
       ...(activity.coverImage ? { images: [activity.coverImage] } : {}),
     }),
   };
 }
-
-export default function ActivityPage({ params }: Props) {
-  // params are awaited inside <Suspense> so client navigations get an instant shell
-  return (
-    <Suspense fallback={<ContentSkeleton />}>
-      <ActivityView params={params} />
-    </Suspense>
-  );
-}
-
-const coverUrl = (url: string) =>
-  isCloudinaryUrl(url)
-    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
-    : url;
 
 /** The service or solution area the activity links to, if it's published. */
 async function relatedLink(href: string) {
@@ -78,7 +71,7 @@ async function relatedLink(href: string) {
   return null;
 }
 
-async function ActivityView({ params }: Props) {
+export default async function ActivityPage({ params }: Props) {
   const activity = await getPublishedActivity((await params).slug);
   if (!activity) notFound();
   const [all, related] = await Promise.all([
@@ -98,25 +91,13 @@ async function ActivityView({ params }: Props) {
           { label: "Activities", href: "/activities" },
           { label: activity.title },
         ]}
-        badge={
-          <HeroIconBadge>
-            <HardHat />
-          </HeroIconBadge>
-        }
         eyebrow={activity.kind || "Activity"}
         title={activity.title}
         description={activity.summary}
       />
       <Container className="grid gap-10 py-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-14 lg:py-14">
         <div className="min-w-0 max-w-3xl space-y-8">
-          {activity.coverImage ? (
-            // biome-ignore lint/performance/noImgElement: Cloudinary URL sized above; next/image's loader can't cross to the client here
-            <img
-              src={coverUrl(activity.coverImage)}
-              alt=""
-              className="aspect-[16/9] w-full rounded-2xl border bg-muted/30 object-cover"
-            />
-          ) : null}
+          <CoverImage src={activity.coverImage} alt="" />
           {isEmptyDoc(activity.body) ? null : <RichText doc={activity.body} />}
           {related ? (
             <Link

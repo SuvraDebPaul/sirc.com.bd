@@ -6,6 +6,7 @@ import { type LucideIcon, Wrench } from "lucide-react";
 import { categoryHref } from "@/config/catalog-menu";
 import { CATEGORY_ICONS, isCategoryIconName } from "@/config/category-icons";
 import { fallbackFeatures, type MenuFeature } from "@/config/menu-features";
+import { categoryPicture } from "@/config/showcase";
 import { toSlug } from "@/config/site";
 import type { MegaLink, MegaMenuConfig } from "./types";
 
@@ -94,6 +95,7 @@ export function buildSolutionsMenu(
 ): MegaMenuConfig {
   return {
     groupsTitle: "Solutions",
+    all: { label: "All solutions", href: "/solutions" },
     featuredTitle: "Featured",
     groups: solutions.map((s) => {
       const chips = categoryChips(s.productCategories, categories);
@@ -102,6 +104,10 @@ export function buildSolutionsMenu(
         name: s.name,
         icon: solutionIcon(s.icon),
         href: solutionHref(s.slug),
+        summary: s.summary,
+        picture: categoryPicture(
+          s.highlightCategory ?? s.productCategories[0] ?? "",
+        ),
         items: serviceLinks(s),
         chips: chips.length
           ? { title: "Instruments we use", links: chips }

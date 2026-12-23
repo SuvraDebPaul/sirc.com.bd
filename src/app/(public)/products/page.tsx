@@ -1,7 +1,12 @@
 // src/app/(public)/products/page.tsx
 // Catalogue landing page: every category, every brand, and the priced in-stock shelf.
 // Fully static: all three reads are cached and refreshed by updateTag("catalog").
-import { ArrowRight, ArrowUpRight, Search } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  MessageCircleQuestion,
+  Search,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
@@ -19,16 +24,20 @@ import {
   StatStrip,
 } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
+import { breadcrumbLd, JsonLd } from "@/components/seo/json-ld";
+import { Button } from "@/components/ui/button";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { categoryPicture, pagePicture } from "@/config/showcase";
+import { absoluteUrl } from "@/config/site";
 import {
   getBrands,
   getCatalogStats,
   getCategoryTree,
   getReadyToShip,
 } from "@/lib/catalog/data";
-import { formatCount } from "@/lib/catalog/format";
+import { plural } from "@/lib/catalog/format";
 import type { CategoryNode } from "@/lib/catalog/types";
+import { openGraph } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -36,6 +45,7 @@ export const metadata: Metadata = {
   description:
     "Browse test and measurement instruments from Fluke, Hioki, Megger, Testo, Extech and more. Prices, specifications and quotations from SIRC Engineering, Bangladesh.",
   alternates: { canonical: "/products" },
+  openGraph: openGraph({ url: "/products" }),
 };
 
 export default async function ProductsPage() {
@@ -48,6 +58,26 @@ export default async function ProductsPage() {
 
   return (
     <>
+      <JsonLd
+        data={[
+          breadcrumbLd([{ label: "Products", href: "/products" }]),
+          {
+            "@type": "CollectionPage",
+            name: "Test and measurement instruments",
+            url: absoluteUrl("/products"),
+            mainEntity: {
+              "@type": "ItemList",
+              numberOfItems: tree.length,
+              itemListElement: tree.map((c, i) => ({
+                "@type": "ListItem",
+                position: i + 1,
+                name: c.name,
+                url: absoluteUrl(categoryHref(c.slug)),
+              })),
+            },
+          },
+        ]}
+      />
       {/* ------------------------------------------------ hero */}
       <section className="relative isolate overflow-hidden border-b bg-muted/40">
         <div
@@ -123,6 +153,17 @@ export default async function ProductsPage() {
               <CategoryCard category={category} />
             </li>
           ))}
+          {/* Fills the last row when it has room */}
+          <li
+            className={cn(
+              "hidden",
+              tree.length % 2 && "sm:flex xl:hidden",
+              tree.length % 3 && "xl:flex",
+              tree.length % 3 === 1 && "xl:col-span-2",
+            )}
+          >
+            <HelpCard />
+          </li>
         </ul>
       </Container>
 
@@ -145,6 +186,35 @@ export default async function ProductsPage() {
       <BrandStrip brands={brands} />
       <LatestGuides />
     </>
+  );
+}
+
+/** Closes the category grid: for buyers who know the job but not the instrument. */
+function HelpCard() {
+  return (
+    <div className="flex w-full flex-col justify-center rounded-2xl bg-primary p-6 text-primary-foreground sm:p-8">
+      <span className="grid size-12 place-items-center rounded-xl bg-primary-foreground/15">
+        <MessageCircleQuestion className="size-6" aria-hidden="true" />
+      </span>
+      <h3 className="mt-5 font-heading text-2xl font-semibold tracking-tight text-balance">
+        Not sure which one you need?
+      </h3>
+      <p className="mt-2 max-w-md text-primary-foreground/85">
+        Tell us what you want to measure. An engineer will suggest a model that
+        fits the job and send a written price.
+      </p>
+      <Button
+        asChild
+        size="lg"
+        variant="secondary"
+        className="mt-6 self-start rounded-full px-6"
+      >
+        <Link href="/request-quote" prefetch={false}>
+          Ask an engineer
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>
+    </div>
   );
 }
 
@@ -181,7 +251,7 @@ function CategoryCard({ category }: { category: CategoryNode }) {
           />
         </span>
         <span className="text-xs font-medium text-muted-foreground tabular-nums">
-          {formatCount(category.count)} products
+          {plural(category.count, "product")}
         </span>
       </div>
 

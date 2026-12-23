@@ -1,10 +1,8 @@
 // src/app/(public)/brand/[slug]/page.tsx
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { BrandLogo } from "@/components/catalog/brand-logo";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
-import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { AllProducts } from "@/components/catalog/listing-extras";
 import { ProductBrowser } from "@/components/catalog/product-browser";
 import { SectionHeading } from "@/components/catalog/section-heading";
@@ -25,7 +23,9 @@ import {
   getBrands,
   getCategoryTree,
 } from "@/lib/catalog/data";
+import { plural } from "@/lib/catalog/format";
 import type { ProductCard } from "@/lib/catalog/types";
+import { openGraph } from "@/lib/seo";
 
 type Props = PageProps<"/brand/[slug]">;
 
@@ -51,6 +51,11 @@ function typesOf(products: ProductCard[]) {
   return [...types.values()].sort((a, b) => b.count - a.count);
 }
 
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
+
 export async function generateStaticParams() {
   const brands = await getBrands();
   return brands.map((b) => ({ slug: b.slug }));
@@ -62,20 +67,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!brand) return { title: "Brand not found" };
   return {
     title: `${brand.name} instruments in Bangladesh`,
-    description: `Genuine ${brand.name} test and measurement instruments: ${brand.count} products with prices, specifications and quotations from SIRC Engineering.`,
+    description: `Genuine ${brand.name} test and measurement instruments: ${plural(brand.count, "product")} with prices, specifications and quotations from SIRC Engineering.`,
     alternates: { canonical: `/brand/${brand.slug}` },
+    openGraph: openGraph({
+      url: `/brand/${brand.slug}`,
+      ...(brand.photo ? { images: [brand.photo] } : {}),
+    }),
   };
 }
 
-export default function BrandPage({ params }: Props) {
-  return (
-    <Suspense fallback={<ListingSkeleton />}>
-      <BrandView params={params} />
-    </Suspense>
-  );
-}
-
-async function BrandView({ params }: Pick<Props, "params">) {
+export default async function BrandPage({ params }: Props) {
   const { slug } = await params;
   const brand = await getBrand(slug);
   if (!brand) notFound();

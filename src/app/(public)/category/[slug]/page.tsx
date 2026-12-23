@@ -1,10 +1,7 @@
 // src/app/(public)/category/[slug]/page.tsx
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { CatalogHero, HeroIconBadge } from "@/components/catalog/catalog-hero";
-import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
-import { CategoryIcon } from "@/components/catalog/category-icon";
+import { CatalogHero } from "@/components/catalog/catalog-hero";
 import {
   BuyingGuide,
   CategoryBrands,
@@ -28,7 +25,13 @@ import {
   getCategoryProducts,
   getCategoryTree,
 } from "@/lib/catalog/data";
-import { metaDescription, pageTitle } from "@/lib/seo";
+import { plural } from "@/lib/catalog/format";
+import { openGraph, pageTitle, withClosing } from "@/lib/seo";
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 // Every category with products is prerendered at build
 export async function generateStaticParams() {
@@ -45,26 +48,22 @@ export async function generateMetadata({
   return {
     title: pageTitle(categoryTitle(match.top)),
     description: match.top.description?.trim()
-      ? metaDescription(splitDescription(match.top.description).intro)
+      ? withClosing(
+          splitDescription(match.top.description).intro,
+          `See ${plural(match.top.count, "product")} with specifications and quotations.`,
+        )
       : `Browse ${match.top.count} ${match.top.name.toLowerCase()} instruments: prices, specifications and quotations from SIRC Engineering, Bangladesh.`,
     alternates: { canonical: categoryHref(slug) },
+    openGraph: openGraph({
+      url: categoryHref(slug),
+      ...(match.top.photo ? { images: [match.top.photo] } : {}),
+    }),
   };
 }
 
-export default function CategoryPage({
+export default async function CategoryPage({
   params,
 }: PageProps<"/category/[slug]">) {
-  // params are awaited inside <Suspense> so unknown URLs still get an instant shell
-  return (
-    <Suspense fallback={<ListingSkeleton />}>
-      <CategoryView params={params} />
-    </Suspense>
-  );
-}
-
-async function CategoryView({
-  params,
-}: Pick<PageProps<"/category/[slug]">, "params">) {
   const { slug } = await params;
   const match = await findCategory(slug);
   if (!match) notFound();
@@ -77,11 +76,6 @@ async function CategoryView({
     <>
       <CatalogHero
         crumbs={[{ label: "Products", href: "/products" }, { label: top.name }]}
-        badge={
-          <HeroIconBadge>
-            <CategoryIcon slug={top.slug} />
-          </HeroIconBadge>
-        }
         eyebrow="Category"
         title={top.name}
         description={

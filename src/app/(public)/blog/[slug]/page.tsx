@@ -4,25 +4,28 @@ import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { ContentSkeleton } from "@/components/content/content-skeleton";
+import { CoverImage } from "@/components/content/cover-image";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { ContactCard } from "@/components/content/parts";
 import { PostCard } from "@/components/content/post-card";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { FaqFromText, JsonLd } from "@/components/seo/json-ld";
-import { absoluteUrl, siteConfig } from "@/config/site";
+import { absoluteUrl, siteConfig, toSlug } from "@/config/site";
 import { getInstrumentsFor } from "@/lib/catalog/data";
 import { formatPostDate } from "@/lib/content/dates";
 import { getPublishedPost, getPublishedPosts } from "@/lib/content/posts";
-import { linkedProducts } from "@/lib/content/rich-text";
-import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { headingsOf, linkedProducts } from "@/lib/content/rich-text";
 import { openGraph, pageTitle } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
+
+// The whole page is in the first HTML, with a real 404 for unknown addresses. Without this,
+// Next.js answers 200 with a placeholder and sends the content after it.
+export const ensureStatic = "navigation";
+export const instant = false;
 
 export async function generateStaticParams() {
   const posts = await getPublishedPosts();
@@ -40,6 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: post.excerpt,
     alternates: { canonical: `/blog/${post.slug}` },
     openGraph: openGraph({
+      url: `/blog/${post.slug}`,
       type: "article",
       title: post.title,
       description: post.excerpt,
@@ -49,16 +53,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default function PostPage({ params }: Props) {
-  // params are awaited inside <Suspense> so client navigations get an instant shell
-  return (
-    <Suspense fallback={<ContentSkeleton />}>
-      <PostView params={params} />
-    </Suspense>
-  );
-}
-
-async function PostView({ params }: Props) {
+export default async function PostPage({ params }: Props) {
   const post = await getPublishedPost((await params).slug);
   if (!post) notFound();
   // Closest in subject first: shared tags, then the same category, then newest
@@ -66,6 +61,7 @@ async function PostView({ params }: Props) {
     p.tags.filter((t) => post.tags.includes(t)).length * 2 +
     (p.category === post.category ? 1 : 0);
   const products = await getInstrumentsFor(linkedProducts(post.body), []);
+  const headings = headingsOf(post.body);
   const more = (await getPublishedPosts())
     .filter((p) => p.slug !== post.slug)
     .toSorted((a, b) => closeness(b) - closeness(a))
@@ -109,15 +105,11 @@ async function PostView({ params }: Props) {
                 By {post.author}
               </p>
             </header>
-            {post.coverImage ? (
-              // biome-ignore lint/performance/noImgElement: cover sized by Cloudinary below
-              <img
-                src={coverUrl(post.coverImage)}
-                alt={post.title}
-                fetchPriority="high"
-                className="mt-8 aspect-[16/9] w-full max-w-3xl rounded-2xl border bg-muted/30 object-cover"
-              />
-            ) : null}
+            <CoverImage
+              src={post.coverImage}
+              alt={post.title}
+              className="mt-8 max-w-3xl"
+            />
             <div className="mt-8 max-w-3xl border-t pt-8">
               <RichText doc={post.body} />
             </div>
@@ -142,6 +134,31 @@ async function PostView({ params }: Props) {
           </article>
 
           <aside className="space-y-6 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:self-start">
+            {headings.length > 2 ? (
+              <nav
+                aria-labelledby="in-this-article"
+                className="hidden rounded-2xl border bg-card p-6 lg:block"
+              >
+                <h2
+                  id="in-this-article"
+                  className="font-heading text-sm font-semibold text-foreground"
+                >
+                  In this article
+                </h2>
+                <ul className="mt-3 space-y-2 border-l text-sm">
+                  {headings.map((h) => (
+                    <li key={h}>
+                      <a
+                        href={`#${toSlug(h)}`}
+                        className="-ml-px block border-l border-transparent pl-4 leading-snug text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                      >
+                        {h}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ) : null}
             <ContactCard
               title="Need this done?"
               text="Our engineers calibrate, test and inspect on your site or in our lab."
@@ -182,11 +199,6 @@ async function PostView({ params }: Props) {
 }
 
 /** A 1600-px copy from Cloudinary; other links as they are. */
-const coverUrl = (url: string) =>
-  isCloudinaryUrl(url)
-    ? cloudinaryLoader({ src: url, width: 1600, quality: undefined })
-    : url;
-
 function ArticleJsonLd({
   title,
   excerpt,

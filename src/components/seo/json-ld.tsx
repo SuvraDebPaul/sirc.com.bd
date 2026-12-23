@@ -37,7 +37,7 @@ export function JsonLd({ data }: { data: Data | Data[] }) {
       type="application/ld+json"
       // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON-LD must be inline; "<" is escaped
       dangerouslySetInnerHTML={{
-        __html: JSON.stringify(clean(payload)).replace(/</g, "\u003c"),
+        __html: JSON.stringify(clean(payload)).replace(/</g, "\\u003c"),
       }}
     />
   );
