@@ -3,6 +3,7 @@
 // gets when leaving equipment (everything from that visit), and the service report that goes
 // back with each piece.
 import "server-only";
+import { shownLine } from "@/lib/catalog/naming";
 import { type DocHouse, documentHouse } from "@/lib/documents/house";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
 import { prisma } from "@/lib/prisma";
@@ -81,7 +82,11 @@ export async function loadRepairDoc(id: string): Promise<RepairDoc | null> {
   const item = (j: (typeof visit)[number]): RepairDocItem => ({
     id: j.id,
     number: j.number,
-    product: { name: j.productName, brand: j.brand, model: j.model },
+    product: shownLine({
+      name: j.productName,
+      brand: j.brand,
+      model: j.model,
+    }),
     serial: j.serial,
     problem: j.problem,
     accessories: splitLines(j.accessories),

@@ -36,6 +36,7 @@ import {
   ListLine,
   lineAction,
 } from "./list-line";
+import { ListTab } from "./list-tools";
 import { card } from "./styles";
 import { ClearReminder, EmailTodoButton, RemindLater } from "./todo-forms";
 
@@ -114,14 +115,14 @@ export function TodoBoard({
             <div className="overflow-x-auto border-b border-border/60 p-3 [scrollbar-width:none]">
               <fieldset className="flex w-max gap-1">
                 <legend className="sr-only">Show</legend>
-                <Tab
+                <ListTab
                   label="All"
                   count={all.length}
                   pressed={!current}
                   onClick={() => show()}
                 />
                 {tabs.map((g) => (
-                  <Tab
+                  <ListTab
                     key={g.key}
                     label={g.tab}
                     count={itemsOf(g.key).length}
@@ -219,41 +220,6 @@ function MoneyTile({
           "Nothing right now"
         )}
       </Figure>
-    </button>
-  );
-}
-
-function Tab({
-  label,
-  count,
-  pressed,
-  onClick,
-}: {
-  label: string;
-  count: number;
-  pressed: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={cn(
-        "flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset",
-        pressed &&
-          "bg-primary/[0.09] text-primary hover:bg-primary/[0.09] hover:text-primary",
-      )}
-    >
-      {label}
-      <span
-        className={cn(
-          "text-xs tabular-nums",
-          pressed ? "text-primary/80" : "text-muted-foreground/80",
-        )}
-      >
-        {count}
-      </span>
     </button>
   );
 }

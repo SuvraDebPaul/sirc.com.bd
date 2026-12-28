@@ -7,6 +7,7 @@
 //   ├ sticky tabs: Description · Accessories · In the box · Manuals · Tech specs · Reviews ┤
 //   │ active panel                                              │
 //   └ related instruments ─────────────────────────────────────┘
+
 import {
   ArrowRight,
   BadgeCheck,
@@ -45,6 +46,7 @@ import {
   getRelatedProducts,
 } from "@/lib/catalog/data";
 import { discountPercent, formatPrice } from "@/lib/catalog/format";
+import { caps } from "@/lib/catalog/naming";
 import { overviewBullets, specCount } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
 import { shareImageUrl } from "@/lib/images/cloudinary-url";
@@ -407,7 +409,7 @@ async function BuyBox({ product }: { product: ProductDetail }) {
         item={{
           slug: product.slug,
           name: product.name,
-          brand: product.brand?.name ?? null,
+          brand: product.brand && caps(product.brand.name),
           image: product.images[0]?.url ?? product.image,
           topSlug: product.topSlug,
           price: priced ? product.price : null,

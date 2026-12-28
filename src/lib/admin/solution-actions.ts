@@ -7,12 +7,27 @@
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { isCategoryIconName } from "@/config/category-icons";
 import { splitServiceLine } from "@/config/menus/solutions-menu";
 import { toSlug } from "@/config/site";
 import { releaseContentImages } from "@/lib/admin/content-images";
 import { renameSolutionLinks } from "@/lib/admin/content-links";
+import {
+  type ContentFormState,
+  changedSince,
+  coverImageField,
+  fieldErrorsOf,
+  iconField,
+  intentField,
+  lines,
+  nextStatus,
+  SLUG,
+  savedKindOf,
+  singleFields,
+  TO_FIX,
+  tickedInOrder,
+} from "@/lib/admin/content-schema";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { blockers, solutionGaps } from "@/lib/content/gaps";
 import { imagesOf, sanitizeDoc } from "@/lib/content/rich-text";
 import {
   createUploadTicket,
@@ -23,37 +38,6 @@ import {
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
 
-export type SolutionFormState = {
-  ok?: boolean;
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  saved?: "draft" | "published" | "unpublished" | "updated";
-  savedAt?: string;
-  /** The web address as stored, so the form shows exactly what was saved. */
-  slug?: string;
-};
-
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** One entry per line: trimmed, blank lines and repeats dropped. */
-const lines = (max: number, maxLength: number, label: string) =>
-  z
-    .string()
-    .max(20_000)
-    .transform((v) => [
-      ...new Set(
-        v
-          .split(/\r?\n/)
-          .map((l) => l.trim().replace(/\s+/g, " "))
-          .filter(Boolean),
-      ),
-    ])
-    .refine((l) => l.length <= max, `Keep it to ${max} lines`)
-    .refine(
-      (l) => l.every((x) => x.length <= maxLength),
-      `Keep each ${label} under ${maxLength} characters`,
-    );
-
 const schema = z.object({
   id: z.string().optional(),
   name: z
@@ -62,10 +46,7 @@ const schema = z.object({
     .min(3, "Give the solution area a name")
     .max(80, "Keep the name under 80 characters"),
   slug: z.string().trim().toLowerCase().max(80).optional(),
-  icon: z
-    .string()
-    .default("")
-    .refine((v) => !v || isCategoryIconName(v), "Pick an icon from the list"),
+  icon: iconField,
   summary: z.string().trim().max(240, "Keep the summary under 240 characters"),
   intro: z.string().max(300_000, "The introduction is too long to save"),
   services: lines(30, 260, "line").refine(
@@ -81,16 +62,22 @@ const schema = z.object({
     .max(80, "Keep the menu card text under 80 characters")
     .default(""),
   storyPost: z.string().trim().toLowerCase().max(100).default(""),
-  coverImage: z
-    .string()
-    .trim()
-    .max(500)
-    .refine(
-      (v) => !v || /^https:\/\/\S+$/.test(v),
-      "Use a secure link starting with https://",
-    ),
-  intent: z.enum(["save", "publish", "unpublish"]).default("save"),
+  coverImage: coverImageField,
+  intent: intentField,
+  updatedAt: z.string().optional(),
 });
+
+/** What a published solution can't do without; the other parts may follow later. */
+const mustHave = (summary: string, jobs: number) =>
+  solutionGaps({
+    summary,
+    jobs,
+    text: true,
+    outcomes: 1,
+    cover: true,
+    instruments: 1,
+    guide: true,
+  });
 
 /** The folder a solution's photos go in: sirc/solutions/{solution}. */
 const solutionFolder = (slug: string) =>
@@ -127,23 +114,15 @@ function refreshSolutions(slugs: string[]) {
 }
 
 export async function saveSolution(
-  _prev: SolutionFormState,
+  _prev: ContentFormState,
   formData: FormData,
-): Promise<SolutionFormState> {
+): Promise<ContentFormState> {
   const staff = await requireStaff();
   const parsed = schema.safeParse(
-    Object.fromEntries(
-      [...formData.entries()]
-        .filter(([k]) => k !== "productCategories")
-        .map(([k, v]) => [k, String(v)]),
-    ),
+    singleFields(formData, ["productCategories"]),
   );
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues)
-      fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
-    return { error: "Please fix the highlighted fields.", fieldErrors };
-  }
+  if (!parsed.success)
+    return { error: TO_FIX, fieldErrors: fieldErrorsOf(parsed.error) };
   const v = parsed.data;
   const id = v.id || undefined;
 
@@ -158,12 +137,13 @@ export async function saveSolution(
   const slug = v.slug ? toSlug(v.slug) : toSlug(v.name);
   if (!SLUG.test(slug))
     return {
+      error: TO_FIX,
       fieldErrors: {
         slug: "Use letters, numbers and dashes, e.g. cable-testing",
       },
     };
 
-  // Only real top-level categories, in the order they were ticked
+  // Only real top-level categories
   const categorySlugs = new Set(
     (
       await prisma.category.findMany({
@@ -172,9 +152,6 @@ export async function saveSolution(
       })
     ).map((c) => c.slug),
   );
-  const productCategories = [
-    ...new Set(formData.getAll("productCategories").map(String)),
-  ].filter((s) => categorySlugs.has(s));
   const highlightCategory =
     v.highlightCategory && categorySlugs.has(v.highlightCategory)
       ? v.highlightCategory
@@ -187,36 +164,43 @@ export async function saveSolution(
       select: { id: true },
     }))
   )
-    return { fieldErrors: { coreService: "Pick a service from the list" } };
+    return {
+      error: TO_FIX,
+      fieldErrors: { coreService: "Pick a service from the list" },
+    };
 
   const before = id
     ? await prisma.solution.findUnique({
         where: { id },
-        select: { status: true, slug: true, coverImage: true, intro: true },
+        select: {
+          status: true,
+          slug: true,
+          coverImage: true,
+          intro: true,
+          productCategories: true,
+          updatedAt: true,
+        },
       })
     : null;
   if (id && !before) return { error: "This solution area no longer exists." };
+  const changed = before && changedSince(v.updatedAt, before.updatedAt);
+  if (changed) return { error: changed };
+  const productCategories = tickedInOrder(
+    formData,
+    "productCategories",
+    categorySlugs,
+    before?.productCategories,
+  );
 
-  const status =
-    v.intent === "publish"
-      ? "PUBLISHED"
-      : v.intent === "unpublish"
-        ? "DRAFT"
-        : (before?.status ?? "DRAFT");
+  const status = nextStatus(v.intent, before?.status);
 
   // A published solution needs everything a visitor sees first
-  if (status === "PUBLISHED") {
-    const missing: Record<string, string> = {};
-    if (v.summary.length < 20)
-      missing.summary = "Write a one-sentence summary (20+ characters)";
-    if (v.services.length === 0)
-      missing.services = "List at least one service under What we do";
-    if (Object.keys(missing).length)
-      return {
-        error: "Add the missing parts before publishing.",
-        fieldErrors: missing,
-      };
-  }
+  const missing = blockers(mustHave(v.summary, v.services.length));
+  if (status === "PUBLISHED" && Object.keys(missing).length)
+    return {
+      error: "Add the missing parts before publishing.",
+      fieldErrors: missing,
+    };
 
   const taken = await prisma.solution.findFirst({
     where: { slug, ...(id ? { NOT: { id } } : {}) },
@@ -224,6 +208,7 @@ export async function saveSolution(
   });
   if (taken)
     return {
+      error: TO_FIX,
       fieldErrors: {
         slug: "Another solution area already uses this web address",
       },
@@ -247,26 +232,30 @@ export async function saveSolution(
     updatedById: staff.id,
   } as const;
 
-  let savedId = id;
+  let saved: { id: string; updatedAt: Date };
   if (id) {
-    await prisma.$transaction(async (tx) => {
-      await tx.solution.update({ where: { id }, data });
+    saved = await prisma.$transaction(async (tx) => {
+      const row = await tx.solution.update({
+        where: { id },
+        data,
+        select: { id: true, updatedAt: true },
+      });
       // Keep links from industries and services working when the address changes
       if (before && before.slug !== slug)
         await renameSolutionLinks(tx, before.slug, slug);
+      return row;
     });
   } else {
     // New areas go to the end of the menu
     const last = await prisma.solution.aggregate({ _max: { sortOrder: true } });
-    const created = await prisma.solution.create({
+    saved = await prisma.solution.create({
       data: {
         ...data,
         sortOrder: (last._max.sortOrder ?? 0) + 1,
         createdById: staff.id,
       },
-      select: { id: true },
+      select: { id: true, updatedAt: true },
     });
-    savedId = created.id;
   }
 
   // Photos taken out of the introduction (or a replaced cover) are deleted
@@ -295,23 +284,43 @@ export async function saveSolution(
     ...(before && before.slug !== slug ? [before.slug] : []),
   ]);
 
-  if (!id) redirect(`/admin/solutions/${savedId}?created=1`);
+  if (!id) redirect(`/admin/solutions/${saved.id}?created=1`);
   return {
     ok: true,
-    saved:
-      v.intent === "publish"
-        ? "published"
-        : v.intent === "unpublish"
-          ? "unpublished"
-          : status === "PUBLISHED"
-            ? "updated"
-            : "draft",
-    savedAt: new Date().toISOString(),
+    saved: savedKindOf(v.intent, status),
     slug,
+    updatedAt: saved.updatedAt.toISOString(),
   };
 }
 
-export async function deleteSolution(id: string): Promise<{ error?: string }> {
+/** Puts a solution area on the website or takes it off, from the list. */
+export async function showSolution(
+  id: string,
+  on: boolean,
+): Promise<{ error?: string }> {
+  const staff = await requireStaff();
+  const s = await prisma.solution.findUnique({
+    where: { id },
+    select: { slug: true, summary: true, services: true },
+  });
+  if (!s) return { error: "This solution area no longer exists." };
+  const [first] = Object.values(
+    blockers(mustHave(s.summary, s.services.length)),
+  );
+  if (on && first) return { error: `${first}.` };
+  await prisma.solution.update({
+    where: { id },
+    data: { status: on ? "PUBLISHED" : "DRAFT", updatedById: staff.id },
+  });
+  refreshSolutions([s.slug]);
+  return {};
+}
+
+/** Deletes one. Goes back to the list, unless it was deleted from there (`stay`). */
+export async function deleteSolution(
+  id: string,
+  stay = false,
+): Promise<{ error?: string }> {
   await requireAdmin();
   const s = await prisma.solution.findUnique({
     where: { id },
@@ -324,5 +333,6 @@ export async function deleteSolution(id: string): Promise<{ error?: string }> {
     ...(s.coverImage ? [s.coverImage] : []),
   ]);
   refreshSolutions([s.slug]);
+  if (stay) return {};
   redirect("/admin/solutions?deleted=1");
 }

@@ -1,15 +1,11 @@
 // src/app/(dashboard)/admin/services/page.tsx
-import { Plus, Wrench } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ContentList } from "@/components/admin/content-list";
+import { ContentLines } from "@/components/admin/content-lines";
+import { FigureBox } from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary } from "@/components/admin/styles";
-import { PageHeader } from "@/components/admin/ui";
-import { iconByName } from "@/config/category-icons";
-import { POST_STATUSES } from "@/lib/admin/posts";
 import { listServices } from "@/lib/admin/services";
+import { plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Services" };
 
@@ -18,50 +14,48 @@ type Props = {
 };
 
 export default function ServicesAdminPage(props: Props) {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-[88rem]">
-      <PageHeader
-        section="/admin/services"
-        title="Services"
-        description="Core services on /solutions, /about and their own pages, in display order. Drafts stay hidden until you publish them."
-        actions={
-          <Link href="/admin/services/new" className={primary}>
-            <Plus className="size-4" aria-hidden="true" />
-            New service
-          </Link>
-        }
-      />
-      <Suspense fallback={<AdminPageSkeleton list />}>
-        <ServicesView {...props} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
+      <ServicesView {...props} />
+    </Suspense>
   );
 }
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
 async function ServicesView({ searchParams }: Props) {
-  const sp = await searchParams;
-  const status = POST_STATUSES.find((s) => s === one(sp.status));
-  const q = one(sp.q)?.trim() || undefined;
-  const { rows, counts } = await listServices({ status, q });
+  const [{ me, rows }, sp] = await Promise.all([listServices(), searchParams]);
+  const on = rows.filter((s) => s.status === "PUBLISHED");
+  const answered = on.reduce((n, s) => n + s.questions.length, 0);
   return (
-    <ContentList
-      kind="services"
-      noun="service"
-      rows={rows.map((s) => ({
-        id: s.id,
-        name: s.title,
-        icon: iconByName(s.icon, Wrench),
-        status: s.status,
-        meta: `${s.scope.length} scope items · /services/${s.slug}`,
-        updatedAt: s.updatedAt,
-      }))}
-      counts={counts}
-      status={status}
-      q={q}
-      deleted={sp.deleted === "1"}
-      searchPlaceholder="Search name or summary"
-    />
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Services</h1>
+      <ContentLines
+        kind="services"
+        canDelete={me.role === "ADMIN"}
+        deleted={sp.deleted === "1"}
+        what={on.length === 1 ? "service" : "services"}
+        lead={
+          <FigureBox
+            label="Questions answered"
+            value={answered}
+            empty={!answered}
+          >
+            Google can show them too
+          </FigureBox>
+        }
+        rows={rows.map((s) => ({
+          id: s.id,
+          name: s.title,
+          path: `/services/${s.slug}`,
+          published: s.status === "PUBLISHED",
+          cover: s.coverImage,
+          detail: s.summary,
+          words: [...s.scope, ...s.questions.map((q) => q.title)],
+          missing: s.gaps.map((g) => g.label),
+          amount: plural(s.questions.length, "question"),
+        }))}
+      />
+    </div>
   );
 }

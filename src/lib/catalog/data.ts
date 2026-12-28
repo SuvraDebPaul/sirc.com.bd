@@ -11,6 +11,7 @@
 // products out of many, rank slim rows first (rankSelect) and fetch only the chosen ones.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { caps, shownName, shownProduct, shownText } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import type {
   BrandSummary,
@@ -31,6 +32,7 @@ const ACTIVE = { status: "ACTIVE" } as const;
 const cardSelect = {
   slug: true,
   name: true,
+  model: true,
   priceMode: true,
   price: true,
   compareAtPrice: true,
@@ -50,6 +52,7 @@ const cardSelect = {
 type CardRow = {
   slug: string;
   name: string;
+  model: string | null;
   priceMode: ProductCard["priceMode"];
   price: number | null;
   compareAtPrice: number | null;
@@ -69,7 +72,7 @@ export const webUrl = (url: string) =>
 
 const toCard = (p: CardRow): ProductCard => ({
   slug: p.slug,
-  name: p.name,
+  name: shownProduct(p),
   brand: p.brand,
   category: { name: p.category.name, slug: p.category.slug },
   topSlug: p.category.parent?.slug ?? p.category.slug,
@@ -407,7 +410,6 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
     where: { ...ACTIVE, slug },
     select: {
       ...cardSelect,
-      model: true,
       sku: true,
       summary: true,
       description: true,
@@ -436,13 +438,13 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
   const { parent } = p.category;
   return {
     ...toCard(p as unknown as CardRow),
-    model: p.model,
+    model: p.model && caps(p.model),
     sku: p.sku,
     summary: p.summary,
     description: p.description,
     specs: toSpecs(p.specs),
     features: p.features,
-    includes: p.includes,
+    includes: p.includes.map((i) => shownText(i, [shownProduct(p)])),
     // The source sometimes repeats the box contents as "accessories"; show each item once
     accessories: p.accessories.filter((a) => !p.includes.includes(a)),
     documents: toDocuments(p.documents),
@@ -450,7 +452,7 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
     countryOfOrigin: p.countryOfOrigin,
     images: p.images.map((img) => ({
       url: webUrl(img.url),
-      alt: img.alt ?? p.name,
+      alt: shownName(img.alt ?? p.name, p.brand?.name, p.model),
     })),
     trail: parent
       ? [parent, { name: p.category.name, slug: p.category.slug }]

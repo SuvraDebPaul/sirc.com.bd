@@ -1,6 +1,7 @@
 // src/app/(dashboard)/admin/purchases/[id]/page.tsx
 // One purchase from order to payment: how far it is, its items with their real cost, the
 // supplier's bill, what's been paid, the import costs, and its history.
+
 import { Banknote, Mail, PencilLine, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -35,6 +36,7 @@ import { supplierPeople } from "@/lib/admin/suppliers";
 import { reminderFor } from "@/lib/admin/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownLine } from "@/lib/catalog/naming";
 import { formatMoney, TAKA } from "@/lib/purchases/money";
 import { purchaseState, purchaseSteps } from "@/lib/purchases/state";
 import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
@@ -188,7 +190,7 @@ async function PurchaseView({ params, searchParams }: Props) {
         <div className="min-w-0 space-y-5">
           <Panel title="Items">
             <ul className="-mt-2 divide-y divide-border/60">
-              {p.items.map((i) => (
+              {p.items.map(shownLine).map((i) => (
                 <li
                   key={i.id}
                   className="flex items-start gap-3.5 py-3.5 text-sm"

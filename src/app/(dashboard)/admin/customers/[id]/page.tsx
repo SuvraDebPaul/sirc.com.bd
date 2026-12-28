@@ -1,6 +1,7 @@
 // src/app/(dashboard)/admin/customers/[id]/page.tsx
 // One customer: what they owe, their purchase orders and documents, the follow-up reminder,
 // their details and contact persons, and the notes.
+
 import { Banknote, Mail, MessageCircle, Phone, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -47,6 +48,7 @@ import {
 } from "@/lib/admin/labels";
 import { getActivities } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownItem } from "@/lib/catalog/naming";
 import { poFileHref } from "@/lib/customer-po/po";
 import { invoiceDue } from "@/lib/invoices/terms";
 import {
@@ -215,7 +217,7 @@ function documentTabs(c: Customer) {
               title: r.reference,
               note: `${formatDhakaDay(r.createdAt)} · ${
                 r.items[0]
-                  ? `${r.items[0].productName}${more > 0 ? ` and ${more} more` : ""}`
+                  ? `${shownItem(r.items[0])}${more > 0 ? ` and ${more} more` : ""}`
                   : "General enquiry"
               }`,
               status: (
@@ -414,7 +416,7 @@ function documentTabs(c: Customer) {
               key: w.id,
               href: `/admin/warranties/${w.id}`,
               title: w.number,
-              note: `${w.productName} · until ${formatDay(w.endDate)}`,
+              note: `${equipmentName(w)} · until ${formatDay(w.endDate)}`,
               status: <Pill tone={state.tone}>{state.label}</Pill>,
             };
           })}

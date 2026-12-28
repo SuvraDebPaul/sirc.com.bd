@@ -2,6 +2,7 @@
 // Current price and availability for products in the visitor's basket.
 "use server";
 
+import { shownProduct, shownSelect } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import { MAX_LINES } from "./limits";
 
@@ -25,7 +26,7 @@ export async function getLiveItems(slugs: string[]): Promise<LiveItem[]> {
     where: { slug: { in: wanted } },
     select: {
       slug: true,
-      name: true,
+      ...shownSelect,
       status: true,
       priceMode: true,
       price: true,
@@ -38,7 +39,7 @@ export async function getLiveItems(slugs: string[]): Promise<LiveItem[]> {
     if (!p || p.status !== "ACTIVE")
       return {
         slug,
-        name: p?.name ?? "",
+        name: p ? shownProduct(p) : "",
         price: null,
         buyable: false,
         reason: "removed",
@@ -46,7 +47,7 @@ export async function getLiveItems(slugs: string[]): Promise<LiveItem[]> {
     if (p.priceMode !== "FIXED" || !p.price)
       return {
         slug,
-        name: p.name,
+        name: shownProduct(p),
         price: null,
         buyable: false,
         reason: "quote-only",
@@ -54,11 +55,11 @@ export async function getLiveItems(slugs: string[]): Promise<LiveItem[]> {
     if (p.stockStatus === "OUT_OF_STOCK")
       return {
         slug,
-        name: p.name,
+        name: shownProduct(p),
         price: p.price,
         buyable: false,
         reason: "out-of-stock",
       };
-    return { slug, name: p.name, price: p.price, buyable: true };
+    return { slug, name: shownProduct(p), price: p.price, buyable: true };
   });
 }

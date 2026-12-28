@@ -415,6 +415,12 @@ export const productStatusName: Record<ProductStatus, string> = {
   ARCHIVED: "Archived",
 };
 
+export const stockStatuses: StockStatus[] = [
+  "IN_STOCK",
+  "ON_ORDER",
+  "OUT_OF_STOCK",
+];
+
 export const stockStatusName: Record<StockStatus, string> = {
   IN_STOCK: "In stock",
   ON_ORDER: "On order",

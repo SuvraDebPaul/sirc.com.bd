@@ -2,6 +2,7 @@
 // Keeps purchases in step with the payments applied to them and the supplier's credit notes,
 // and works out what things really cost. Not a "use server" file: callers check the session.
 import "server-only";
+import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import {
   dealLineCost,
@@ -243,6 +244,7 @@ export async function orderLineCosts(orderIds: string[], db: Db = prisma) {
       orderId: true,
       productId: true,
       productName: true,
+      ...shownItemSelect,
       quantity: true,
       lineTotal: true,
     },
@@ -273,11 +275,11 @@ export async function orderLineCosts(orderIds: string[], db: Db = prisma) {
     out.get(i.orderId)?.push({
       id: i.id,
       productId: i.productId,
-      name: i.productName,
+      name: shownItem(i),
       quantity: i.quantity,
       sold: i.lineTotal,
       ...dealLineCost({
-        name: i.productName,
+        name: shownItem(i),
         quantity: i.quantity,
         bought: bought.get(i.id) ?? [],
         stockCost: i.productId ? (stock.get(i.productId) ?? null) : null,
@@ -358,7 +360,9 @@ export async function dealProfit(orderId: string) {
       const l =
         c.goods === "BACK" &&
         lines.find((l) =>
-          c.productId ? l.productId === c.productId : l.name === c.name,
+          c.productId
+            ? l.productId === c.productId
+            : l.name.toLowerCase() === c.name.toLowerCase(),
         );
       return l && l.quantity > 0 ? n + (l.cost / l.quantity) * c.quantity : n;
     }, 0),

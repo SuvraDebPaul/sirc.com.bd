@@ -1,6 +1,6 @@
 // src/components/admin/icon-picker.tsx
 // A grid of radio buttons (form field "icon") over the shared icon set in
-// config/category-icons.ts. Used by the category dialog and the solution form.
+// config/category-icons.ts. For categories and the pages of the website.
 "use client";
 
 import { type ReactNode, useState } from "react";
@@ -24,16 +24,14 @@ export function IconPicker({
       <legend id={label} className="mb-1.5 text-sm font-medium">
         Icon
       </legend>
-      <div className="grid max-h-44 grid-cols-8 gap-1 overflow-y-auto rounded-lg border p-1.5 sm:grid-cols-10">
+      <div className="grid max-h-44 grid-cols-[repeat(auto-fill,minmax(2.25rem,1fr))] gap-1 overflow-y-auto rounded-lg border p-1.5">
         <IconChoice
           value=""
           title="Automatic"
           picked={picked}
           onPick={setPicked}
         >
-          <span className="text-[10px] leading-none text-muted-foreground">
-            Auto
-          </span>
+          <span className="text-[10px] leading-none">Auto</span>
         </IconChoice>
         {categoryIconNames.map((name) => {
           const Icon = CATEGORY_ICONS[name];

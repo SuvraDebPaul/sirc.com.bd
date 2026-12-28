@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { io } from "next/cache";
 import { formatPhone } from "@/lib/admin/format";
 import { requireStaff } from "@/lib/auth/session";
+import { shownGear, shownName, shownProduct } from "@/lib/catalog/naming";
 import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +18,7 @@ import { addDays, dayOf, dhakaToday } from "@/lib/quotations/dates";
 import {
   productLineFields,
   productLineSelect,
+  productOnLine,
   type QuotationFormValues,
   type QuotationLineInput,
   type QuoteChoices,
@@ -179,7 +181,7 @@ export async function listQuotations(params: {
         items: {
           orderBy: { position: "asc" },
           take: 2,
-          select: { name: true, quantity: true },
+          select: { name: true, brand: true, model: true, quantity: true },
         },
         _count: { select: { items: true } },
       },
@@ -272,6 +274,7 @@ export const emptyLine = (): QuotationLineInput => ({
   unitPrice: 0,
   taxable: true,
   listPrice: null,
+  stored: null,
 });
 
 export const choicesFrom = (sales: SalesSettings): QuoteChoices => ({
@@ -286,6 +289,7 @@ export async function newQuotationValues(from: {
   lead?: string;
   customer?: string;
   repair?: string;
+  product?: string;
 }): Promise<QuotationFormValues> {
   const staff = await requireStaff();
   const sales = await getSalesSettings();
@@ -361,11 +365,11 @@ export async function newQuotationValues(from: {
       const lines = lead.items.map((i) => ({
         ...emptyLine(),
         productId: i.product?.id ?? null,
-        name: i.product?.name ?? i.productName,
+        name: i.product ? shownProduct(i.product) : i.productName,
         ...(i.product ? productLineFields(i.product) : {}),
         quantity: i.quantity,
         unitPrice: i.product?.price ?? 0,
-        listPrice: i.product?.price ?? null,
+        ...productOnLine(i.product),
       }));
       return {
         ...base,
@@ -413,7 +417,7 @@ export async function newQuotationValues(from: {
           : `Repair of ${equipmentName(r)}`.slice(0, 200),
       lines: repairs.map((j) => ({
         ...emptyLine(),
-        name: `Repair of ${j.productName}`.slice(0, 200),
+        name: `Repair of ${shownGear(j).productName}`.slice(0, 200),
         brand: j.brand ?? "",
         model: j.model ?? "",
         origin: DEFAULT_ORIGIN,
@@ -426,6 +430,27 @@ export async function newQuotationValues(from: {
           .join("\n"),
       })),
     };
+  }
+
+  if (from.product && UUID.test(from.product)) {
+    const p = await prisma.product.findUnique({
+      where: { id: from.product },
+      select: { id: true, name: true, price: true, ...productLineSelect },
+    });
+    if (p)
+      return {
+        ...base,
+        lines: [
+          {
+            ...emptyLine(),
+            productId: p.id,
+            name: shownProduct(p),
+            ...productLineFields(p),
+            unitPrice: p.price ?? 0,
+            ...productOnLine(p),
+          },
+        ],
+      };
   }
 
   if (from.customer && UUID.test(from.customer)) {
@@ -500,7 +525,7 @@ export async function quotationValues(
       const line: QuotationLineInput = {
         key: i.id,
         productId: i.productId,
-        name: i.name,
+        name: shownName(i.name, i.brand, i.model),
         imageUrl: i.imageUrl ?? "",
         highlights: i.highlights ?? "",
         inTheBox: i.inTheBox ?? "",
@@ -512,7 +537,7 @@ export async function quotationValues(
         quantity: i.quantity,
         unitPrice: i.unitPrice,
         taxable: i.taxable,
-        listPrice: i.product?.price ?? null,
+        ...productOnLine(i.product),
       };
       // Lines saved before product details were copied onto quotations: fill them now
       const empty =

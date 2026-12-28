@@ -10,22 +10,23 @@ import { requireStaff } from "@/lib/auth/session";
 export const metadata: Metadata = { title: "New service" };
 
 export default function NewServicePage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/services/new"
-        back={{ href: "/admin/services", label: "Services" }}
-        title="New service"
-      />
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewServiceView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewServiceView />
+    </Suspense>
   );
 }
 
 async function NewServiceView() {
-  const me = await requireStaff();
-  const options = await serviceFormOptions();
-  return <ServiceForm options={options} canDelete={me.role === "ADMIN"} />;
+  await requireStaff();
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/services", label: "Services" }}
+        title="New service"
+      />
+      <ServiceForm options={await serviceFormOptions()} />
+    </div>
+  );
 }

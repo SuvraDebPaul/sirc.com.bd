@@ -5,6 +5,7 @@ import "server-only";
 import { siteConfig } from "@/config/site";
 import { formatPhone } from "@/lib/admin/format";
 import { paymentTermName } from "@/lib/admin/labels";
+import { shownLine, shownText } from "@/lib/catalog/naming";
 import { type PoRef, poSelect, toPo } from "@/lib/customer-po/po";
 import { signerSelect, toSigner } from "@/lib/documents/signer";
 import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
@@ -153,8 +154,13 @@ export async function loadInvoiceDoc(
       address: inv.address,
     },
     attention: inv.attention,
-    subject: inv.subject,
-    items: inv.items.map((i) => ({
+    subject:
+      inv.subject &&
+      shownText(
+        inv.subject,
+        inv.items.map((i) => shownLine(i).name),
+      ),
+    items: inv.items.map(shownLine).map((i) => ({
       name: i.name,
       imageUrl: i.imageUrl,
       highlights: i.highlights,

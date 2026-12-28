@@ -8,17 +8,23 @@
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { MAX_ALBUM_PHOTOS } from "@/config/gallery";
 import { toSlug } from "@/config/site";
 import { releaseContentImages } from "@/lib/admin/content-images";
 import {
+  type ContentFormState,
+  changedSince,
   fieldErrorsOf,
   intentField,
   nextStatus,
   SLUG,
   savedKindOf,
+  singleFields,
+  TO_FIX,
 } from "@/lib/admin/content-schema";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
-import { sanitizePhotos } from "@/lib/content/gallery";
+import { type GalleryPhoto, sanitizePhotos } from "@/lib/content/gallery";
+import { albumGaps, blockers } from "@/lib/content/gaps";
 import {
   createUploadTicket,
   folderPart,
@@ -26,19 +32,6 @@ import {
   type UploadTicket,
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
-
-export type AlbumFormState = {
-  ok?: boolean;
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  saved?: "draft" | "published" | "unpublished" | "updated";
-  savedAt?: string;
-  /** The web address as stored, so the form shows exactly what was saved. */
-  slug?: string;
-};
-
-/** Keep in step with the photo field in gallery-form.tsx. */
-const MAX_ALBUM_PHOTOS = 60;
 
 const schema = z.object({
   id: z.string().optional(),
@@ -51,11 +44,20 @@ const schema = z.object({
   summary: z
     .string()
     .trim()
-    .max(240, "Keep the description under 240 characters")
+    .max(240, "Keep the summary under 240 characters")
     .default(""),
   photos: z.string().max(100_000).default("[]"),
   intent: intentField,
+  updatedAt: z.string().optional(),
 });
+
+/** What a published album can't do without; captions and a summary may follow later. */
+const mustHave = (photos: GalleryPhoto[]) =>
+  albumGaps({
+    summary: "Later",
+    photos: photos.length,
+    captions: photos.length,
+  });
 
 /** Signed ticket for uploading photos into sirc/gallery/{album}. */
 export async function getAlbumImageTicket(
@@ -87,18 +89,13 @@ function refreshGallery() {
 }
 
 export async function saveAlbum(
-  _prev: AlbumFormState,
+  _prev: ContentFormState,
   formData: FormData,
-): Promise<AlbumFormState> {
+): Promise<ContentFormState> {
   const staff = await requireStaff();
-  const parsed = schema.safeParse(
-    Object.fromEntries([...formData.entries()].map(([k, v]) => [k, String(v)])),
-  );
+  const parsed = schema.safeParse(singleFields(formData, []));
   if (!parsed.success)
-    return {
-      error: "Please fix the highlighted fields.",
-      fieldErrors: fieldErrorsOf(parsed.error),
-    };
+    return { error: TO_FIX, fieldErrors: fieldErrorsOf(parsed.error) };
   const v = parsed.data;
   const id = v.id || undefined;
 
@@ -110,29 +107,33 @@ export async function saveAlbum(
   }
   // Drop repeats; keep the order chosen in the form
   const seen = new Set<string>();
-  const photos = sanitizePhotos(raw, MAX_ALBUM_PHOTOS).filter(
+  const photos = sanitizePhotos(raw).filter(
     (p) => !seen.has(p.url) && Boolean(seen.add(p.url)),
   );
 
   const slug = v.slug ? toSlug(v.slug) : toSlug(v.title);
   if (!SLUG.test(slug))
     return {
+      error: TO_FIX,
       fieldErrors: { slug: "Use letters, numbers and dashes, e.g. site-work" },
     };
 
   const before = id
     ? await prisma.galleryAlbum.findUnique({
         where: { id },
-        select: { status: true, photos: true },
+        select: { status: true, photos: true, updatedAt: true },
       })
     : null;
   if (id && !before) return { error: "This album no longer exists." };
+  const changed = before && changedSince(v.updatedAt, before.updatedAt);
+  if (changed) return { error: changed };
 
   const status = nextStatus(v.intent, before?.status);
-  if (status === "PUBLISHED" && photos.length === 0)
+  const missing = blockers(mustHave(photos));
+  if (status === "PUBLISHED" && Object.keys(missing).length)
     return {
       error: "Add the missing parts before publishing.",
-      fieldErrors: { photos: "Add at least one photo" },
+      fieldErrors: missing,
     };
 
   const taken = await prisma.galleryAlbum.findFirst({
@@ -141,6 +142,7 @@ export async function saveAlbum(
   });
   if (taken)
     return {
+      error: TO_FIX,
       fieldErrors: { slug: "Another album already uses this web address" },
     };
 
@@ -153,23 +155,26 @@ export async function saveAlbum(
     updatedById: staff.id,
   };
 
-  let savedId = id;
+  let saved: { id: string; updatedAt: Date };
   if (id) {
-    await prisma.galleryAlbum.update({ where: { id }, data });
+    saved = await prisma.galleryAlbum.update({
+      where: { id },
+      data,
+      select: { id: true, updatedAt: true },
+    });
   } else {
     // New albums go to the end
     const last = await prisma.galleryAlbum.aggregate({
       _max: { sortOrder: true },
     });
-    const created = await prisma.galleryAlbum.create({
+    saved = await prisma.galleryAlbum.create({
       data: {
         ...data,
         sortOrder: (last._max.sortOrder ?? 0) + 1,
         createdById: staff.id,
       },
-      select: { id: true },
+      select: { id: true, updatedAt: true },
     });
-    savedId = created.id;
   }
 
   // Photos taken out of the album are deleted
@@ -177,7 +182,7 @@ export async function saveAlbum(
     const now = new Set(photos.map((p) => p.url));
     await releaseContentImages(
       "gallery",
-      sanitizePhotos(before.photos, MAX_ALBUM_PHOTOS)
+      sanitizePhotos(before.photos)
         .map((p) => p.url)
         .filter((u) => !now.has(u)),
     );
@@ -185,16 +190,41 @@ export async function saveAlbum(
 
   refreshGallery();
 
-  if (!id) redirect(`/admin/gallery/${savedId}?created=1`);
+  if (!id) redirect(`/admin/gallery/${saved.id}?created=1`);
   return {
     ok: true,
     saved: savedKindOf(v.intent, status),
-    savedAt: new Date().toISOString(),
     slug,
+    updatedAt: saved.updatedAt.toISOString(),
   };
 }
 
-export async function deleteAlbum(id: string): Promise<{ error?: string }> {
+/** Puts an album on the website or takes it off, from the list. */
+export async function showAlbum(
+  id: string,
+  on: boolean,
+): Promise<{ error?: string }> {
+  const staff = await requireStaff();
+  const a = await prisma.galleryAlbum.findUnique({
+    where: { id },
+    select: { photos: true },
+  });
+  if (!a) return { error: "This album no longer exists." };
+  const [first] = Object.values(blockers(mustHave(sanitizePhotos(a.photos))));
+  if (on && first) return { error: `${first}.` };
+  await prisma.galleryAlbum.update({
+    where: { id },
+    data: { status: on ? "PUBLISHED" : "DRAFT", updatedById: staff.id },
+  });
+  refreshGallery();
+  return {};
+}
+
+/** Deletes one. Goes back to the list, unless it was deleted from there (`stay`). */
+export async function deleteAlbum(
+  id: string,
+  stay = false,
+): Promise<{ error?: string }> {
   await requireAdmin();
   const a = await prisma.galleryAlbum.findUnique({
     where: { id },
@@ -204,8 +234,9 @@ export async function deleteAlbum(id: string): Promise<{ error?: string }> {
   await prisma.galleryAlbum.delete({ where: { id } });
   await releaseContentImages(
     "gallery",
-    sanitizePhotos(a.photos, MAX_ALBUM_PHOTOS).map((p) => p.url),
+    sanitizePhotos(a.photos).map((p) => p.url),
   );
   refreshGallery();
+  if (stay) return {};
   redirect("/admin/gallery?deleted=1");
 }

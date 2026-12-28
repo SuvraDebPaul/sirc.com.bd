@@ -1,6 +1,7 @@
 // src/lib/repairs/repairs.ts
 // Rules shared by the repair job pages (client) and their server code: where a job stands,
 // what comes next, and the form's shape. No database access here.
+import { caps, shownName } from "@/lib/catalog/naming";
 import type {
   OrderStatus,
   QuotationStatus,
@@ -126,7 +127,7 @@ export function repairSteps(r: {
   }));
 }
 
-/** "Fluke 87V Digital multimeter", without saying the brand or model twice. */
+/** "FLUKE 87V Digital multimeter", without saying the brand or model twice. */
 export function equipmentName(e: {
   productName: string;
   brand: string | null;
@@ -135,9 +136,9 @@ export function equipmentName(e: {
   const has = (part: string) =>
     e.productName.toLowerCase().includes(part.toLowerCase());
   return [
-    e.brand && !has(e.brand) ? e.brand : null,
-    e.model && !has(e.model) ? e.model : null,
-    e.productName,
+    e.brand && !has(e.brand) ? caps(e.brand) : null,
+    e.model && !has(e.model) ? caps(e.model) : null,
+    shownName(e.productName, e.brand, e.model),
   ]
     .filter(Boolean)
     .join(" ");

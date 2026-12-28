@@ -10,22 +10,23 @@ import { requireStaff } from "@/lib/auth/session";
 export const metadata: Metadata = { title: "New solution area" };
 
 export default function NewSolutionPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/solutions/new"
-        back={{ href: "/admin/solutions", label: "Solutions" }}
-        title="New solution area"
-      />
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewSolutionView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewSolutionView />
+    </Suspense>
   );
 }
 
 async function NewSolutionView() {
-  const me = await requireStaff();
-  const options = await solutionFormOptions();
-  return <SolutionForm options={options} canDelete={me.role === "ADMIN"} />;
+  await requireStaff();
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/solutions", label: "Solutions" }}
+        title="New solution area"
+      />
+      <SolutionForm options={await solutionFormOptions()} />
+    </div>
+  );
 }

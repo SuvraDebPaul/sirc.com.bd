@@ -1,30 +1,32 @@
 // src/app/(dashboard)/admin/brands/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { BrandList } from "@/components/admin/brand-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { BrandManager } from "@/components/admin/taxonomy-managers";
-import { PageHeader } from "@/components/admin/ui";
 import { listBrands } from "@/lib/admin/taxonomy";
 
 export const metadata: Metadata = { title: "Brands" };
 
 export default function BrandsPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/brands"
-        title="Brands"
-        description="Manufacturers. Each has its own page on the website."
-      />
-      {/* The session is read inside <Suspense> so navigation stays instant */}
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <BrandsView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
+      <BrandsView />
+    </Suspense>
   );
 }
 
 async function BrandsView() {
-  const { me, rows } = await listBrands();
-  return <BrandManager rows={rows} canDelete={me.role === "ADMIN"} />;
+  const { me, rows, unbranded } = await listBrands();
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Brands</h1>
+      <BrandList
+        rows={rows}
+        unbranded={unbranded}
+        canDelete={me.role === "ADMIN"}
+      />
+    </div>
+  );
 }

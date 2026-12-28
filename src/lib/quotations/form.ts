@@ -25,7 +25,30 @@ export type QuotationLineInput = {
   taxable: boolean;
   /** Catalogue price when the line was added, shown as a hint. */
   listPrice: number | null;
+  /** What the product itself has, to offer saving something else to it. */
+  stored: { model: string; origin: string } | null;
+  /** Save the model and country to the product too. Unset: only where it has none. */
+  keepDetails?: boolean;
+  /** Make the unit price the product's price on the website. */
+  keepPrice?: boolean;
 };
+
+/** The model and country on a line that its product doesn't have. */
+export const newDetails = (l: QuotationLineInput) =>
+  l.productId && l.stored
+    ? (["model", "origin"] as const).filter(
+        (k) => l[k].trim() && l[k].trim() !== l.stored?.[k],
+      )
+    : [];
+export const keepsDetails = (l: QuotationLineInput) => {
+  const fresh = newDetails(l);
+  return (
+    fresh.length > 0 && (l.keepDetails ?? fresh.every((k) => !l.stored?.[k]))
+  );
+};
+/** The unit price could be the product's on the website. */
+export const isNewPrice = (l: QuotationLineInput) =>
+  Boolean(l.productId && l.unitPrice && l.unitPrice !== l.listPrice);
 
 /** The parts of a line filled in from a catalogue product. */
 export type ProductLineFields = Pick<
@@ -155,6 +178,27 @@ export function productLineFields(p: {
     origin: p.countryOfOrigin ?? "",
   };
 }
+
+export type ProductOnLine = {
+  price: number | null;
+  model: string | null;
+  countryOfOrigin: string | null;
+};
+
+/** What a line keeps about its product, next to what's typed on it. */
+export const productOnLine = (
+  p: ProductOnLine | null | undefined,
+): Pick<QuotationLineInput, "listPrice" | "stored"> => ({
+  listPrice: p?.price ?? null,
+  stored: p ? { model: p.model ?? "", origin: p.countryOfOrigin ?? "" } : null,
+});
+
+/** Prisma select for productOnLine. */
+export const productOnLineSelect = {
+  price: true,
+  model: true,
+  countryOfOrigin: true,
+} as const;
 
 /** Prisma select for productLineFields. */
 export const productLineSelect = {

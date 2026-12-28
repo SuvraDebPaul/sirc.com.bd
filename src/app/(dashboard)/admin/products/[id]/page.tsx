@@ -1,31 +1,26 @@
 // src/app/(dashboard)/admin/products/[id]/page.tsx
-import { Boxes, ImageOff } from "lucide-react";
+
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ImageManager } from "@/components/admin/image-manager";
+import { NameTile } from "@/components/admin/list-line";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import {
-  ProductActions,
-  ProductForm,
-  type ProductFormValues,
-} from "@/components/admin/product-form";
-import { btn, successNotice } from "@/components/admin/styles";
-import { Thumb } from "@/components/admin/thumb";
+import { ProductForm } from "@/components/admin/product-form";
+import { ProductTools } from "@/components/admin/product-tools";
+import { successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
-import { PageHeader, Panel, Pill, StatusBadge } from "@/components/admin/ui";
+import { PageHeader, Panel, StatusBadge } from "@/components/admin/ui";
 import { formatDateTime } from "@/lib/admin/format";
 import { productStatusName } from "@/lib/admin/labels";
-import {
-  getProductForEdit,
-  getProductOptions,
-  type ProductForEdit,
-} from "@/lib/admin/products";
+import { getProductForEdit, getProductOptions } from "@/lib/admin/products";
 import { getActivities } from "@/lib/admin/queries";
 import { productStock } from "@/lib/admin/stock";
 import { getCurrentStaff } from "@/lib/auth/session";
+import { toFormValues } from "@/lib/catalog/form";
+import { shownName } from "@/lib/catalog/naming";
 import { cloudinaryConfigured } from "@/lib/images/cloudinary";
+import { isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -36,54 +31,10 @@ export const metadata: Metadata = { title: "Edit product" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** JSON columns hold whatever was imported: keep only well-formed rows. */
-const rowsOf = <K extends string>(raw: unknown, keys: readonly [K, K]) =>
-  Array.isArray(raw)
-    ? raw.flatMap((r) =>
-        r && typeof r === "object"
-          ? [
-              Object.fromEntries(
-                keys.map((k) => [
-                  k,
-                  String((r as Record<string, unknown>)[k] ?? ""),
-                ]),
-              ) as Record<K, string>,
-            ]
-          : [],
-      )
-    : [];
-
-const toFormValues = (p: ProductForEdit): ProductFormValues => ({
-  id: p.id,
-  name: p.name,
-  slug: p.slug,
-  model: p.model,
-  sku: p.sku,
-  summary: p.summary,
-  description: p.description,
-  categoryId: p.categoryId,
-  brandId: p.brandId,
-  status: p.status,
-  priceMode: p.priceMode,
-  price: p.price,
-  compareAtPrice: p.compareAtPrice,
-  stockStatus: p.stockStatus,
-  stockQty: p.stockQty,
-  warrantyMonths: p.warrantyMonths,
-  countryOfOrigin: p.countryOfOrigin,
-  isFeatured: p.isFeatured,
-  features: p.features,
-  includes: p.includes,
-  accessories: p.accessories,
-  specs: rowsOf(p.specs, ["label", "value"]),
-  documents: rowsOf(p.documents, ["title", "url"]),
-  updatedAt: p.updatedAt.toISOString(),
-});
-
 export default function EditProductPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <EditProductView {...props} />
     </Suspense>
   );
@@ -102,118 +53,86 @@ async function EditProductView({ params, searchParams }: Props) {
   ]);
   if (!product) notFound();
 
-  const usedIn = product._count.orderItems + product._count.quoteItems;
-  const loggedCreate = activities.some((a) => a.action === "created");
-  const brand = options.brands.find((b) => b.id === product.brandId)?.name;
-  const category = options.categories
-    .flatMap((c) => [
-      { id: c.id, name: c.name },
-      ...c.children.map((s) => ({ id: s.id, name: `${c.name} › ${s.name}` })),
-    ])
-    .find((c) => c.id === product.categoryId)?.name;
-  const cover = product.images[0];
-  const meta = [
-    brand,
-    category,
-    product.model ? `Model ${product.model}` : null,
-    product.sku ? `SKU ${product.sku}` : null,
-  ].filter(Boolean);
+  const name = shownName(
+    product.name,
+    options.brands.find((b) => b.id === product.brandId)?.name,
+    product.model,
+  );
+  const { quotationItems: quoted, invoiceItems: invoiced } = product._count;
+  const images = product.images.map(({ id, url, alt }) => ({ id, url, alt }));
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
-        section="/admin/products/x"
         back={{ href: "/admin/products", label: "Products" }}
         media={
-          <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border bg-white shadow-xs">
-            {cover ? (
-              <Thumb
-                src={cover.url}
-                alt=""
-                width={128}
-                className="size-full object-contain p-1.5"
-              />
-            ) : (
-              <ImageOff
-                className="size-6 text-muted-foreground/60"
-                aria-hidden="true"
-              />
-            )}
-          </span>
+          <NameTile
+            name={name}
+            image={images[0]?.url}
+            className="size-14 border bg-white max-sm:hidden"
+          />
         }
         title={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="min-w-0 break-words">{product.name}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <span className="min-w-0 break-words">{name}</span>
             <StatusBadge
               status={product.status}
               label={productStatusName[product.status]}
             />
-            {product.isFeatured ? <Pill tone="violet">Recommended</Pill> : null}
           </span>
         }
-        description={
-          <>
-            {meta.length ? (
-              <span className="block truncate font-medium text-foreground/80">
-                {meta.join(" · ")}
-              </span>
-            ) : null}
-            <span className="block text-xs">
-              Last saved {formatDateTime(product.updatedAt)}
-              {usedIn
-                ? ` · in ${usedIn} order${usedIn === 1 ? "" : "s"} or quotation${usedIn === 1 ? "" : "s"}`
-                : ""}
-            </span>
-          </>
-        }
+        description={`Last saved ${formatDateTime(product.updatedAt)}`}
         actions={
-          <>
-            <Link href={`/admin/stock/${product.id}`} className={btn}>
-              <Boxes className="size-4" aria-hidden="true" />
-              {stock.counted ? `${stock.onHand} in stock` : "Enter stock"}
-            </Link>
-            <ProductActions
-              id={product.id}
-              name={product.name}
-              href={
-                product.status === "ACTIVE" ? `/product/${product.slug}` : null
-              }
-              canDelete={staff?.role === "ADMIN"}
-              usedIn={usedIn}
-              photos={product.images.length}
-            />
-          </>
+          <ProductTools
+            id={product.id}
+            name={name}
+            slug={product.slug}
+            status={product.status}
+            canDelete={staff?.role === "ADMIN"}
+            onPapers={quoted + invoiced > 0}
+            photos={images.length}
+          />
         }
       />
 
-      {sp.saved === "1" ? (
+      {sp.saved === "1" && product.status === "DRAFT" ? (
         <p className={successNotice}>
-          Product saved.
-          {product.images.length ? "" : " Now add some photos."}
+          Saved as a draft.{" "}
+          {images.length
+            ? "Publish it when it's ready."
+            : "Add photos, then publish it."}
         </p>
       ) : null}
 
       <ProductForm
-        // A fresh form after someone else's save or a duplicate, not stale inputs
         key={product.id}
         product={toFormValues(product)}
         options={options}
-        photoCount={product.images.length}
+        facts={{
+          onShelf: stock.counted ? stock.onHand : null,
+          quoted,
+          invoiced,
+          photos: {
+            count: images.length,
+            own: images.filter((i) => isCloudinaryUrl(i.url)).length,
+          },
+        }}
         photos={
           <ImageManager
-            key={product.images.map((i) => `${i.id}:${i.alt ?? ""}`).join("|")}
+            key={images.map((i) => `${i.id}:${i.alt ?? ""}`).join("|")}
             productId={product.id}
-            images={product.images}
+            images={images}
             uploadsEnabled={cloudinaryConfigured()}
           />
         }
       />
 
-      <Panel title="History" className="mt-6">
+      {/* As wide as the form's sections, beside the card */}
+      <Panel title="History" className="mt-5 xl:mr-[22.25rem]">
         <Timeline
           entries={activities}
           created={
-            loggedCreate
+            activities.some((a) => a.action === "created")
               ? undefined
               : {
                   at: product.createdAt,

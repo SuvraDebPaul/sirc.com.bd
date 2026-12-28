@@ -29,10 +29,12 @@ export function useLiveBasket() {
         const map = new Map(rows.map((r) => [r.slug, r]));
         setLive(map);
         setChecked(`${key}#${nonce}`);
-        // Keep stored prices fresh for the header and next visit
+        // Keep stored prices and names fresh for the header and next visit
         refreshItems("basket", (i) => {
           const r = map.get(i.slug);
-          return r && r.price !== i.price ? { ...i, price: r.price } : i;
+          return r && (r.price !== i.price || (r.name && r.name !== i.name))
+            ? { ...i, price: r.price, name: r.name || i.name }
+            : i;
         });
       })
       .catch(() => {

@@ -6,6 +6,7 @@ import "server-only";
 import { io } from "next/cache";
 import { formatPhone } from "@/lib/admin/format";
 import { requireStaff } from "@/lib/auth/session";
+import { shownItem, shownName } from "@/lib/catalog/naming";
 import { normalisePhone } from "@/lib/forms/fields";
 import { dueDateFor, invoiceDue } from "@/lib/invoices/terms";
 import { prisma } from "@/lib/prisma";
@@ -16,8 +17,11 @@ import {
 } from "@/lib/quotations/contacts";
 import { addDays, dayOf, dhakaToday } from "@/lib/quotations/dates";
 import {
+  type ProductOnLine,
   productLineFields,
   productLineSelect,
+  productOnLine,
+  productOnLineSelect,
   type QuotationFormValues,
   type QuotationLineInput,
 } from "@/lib/quotations/form";
@@ -174,7 +178,7 @@ export async function listInvoices(params: {
         items: {
           orderBy: { position: "asc" },
           take: 2,
-          select: { name: true, quantity: true },
+          select: { name: true, brand: true, model: true, quantity: true },
         },
         _count: { select: { items: true } },
       },
@@ -219,14 +223,14 @@ type LineSource = {
   quantity: number;
   unitPrice: number;
   taxable: boolean;
-  product: { price: number | null } | null;
+  product: ProductOnLine | null;
 };
 
 const toLine = (i: LineSource & { id?: string }): QuotationLineInput => ({
   ...emptyLine(),
   ...(i.id ? { key: i.id } : {}),
   productId: i.productId,
-  name: i.name,
+  name: shownName(i.name, i.brand, i.model),
   imageUrl: i.imageUrl ?? "",
   highlights: i.highlights ?? "",
   inTheBox: i.inTheBox ?? "",
@@ -238,7 +242,7 @@ const toLine = (i: LineSource & { id?: string }): QuotationLineInput => ({
   quantity: i.quantity,
   unitPrice: i.unitPrice,
   taxable: i.taxable,
-  listPrice: i.product?.price ?? null,
+  ...productOnLine(i.product),
 });
 
 /** A new invoice's starting values: from a quotation, an order, a customer, or blank. */
@@ -342,7 +346,7 @@ export async function newInvoiceValues(from: {
       include: {
         items: {
           orderBy: { position: "asc" },
-          include: { product: { select: { price: true } } },
+          include: { product: { select: productOnLineSelect } },
         },
         customer: { select: customerSelect },
       },
@@ -395,12 +399,12 @@ export async function newInvoiceValues(from: {
       lines: o.items.map((i) => ({
         ...emptyLine(),
         productId: i.product?.id ?? null,
-        name: i.productName,
+        name: shownItem(i),
         ...(i.product ? productLineFields(i.product) : {}),
         unit: "pcs",
         quantity: i.quantity,
         unitPrice: i.unitPrice,
-        listPrice: i.product?.price ?? null,
+        ...productOnLine(i.product),
       })),
       discount: o.discount,
       deliveryFee: o.deliveryFee,
@@ -448,7 +452,7 @@ export async function invoiceValues(
     include: {
       items: {
         orderBy: { position: "asc" },
-        include: { product: { select: { price: true } } },
+        include: { product: { select: productOnLineSelect } },
       },
       customer: { select: { ...contactSelect, id: true } },
     },

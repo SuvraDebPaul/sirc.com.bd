@@ -6,6 +6,7 @@ import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { caps, shownProduct } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import { formatMoney, purchaseDue } from "@/lib/purchases/money";
 import { addDays, dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
@@ -365,10 +366,10 @@ export async function collectTodo(sender?: string): Promise<Todo> {
           kind: "STOCK",
           id: p.id,
           href: `/admin/stock/${p.id}`,
-          title: p.name,
+          title: shownProduct(p),
           detail: [
-            p.brand?.name,
-            p.model && `Model ${p.model}`,
+            p.brand && caps(p.brand.name),
+            p.model && `Model ${caps(p.model)}`,
             `reorder at ${p.reorderLevel}`,
             level.incoming > 0 && `${level.incoming} on order`,
           ]

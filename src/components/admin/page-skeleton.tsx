@@ -1,21 +1,18 @@
 // src/components/admin/page-skeleton.tsx
 // Shown inside each back-office page while it checks the session and loads its data.
-// Mirrors the real layout (header, tabs, table) so nothing jumps when the page arrives.
+// Mirrors the real layout so nothing jumps when the page arrives.
 import { cn } from "@/lib/utils";
 import { card } from "./styles";
 
 /**
- * `list` for list pages: wider, and their title is in the top bar; with `cards` when figures
- * come first. `record` for a single record with the dark header, `form` for its create and
- * edit pages.
+ * `cards` for lists with figures above them, `record` for a single record with the dark
+ * header, `form` for its create and edit pages; without any, a short list.
  */
 export function AdminPageSkeleton({
-  list,
   cards,
   record,
   form,
 }: {
-  list?: boolean;
   cards?: boolean;
   record?: boolean;
   form?: boolean;
@@ -49,40 +46,23 @@ export function AdminPageSkeleton({
       </div>
     );
   return (
-    <div
-      className={cn("mx-auto", list ? "max-w-[88rem]" : "max-w-6xl")}
-      aria-busy="true"
-    >
+    <div className="mx-auto max-w-[88rem]" aria-busy="true">
       <span className="sr-only">Loading…</span>
-      <div className="animate-pulse motion-reduce:animate-none">
-        <div className="flex h-10 items-center justify-between gap-3">
-          <div
-            className={cn(
-              "rounded-lg bg-muted",
-              list ? "h-4 w-72" : "h-7 w-56",
-            )}
-          />
-          <div className="h-10 w-32 rounded-lg bg-muted max-sm:hidden" />
-        </div>
-        <div className={cn(card, "mt-5 overflow-hidden")}>
-          <div className="flex justify-between gap-3 border-b border-border/60 p-3">
-            <div className="h-9 w-72 rounded-lg bg-muted" />
-            <div className="h-9 w-64 rounded-lg bg-muted max-md:hidden" />
-          </div>
-          {[0, 1, 2, 3, 4, 5].map((n) => (
-            <div
-              key={n}
-              className="flex items-center gap-3 border-b border-border/60 px-5 py-3.5 last:border-0"
-            >
-              <div className="size-10 shrink-0 rounded-lg bg-muted" />
-              <div className="flex-1 space-y-2">
-                <div className="h-3.5 w-2/5 rounded-full bg-muted" />
-                <div className="h-3 w-1/4 rounded-full bg-muted/70" />
-              </div>
-              <div className="h-5 w-16 rounded-full bg-muted" />
+      <div
+        className={cn(
+          card,
+          "animate-pulse space-y-6 px-5 py-5 motion-reduce:animate-none",
+        )}
+      >
+        {[0, 1, 2].map((n) => (
+          <div key={n} className="flex items-center gap-3.5">
+            <div className="size-10 shrink-0 rounded-xl bg-muted" />
+            <div className="flex-1 space-y-2">
+              <div className="h-3.5 w-2/5 rounded-full bg-muted" />
+              <div className="h-3 w-3/5 rounded-full bg-muted/70" />
             </div>
-          ))}
-        </div>
+          </div>
+        ))}
       </div>
     </div>
   );

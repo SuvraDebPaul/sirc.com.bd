@@ -11,6 +11,8 @@ import { toSlug } from "@/config/site";
 import { releaseContentImages } from "@/lib/admin/content-images";
 import { renameServiceLinks } from "@/lib/admin/content-links";
 import {
+  type ContentFormState,
+  changedSince,
   coverImageField,
   fieldErrorsOf,
   iconField,
@@ -20,9 +22,11 @@ import {
   SLUG,
   savedKindOf,
   singleFields,
+  TO_FIX,
   tickedInOrder,
 } from "@/lib/admin/content-schema";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { blockers, serviceGaps } from "@/lib/content/gaps";
 import { parsePairs } from "@/lib/content/pairs";
 import { imagesOf, sanitizeDoc } from "@/lib/content/rich-text";
 import {
@@ -33,16 +37,6 @@ import {
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
-
-export type ServiceFormState = {
-  ok?: boolean;
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  saved?: "draft" | "published" | "unpublished" | "updated";
-  savedAt?: string;
-  /** The web address as stored, so the form shows exactly what was saved. */
-  slug?: string;
-};
 
 const REPEATED = ["productCategories", "solutions"];
 
@@ -63,7 +57,22 @@ const schema = z.object({
   faqs: z.string().max(60_000).default("[]"),
   coverImage: coverImageField,
   intent: intentField,
+  updatedAt: z.string().optional(),
 });
+
+/** What a published service can't do without; the other parts may follow later. */
+const mustHave = (summary: string, scope: number) =>
+  serviceGaps({
+    summary,
+    scope,
+    text: true,
+    receives: 1,
+    steps: 1,
+    questions: 1,
+    cover: true,
+    instruments: 1,
+    areas: 1,
+  });
 
 /** The folder a service's photos go in: sirc/services/{service}. */
 const serviceFolder = (slug: string) =>
@@ -100,16 +109,13 @@ function refreshServices(slugs: string[]) {
 }
 
 export async function saveService(
-  _prev: ServiceFormState,
+  _prev: ContentFormState,
   formData: FormData,
-): Promise<ServiceFormState> {
+): Promise<ContentFormState> {
   const staff = await requireStaff();
   const parsed = schema.safeParse(singleFields(formData, REPEATED));
   if (!parsed.success)
-    return {
-      error: "Please fix the highlighted fields.",
-      fieldErrors: fieldErrorsOf(parsed.error),
-    };
+    return { error: TO_FIX, fieldErrors: fieldErrorsOf(parsed.error) };
   const v = parsed.data;
   const id = v.id || undefined;
 
@@ -125,15 +131,20 @@ export async function saveService(
   if (!process || !faqs)
     return { error: "The steps or questions couldn't be read. Try again." };
   if (process.some((p) => !p.title))
-    return { fieldErrors: { process: "Give every step a title" } };
+    return {
+      error: TO_FIX,
+      fieldErrors: { process: "Give every step a title" },
+    };
   if (faqs.some((p) => !p.title || !p.body))
     return {
+      error: TO_FIX,
       fieldErrors: { faqs: "Give every question an answer, or remove it" },
     };
 
   const slug = v.slug ? toSlug(v.slug) : toSlug(v.title);
   if (!SLUG.test(slug))
     return {
+      error: TO_FIX,
       fieldErrors: {
         slug: "Use letters, numbers and dashes, e.g. calibration",
       },
@@ -145,6 +156,7 @@ export async function saveService(
         select: {
           status: true,
           slug: true,
+          updatedAt: true,
           coverImage: true,
           overview: true,
           productCategories: true,
@@ -153,6 +165,8 @@ export async function saveService(
       })
     : null;
   if (id && !before) return { error: "This service no longer exists." };
+  const changed = before && changedSince(v.updatedAt, before.updatedAt);
+  if (changed) return { error: changed };
 
   const [categories, solutions] = await Promise.all([
     prisma.category.findMany({
@@ -177,17 +191,12 @@ export async function saveService(
   const status = nextStatus(v.intent, before?.status);
 
   // A published service needs everything a visitor sees first
-  if (status === "PUBLISHED") {
-    const missing: Record<string, string> = {};
-    if (v.summary.length < 20)
-      missing.summary = "Write a one-sentence summary (20+ characters)";
-    if (v.scope.length === 0) missing.scope = "List at least one scope line";
-    if (Object.keys(missing).length)
-      return {
-        error: "Add the missing parts before publishing.",
-        fieldErrors: missing,
-      };
-  }
+  const missing = blockers(mustHave(v.summary, v.scope.length));
+  if (status === "PUBLISHED" && Object.keys(missing).length)
+    return {
+      error: "Add the missing parts before publishing.",
+      fieldErrors: missing,
+    };
 
   const taken = await prisma.service.findFirst({
     where: { slug, ...(id ? { NOT: { id } } : {}) },
@@ -195,6 +204,7 @@ export async function saveService(
   });
   if (taken)
     return {
+      error: TO_FIX,
       fieldErrors: { slug: "Another service already uses this web address" },
     };
 
@@ -215,27 +225,31 @@ export async function saveService(
     updatedById: staff.id,
   };
 
-  let savedId = id;
+  let saved: { id: string; updatedAt: Date };
   if (id) {
-    await prisma.$transaction(async (tx) => {
-      await tx.service.update({ where: { id }, data });
+    saved = await prisma.$transaction(async (tx) => {
+      const row = await tx.service.update({
+        where: { id },
+        data,
+        select: { id: true, updatedAt: true },
+      });
       // Keep links from solutions and industries working when the address changes
       if (before && before.slug !== slug) {
         await renameServiceLinks(tx, before.slug, slug);
       }
+      return row;
     });
   } else {
     // New services go to the end of the list
     const last = await prisma.service.aggregate({ _max: { sortOrder: true } });
-    const created = await prisma.service.create({
+    saved = await prisma.service.create({
       data: {
         ...data,
         sortOrder: (last._max.sortOrder ?? 0) + 1,
         createdById: staff.id,
       },
-      select: { id: true },
+      select: { id: true, updatedAt: true },
     });
-    savedId = created.id;
   }
 
   // Photos taken out of the overview (or a replaced cover) are deleted
@@ -264,16 +278,41 @@ export async function saveService(
     ...(before && before.slug !== slug ? [before.slug] : []),
   ]);
 
-  if (!id) redirect(`/admin/services/${savedId}?created=1`);
+  if (!id) redirect(`/admin/services/${saved.id}?created=1`);
   return {
     ok: true,
     saved: savedKindOf(v.intent, status),
-    savedAt: new Date().toISOString(),
     slug,
+    updatedAt: saved.updatedAt.toISOString(),
   };
 }
 
-export async function deleteService(id: string): Promise<{ error?: string }> {
+/** Puts a service on the website or takes it off, from the list. */
+export async function showService(
+  id: string,
+  on: boolean,
+): Promise<{ error?: string }> {
+  const staff = await requireStaff();
+  const s = await prisma.service.findUnique({
+    where: { id },
+    select: { slug: true, summary: true, scope: true },
+  });
+  if (!s) return { error: "This service no longer exists." };
+  const [first] = Object.values(blockers(mustHave(s.summary, s.scope.length)));
+  if (on && first) return { error: `${first}.` };
+  await prisma.service.update({
+    where: { id },
+    data: { status: on ? "PUBLISHED" : "DRAFT", updatedById: staff.id },
+  });
+  refreshServices([s.slug]);
+  return {};
+}
+
+/** Deletes one. Goes back to the list, unless it was deleted from there (`stay`). */
+export async function deleteService(
+  id: string,
+  stay = false,
+): Promise<{ error?: string }> {
   await requireAdmin();
   const s = await prisma.service.findUnique({
     where: { id },
@@ -286,5 +325,6 @@ export async function deleteService(id: string): Promise<{ error?: string }> {
     ...(s.coverImage ? [s.coverImage] : []),
   ]);
   refreshServices([s.slug]);
+  if (stay) return {};
   redirect("/admin/services?deleted=1");
 }

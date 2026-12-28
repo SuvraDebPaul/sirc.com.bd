@@ -10,22 +10,23 @@ import { requireStaff } from "@/lib/auth/session";
 export const metadata: Metadata = { title: "New activity" };
 
 export default function NewActivityPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/activities/new"
-        back={{ href: "/admin/activities", label: "Activities" }}
-        title="New activity"
-      />
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewActivityView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewActivityView />
+    </Suspense>
   );
 }
 
 async function NewActivityView() {
-  const me = await requireStaff();
-  const options = await activityFormOptions();
-  return <ActivityForm options={options} canDelete={me.role === "ADMIN"} />;
+  await requireStaff();
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/activities", label: "Activities" }}
+        title="New activity"
+      />
+      <ActivityForm options={await activityFormOptions()} />
+    </div>
+  );
 }

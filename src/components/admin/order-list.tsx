@@ -1,5 +1,6 @@
 // src/components/admin/order-list.tsx
 // The cards and lines of the sales orders page. They only draw what they're given.
+
 import {
   formatAgo,
   formatDateTime,
@@ -9,6 +10,7 @@ import {
 import { orderStatusName, statusTone } from "@/lib/admin/labels";
 import type { getOrderFigures, listOrders } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownItem } from "@/lib/catalog/naming";
 import { daysBetween, invoiceDue } from "@/lib/invoices/terms";
 import { dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { plural } from "@/lib/todo/todo";
@@ -198,7 +200,7 @@ export function OrderLines({
             about={
               o.items
                 .slice(0, 2)
-                .map((i) => `${i.quantity} × ${i.productName}`)
+                .map((i) => `${i.quantity} × ${shownItem(i)}`)
                 .join(", ") + (more > 0 ? ` and ${more} more` : "")
             }
             note={

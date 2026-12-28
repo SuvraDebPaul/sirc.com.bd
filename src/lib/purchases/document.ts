@@ -3,6 +3,7 @@
 // order the goods are for: it goes to the supplier.
 import "server-only";
 import { siteConfig } from "@/config/site";
+import { shownLine } from "@/lib/catalog/naming";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
 import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
@@ -94,7 +95,7 @@ export async function loadPurchaseDoc(id: string): Promise<PurchaseDoc | null> {
           .join("\n") || null,
     },
     currency: p.currency,
-    items: p.items.map((i) => ({
+    items: p.items.map(shownLine).map((i) => ({
       name: i.name,
       model: i.model,
       brand: i.brand,

@@ -33,6 +33,7 @@ import {
   parsePayload,
 } from "./document-input";
 import { nextDocumentNumber, withNumber } from "./numbering";
+import { keepOnProducts } from "./product-keep";
 import type { Db } from "./stock-levels";
 import { hold, inTurn, refuse, refuseField } from "./turns";
 
@@ -95,7 +96,7 @@ export async function saveInvoice(
     const id = v.id;
     const was = await prisma.invoice.findUnique({
       where: { id },
-      select: { customerId: true },
+      select: { number: true, customerId: true },
     });
     if (!was) return { error: "This invoice no longer exists." };
     const current = await inTurn(async (tx) => {
@@ -154,6 +155,7 @@ export async function saveInvoice(
         ? "Edited the draft"
         : "Changed after sending: the customer's link shows the new version",
     );
+    await keepOnProducts(v.lines, staff.id, `invoice ${was.number}`);
     redirect(`/admin/invoices/${v.id}?saved=1`);
   }
 
@@ -245,6 +247,7 @@ export async function saveInvoice(
         : [],
     ),
   ]);
+  await keepOnProducts(v.lines, staff.id, `invoice ${created.number}`);
   redirect(`/admin/invoices/${created.id}?saved=1`);
 }
 

@@ -3,7 +3,9 @@
 "use server";
 
 import { requireStaff } from "@/lib/auth/session";
+import { caps, shownProduct } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
+import { equipmentName } from "@/lib/repairs/repairs";
 
 export type Found = {
   /** The back-office section, for the icon and the group heading. */
@@ -93,12 +95,24 @@ export async function quickFind(asked: string): Promise<Found[]> {
     prisma.warrantyCertificate.findMany({
       where: { OR: [{ number: like }, { serials: like }] },
       ...latest,
-      select: { id: true, number: true, productName: true },
+      select: {
+        id: true,
+        number: true,
+        productName: true,
+        brand: true,
+        model: true,
+      },
     }),
     prisma.repairJob.findMany({
       where: { OR: [{ number: like }, { serial: like }, ...byPerson] },
       ...latest,
-      select: { id: true, number: true, productName: true },
+      select: {
+        id: true,
+        number: true,
+        productName: true,
+        brand: true,
+        model: true,
+      },
     }),
   ]);
   const doc = (
@@ -125,8 +139,8 @@ export async function quickFind(asked: string): Promise<Found[]> {
     ...products.map((p) => ({
       section: "/admin/products",
       href: `/admin/products/${p.id}`,
-      title: p.name,
-      detail: [p.brand?.name, p.model].filter(Boolean).join(" · "),
+      title: shownProduct(p),
+      detail: caps([p.brand?.name, p.model].filter(Boolean).join(" · ")),
     })),
     ...suppliers.map((s) => ({
       section: "/admin/suppliers",
@@ -142,10 +156,10 @@ export async function quickFind(asked: string): Promise<Found[]> {
       ),
     ),
     ...warranties.map((w) =>
-      doc("/admin/warranties", { id: w.id, name: w.productName }, w.number),
+      doc("/admin/warranties", { id: w.id, name: equipmentName(w) }, w.number),
     ),
     ...repairs.map((r) =>
-      doc("/admin/repairs", { id: r.id, name: r.productName }, r.number),
+      doc("/admin/repairs", { id: r.id, name: equipmentName(r) }, r.number),
     ),
   ];
 }

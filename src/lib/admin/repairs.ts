@@ -3,6 +3,7 @@
 import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { shownGear } from "@/lib/catalog/naming";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
 import { addDays, dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
@@ -471,7 +472,7 @@ export const repairLine = (
 ): OrderLine => ({
   orderItemId: r.id,
   productId: null,
-  name: r.productName,
+  name: shownGear(r).productName,
   model: r.model ?? "",
   brand: r.brand ?? "",
   unit: "pcs",

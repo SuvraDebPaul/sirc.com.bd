@@ -8,6 +8,7 @@
 // every read of the shared cache counts towards its monthly limit.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { shownProduct } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import { webUrl } from "./data";
 import type { ProductCard, StockStatus } from "./types";
@@ -81,7 +82,7 @@ export async function getSearchIndex(): Promise<Entry[]> {
     return {
       card: {
         slug: p.slug,
-        name: p.name,
+        name: shownProduct(p),
         brand: p.brand,
         category: { name: p.category.name, slug: p.category.slug },
         topSlug: p.category.parent?.slug ?? p.category.slug,

@@ -1,15 +1,12 @@
 // src/app/(dashboard)/admin/solutions/page.tsx
-import { Plus } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ContentList } from "@/components/admin/content-list";
+import { ContentLines } from "@/components/admin/content-lines";
+import { FigureBox } from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary } from "@/components/admin/styles";
-import { PageHeader } from "@/components/admin/ui";
-import { solutionIcon } from "@/config/menus/solutions-menu";
-import { POST_STATUSES } from "@/lib/admin/posts";
+import { splitServiceLine } from "@/config/menus/solutions-menu";
 import { listSolutions } from "@/lib/admin/solutions";
+import { plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Solutions" };
 
@@ -18,50 +15,56 @@ type Props = {
 };
 
 export default function SolutionsAdminPage(props: Props) {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-[88rem]">
-      <PageHeader
-        section="/admin/solutions"
-        title="Solutions"
-        description="Solution areas on /solutions and in the Solutions menu, in menu order. Drafts stay hidden until you publish them."
-        actions={
-          <Link href="/admin/solutions/new" className={primary}>
-            <Plus className="size-4" aria-hidden="true" />
-            New solution area
-          </Link>
-        }
-      />
-      <Suspense fallback={<AdminPageSkeleton list />}>
-        <SolutionsView {...props} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
+      <SolutionsView {...props} />
+    </Suspense>
   );
 }
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
 async function SolutionsView({ searchParams }: Props) {
-  const sp = await searchParams;
-  const status = POST_STATUSES.find((s) => s === one(sp.status));
-  const q = one(sp.q)?.trim() || undefined;
-  const { rows, counts } = await listSolutions({ status, q });
+  const [{ me, rows }, sp] = await Promise.all([listSolutions(), searchParams]);
+  const on = rows.filter((s) => s.status === "PUBLISHED");
+  const jobs = on.flatMap((s) => s.services);
+  const bare = jobs.filter((j) => !splitServiceLine(j).text).length;
   return (
-    <ContentList
-      kind="solutions"
-      noun="solution area"
-      rows={rows.map((s) => ({
-        id: s.id,
-        name: s.name,
-        icon: solutionIcon(s.icon),
-        status: s.status,
-        meta: `${s.services.length} services · /solutions/${s.slug}`,
-        updatedAt: s.updatedAt,
-      }))}
-      counts={counts}
-      status={status}
-      q={q}
-      deleted={sp.deleted === "1"}
-      searchPlaceholder="Search name, summary or service"
-    />
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Solutions</h1>
+      <ContentLines
+        kind="solutions"
+        canDelete={me.role === "ADMIN"}
+        deleted={sp.deleted === "1"}
+        what={on.length === 1 ? "solution area" : "solution areas"}
+        lead={
+          <FigureBox
+            label="Jobs you offer"
+            value={jobs.length}
+            empty={!jobs.length}
+          >
+            {bare
+              ? `${bare} without an explanation`
+              : jobs.length
+                ? "All explained on their page"
+                : "Listed under “What we do”"}
+          </FigureBox>
+        }
+        rows={rows.map((s) => ({
+          id: s.id,
+          name: s.name,
+          path: `/solutions/${s.slug}`,
+          published: s.status === "PUBLISHED",
+          cover: s.coverImage,
+          detail: s.services
+            .slice(0, 3)
+            .map((j) => splitServiceLine(j).name)
+            .join(", "),
+          words: s.services,
+          missing: s.gaps.map((g) => g.label),
+          amount: plural(s.services.length, "job"),
+        }))}
+      />
+    </div>
   );
 }

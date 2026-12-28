@@ -1,5 +1,6 @@
 // src/components/catalog/product-panels.tsx
 // Content of each tab on the product page. Server components, props only.
+
 import {
   ArrowUpRight,
   BookOpen,
@@ -16,6 +17,7 @@ import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { whatsappLink } from "@/config/site";
 import { formatPrice, stockLabel } from "@/lib/catalog/format";
+import { caps } from "@/lib/catalog/naming";
 import { keySpecs, overviewBullets } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
 import { getSiteSettings } from "@/lib/settings";
@@ -100,7 +102,7 @@ export function DescriptionPanel({ product }: PanelProps) {
   const tiles = picked.slice(0, picked.length - (picked.length % 2));
   const facts = (
     [
-      ["Brand", product.brand?.name],
+      ["Brand", product.brand && caps(product.brand.name)],
       ["Model", product.model],
       ["Country of origin", product.countryOfOrigin],
       ["SKU", product.sku],

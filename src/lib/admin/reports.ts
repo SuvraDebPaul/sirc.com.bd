@@ -7,6 +7,7 @@
 import "server-only";
 import { cache } from "react";
 import { requireAdmin } from "@/lib/auth/session";
+import { shownName } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import { purchaseDue } from "@/lib/purchases/money";
 import { dayOf, dhakaToday } from "@/lib/quotations/dates";
@@ -67,6 +68,8 @@ const saleSelect = {
       id: true,
       productId: true,
       name: true,
+      brand: true,
+      model: true,
       quantity: true,
       lineTotal: true,
       creditItems: {
@@ -113,6 +116,7 @@ export const salesBetween = cache(
             orderBy: { position: "asc" },
             select: {
               invoiceItemId: true,
+              invoiceItem: { select: { brand: true, model: true } },
               name: true,
               productId: true,
               quantity: true,
@@ -188,11 +192,14 @@ export const salesBetween = cache(
     const invoices = sold.map((i): Sale => {
       const lineCosts = costs.get(i.id) ?? [];
       const keep = i.subtotal > 0 ? 1 - i.discount / i.subtotal : 1;
-      const lines = i.items.map(({ creditItems: _c, id: _id, ...l }, n) => ({
-        ...l,
-        ...(lineCosts[n] ?? { cost: 0, unknown: l.quantity }),
-        net: Math.round(l.lineTotal * keep * (1 - includedPart(i))),
-      }));
+      const lines = i.items.map(
+        ({ creditItems: _c, id: _id, brand, model, ...l }, n) => ({
+          ...l,
+          name: shownName(l.name, brand, model),
+          ...(lineCosts[n] ?? { cost: 0, unknown: l.quantity }),
+          net: Math.round(l.lineTotal * keep * (1 - includedPart(i))),
+        }),
+      );
       return {
         id: i.id,
         number: i.number,
@@ -227,7 +234,7 @@ export const salesBetween = cache(
         .filter((l) => l.invoiceItemId)
         .map((l) => ({
           productId: l.productId,
-          name: l.name,
+          name: shownName(l.name, l.invoiceItem?.brand, l.invoiceItem?.model),
           quantity: l.goods === "NONE" ? 0 : -l.quantity,
           lineTotal: -Number(l.amount),
           net: -Math.round(Number(l.amount) * (1 - includedPart(inv))),

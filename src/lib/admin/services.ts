@@ -3,56 +3,54 @@
 import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { serviceGaps } from "@/lib/content/gaps";
 import { type Pair, sanitizePairs } from "@/lib/content/pairs";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 import type { ContentStatus } from "../../../generated/prisma/client";
 
-const countsOf = (
-  counts: { status: ContentStatus; _count: { _all: number } }[],
-) =>
-  Object.fromEntries(counts.map((c) => [c.status, c._count._all])) as Partial<
-    Record<ContentStatus, number>
-  >;
-
-export async function listServices({
-  status,
-  q,
-}: {
-  status?: ContentStatus;
-  q?: string;
-}) {
-  await requireStaff();
+/** Every service in the order of the website, with what each still lacks. */
+export async function listServices() {
+  const me = await requireStaff();
   await io();
-  const search = q?.trim();
-  const where = {
-    ...(status ? { status } : {}),
-    ...(search
-      ? {
-          OR: [
-            { title: { contains: search, mode: "insensitive" as const } },
-            { summary: { contains: search, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
-  const [rows, counts] = await Promise.all([
+  const [services, texts] = await Promise.all([
     prisma.service.findMany({
-      where,
       orderBy: [{ sortOrder: "asc" }, { title: "asc" }],
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        icon: true,
-        status: true,
-        scope: true,
-        updatedAt: true,
-      },
+      omit: { overview: true },
     }),
-    prisma.service.groupBy({ by: ["status"], _count: { _all: true } }),
+    // Asked of the database, so the texts themselves aren't sent for a list
+    prisma.$queryRaw<{ id: string; text: boolean }[]>`
+      SELECT id, overview::text ~ '"type": "(text|image)"' AS text FROM services`,
   ]);
-  return { rows, counts: countsOf(counts) };
+  const written = new Set(texts.filter((t) => t.text).map((t) => t.id));
+  return {
+    me,
+    rows: services.map((s) => {
+      const steps = sanitizePairs(s.process);
+      const questions = sanitizePairs(s.faqs);
+      return {
+        id: s.id,
+        slug: s.slug,
+        title: s.title,
+        summary: s.summary,
+        status: s.status,
+        scope: s.scope,
+        questions,
+        coverImage: s.coverImage,
+        gaps: serviceGaps({
+          summary: s.summary,
+          text: written.has(s.id),
+          scope: s.scope.length,
+          receives: s.deliverables.length,
+          steps: steps.length,
+          questions: questions.length,
+          cover: s.coverImage,
+          instruments: s.productCategories.length,
+          areas: s.solutions.length,
+        }),
+      };
+    }),
+  };
 }
 
 export type ServiceForEdit = {

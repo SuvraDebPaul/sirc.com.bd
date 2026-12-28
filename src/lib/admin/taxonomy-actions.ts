@@ -1,8 +1,8 @@
 // src/lib/admin/taxonomy-actions.ts
-// Add, edit, reorder and delete categories, sub-categories and brands.
+// Add, edit, reorder, hide and delete categories, subcategories and brands.
 //
 // Staff can add and edit. Only admins delete, and deleting takes the products with it:
-// a category (and its sub-categories) or a brand is removed together with every product
+// a category (and its subcategories) or a brand is removed together with every product
 // filed under it, their photos and slider slides. Orders and quotation requests keep
 // their copy of the product name, so sales history is unaffected.
 "use server";
@@ -11,6 +11,7 @@ import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { isCategoryIconName } from "@/config/category-icons";
 import { toSlug } from "@/config/site";
+import { renameCategoryLinks } from "@/lib/admin/content-links";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import {
   createUploadTicket,
@@ -113,11 +114,17 @@ export async function saveCategory(
   const before = id
     ? await prisma.category.findUnique({
         where: { id },
-        select: { _count: { select: { children: true } } },
+        select: {
+          slug: true,
+          parent: { select: { slug: true } },
+          _count: { select: { children: true } },
+        },
       })
     : null;
   if (id && !before) return { error: "This category no longer exists." };
 
+  // Its address: "electrical" or "electrical/clamp-meters"
+  let path = slug;
   if (parentId) {
     if (parentId === id)
       return {
@@ -125,13 +132,14 @@ export async function saveCategory(
       };
     const parent = await prisma.category.findUnique({
       where: { id: parentId },
-      select: { parentId: true },
+      select: { parentId: true, slug: true },
     });
     if (!parent) return { fieldErrors: { parentId: "Choose a category." } };
+    path = `${parent.slug}/${slug}`;
     if (parent.parentId) {
       return {
         fieldErrors: {
-          parentId: "Sub-categories can only go inside a top-level category.",
+          parentId: "Subcategories can only go inside a main category.",
         },
       };
     }
@@ -139,7 +147,7 @@ export async function saveCategory(
       return {
         fieldErrors: {
           parentId:
-            "This category has sub-categories, so it has to stay top-level.",
+            "This category has subcategories, so it stays a main category.",
         },
       };
     }
@@ -162,7 +170,7 @@ export async function saveCategory(
   const taken: Record<string, string> = {};
   if (nameTaken)
     taken.name = parentId
-      ? "There is already a sub-category with this name here"
+      ? "There is already a subcategory with this name here"
       : "There is already a category with this name";
   if (slugTaken)
     taken.slug = "This web address is already used by another category";
@@ -178,12 +186,21 @@ export async function saveCategory(
     isActive: v.isActive,
   };
   let saved: { id: string };
-  if (id) {
-    saved = await prisma.category.update({
-      where: { id },
-      data,
-      select: { id: true },
+  if (id && before) {
+    const old = before.parent
+      ? `${before.parent.slug}/${before.slug}`
+      : before.slug;
+    saved = await prisma.$transaction(async (tx) => {
+      // Solution, service and industry pages keep leading to it
+      if (old !== path) await renameCategoryLinks(tx, old, path);
+      return tx.category.update({
+        where: { id },
+        data,
+        select: { id: true },
+      });
     });
+    if (old !== path)
+      for (const tag of ["solutions", "services", "industries"]) updateTag(tag);
   } else {
     // New categories go to the end of their list
     const last = await prisma.category.aggregate({
@@ -224,6 +241,22 @@ export async function moveCategory(id: string, direction: "up" | "down") {
   );
   refreshCatalog();
   return { ok: true };
+}
+
+/** Puts a category or brand on the website, or takes it off. Nothing is deleted. */
+export async function showOnWebsite(
+  kind: "category" | "brand",
+  id: string,
+  isActive: boolean,
+): Promise<{ error?: string }> {
+  await requireStaff();
+  const change = { where: { id }, data: { isActive } };
+  const { count } = await (kind === "brand"
+    ? prisma.brand.updateMany(change)
+    : prisma.category.updateMany(change));
+  if (!count) return { error: `This ${kind} no longer exists.` };
+  refreshCatalog();
+  return {};
 }
 
 /* ---------------------------------------------------------------- brands */
@@ -343,11 +376,23 @@ const confirms = (typed: string, name: string) =>
   typed.trim().replace(/\s+/g, " ").toLowerCase() ===
   name.trim().replace(/\s+/g, " ").toLowerCase();
 
+type Filed = { categoryId?: { in: string[] }; brandId?: string };
+
+/** Products with stock records can't be deleted, one by one or with their brand. */
+async function stockProblem(products: Filed) {
+  const n = await prisma.product.count({
+    where: {
+      ...products,
+      OR: [{ stockChanges: { some: {} } }, { serials: { some: {} } }],
+    },
+  });
+  return n
+    ? `${n} of its products ${n === 1 ? "has" : "have"} stock records, so it can't be deleted. Hide it from the website instead.`
+    : null;
+}
+
 /** What to clean up in Cloudinary once the products are gone. */
-async function filesOf(productWhere: {
-  categoryId?: { in: string[] };
-  brandId?: string;
-}) {
+async function filesOf(productWhere: Filed) {
   const products = await prisma.product.findMany({
     where: productWhere,
     select: {
@@ -395,6 +440,8 @@ export async function deleteCategory(
     return { error: `Type “${category.name}” to confirm.` };
 
   const categoryIds = [id, ...category.children.map((c) => c.id)];
+  const problem = await stockProblem({ categoryId: { in: categoryIds } });
+  if (problem) return { error: problem };
   const files = await filesOf({ categoryId: { in: categoryIds } });
   const [, removed] = await prisma.$transaction([
     prisma.activity.deleteMany({
@@ -424,6 +471,8 @@ export async function deleteBrand(
   if (!confirms(typed, brand.name))
     return { error: `Type “${brand.name}” to confirm.` };
 
+  const problem = await stockProblem({ brandId: id });
+  if (problem) return { error: problem };
   const files = await filesOf({ brandId: id });
   const [, removed] = await prisma.$transaction([
     prisma.activity.deleteMany({

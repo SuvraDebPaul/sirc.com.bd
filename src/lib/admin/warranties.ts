@@ -4,6 +4,7 @@
 import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { shownGear, shownLine } from "@/lib/catalog/naming";
 import { serialList } from "@/lib/deliveries/form";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
@@ -91,6 +92,8 @@ const issueSelect = {
       number: true,
       productId: true,
       productName: true,
+      brand: true,
+      model: true,
       serials: true,
       endDate: true,
       voidedAt: true,
@@ -159,7 +162,7 @@ export async function deliveryWarranties(deliveryId: string) {
     certificates: d.warranties.map((w) => ({
       id: w.id,
       number: w.number,
-      productName: w.productName,
+      productName: shownGear(w).productName,
       serials: serialList(w.serials),
       endDate: dayOf(w.endDate),
       voided: Boolean(w.voidedAt),
@@ -174,7 +177,7 @@ export async function deliveryWarranties(deliveryId: string) {
       const own = item.product?.warrantyMonths;
       return {
         itemId: item.id,
-        name: item.name,
+        name: shownLine(item).name,
         quantity: item.quantity,
         serials,
         covered: all.length - serials.length,
@@ -217,7 +220,7 @@ async function challansToDo() {
             name: d.name,
             company: d.company,
             phone: d.phone,
-            products: lines.map((l) => l.item.name),
+            products: lines.map((l) => shownLine(l.item).name),
             serials: lines.reduce((n, l) => n + l.serials.length, 0),
           },
         ]
@@ -348,7 +351,7 @@ export async function listWarranties(params: {
     ),
   ]);
   return {
-    rows: rows.map((r) => ({
+    rows: rows.map(shownGear).map((r) => ({
       ...r,
       serials: serialList(r.serials),
       issueDate: dayOf(r.issueDate),

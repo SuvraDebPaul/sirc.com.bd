@@ -1,6 +1,7 @@
 // src/app/(dashboard)/admin/orders/[id]/page.tsx
 // One sales order: what was ordered, how far it's delivered, invoiced and paid, what it cost,
 // and everything said and done about it. Prints as a plain order sheet.
+
 import { Check, MessageCircle, Phone, ReceiptText, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -42,6 +43,7 @@ import {
 import { getActivities, getOrder, otherOrdersFor } from "@/lib/admin/queries";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownItem } from "@/lib/catalog/naming";
 import { toPo } from "@/lib/customer-po/po";
 import { invoiceDue } from "@/lib/invoices/terms";
 import { dhakaToday, formatDay } from "@/lib/quotations/dates";
@@ -242,6 +244,7 @@ async function OrderView({ params }: Props) {
           <Panel title="Items">
             <ul className="-mt-2 divide-y divide-border/60">
               {order.items.map((i) => {
+                const name = shownItem(i);
                 const sent = sentOf(i, ["DELIVERED"]);
                 return (
                   <li
@@ -249,7 +252,7 @@ async function OrderView({ params }: Props) {
                     className="flex items-center gap-3.5 py-3 text-sm"
                   >
                     <NameTile
-                      name={i.productName}
+                      name={name}
                       image={i.product?.images[0]?.url}
                       className="size-12 ring-1 ring-border/70 max-sm:hidden"
                     />
@@ -260,10 +263,10 @@ async function OrderView({ params }: Props) {
                           target="_blank"
                           className="font-semibold underline-offset-4 hover:text-primary hover:underline"
                         >
-                          {i.productName}
+                          {name}
                         </Link>
                       ) : (
-                        <span className="font-semibold">{i.productName}</span>
+                        <span className="font-semibold">{name}</span>
                       )}
                       <span className="mt-0.5 block text-[13px] text-muted-foreground tabular-nums">
                         {i.sku ? `SKU ${i.sku} · ` : ""}

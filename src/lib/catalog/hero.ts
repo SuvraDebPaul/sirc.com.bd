@@ -2,7 +2,9 @@
 // The home-page hero slider: product-group slides (hero_slides) with the models they cover.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { caps, shownProduct, shownText } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "../../../generated/prisma/client";
 import { webUrl } from "./data";
 import type { SpecRow } from "./types";
 
@@ -37,23 +39,25 @@ export type HeroSlide = {
 /** A highlight tile; `icon` is an id from SPEC_ICONS, or picked from the label when absent. */
 export type HeroHighlight = SpecRow & { icon?: string };
 
-/** Published products in the category a slide links to; 0 for any other link. */
-export async function countLinkedProducts(href: string): Promise<number> {
+/** Published products in the category a slide links to; null for any other link. */
+export function linkedProductsWhere(
+  href: string,
+): Prisma.ProductWhereInput | null {
   const [, slug, sub] =
     /^\/category\/([\w-]+)(?:\/([\w-]+))?$/.exec(href) ?? [];
-  if (!slug) return 0;
-  return prisma.product.count({
-    where: {
-      status: "ACTIVE",
-      category: sub
-        ? { slug: sub, parent: { slug } }
-        : { OR: [{ slug }, { parent: { slug } }] },
-    },
-  });
+  if (!slug) return null;
+  return {
+    status: "ACTIVE",
+    category: sub
+      ? { slug: sub, parent: { slug } }
+      : { OR: [{ slug }, { parent: { slug } }] },
+  };
 }
 
-/** At most this many slides are shown. */
-export const MAX_HERO_SLIDES = 9;
+async function countLinkedProducts(href: string): Promise<number> {
+  const where = linkedProductsWhere(href);
+  return where ? prisma.product.count({ where }) : 0;
+}
 
 export const asSpecRows = (raw: unknown): SpecRow[] =>
   Array.isArray(raw)
@@ -87,7 +91,7 @@ export const modelLabel = (p: {
   brand: { name: string } | null;
 }) => {
   const model = p.model?.trim();
-  if (model) return model;
+  if (model) return caps(model);
   const rest = p.brand
     ? p.name.replace(
         new RegExp(
@@ -121,7 +125,7 @@ export const modelLabel = (p: {
       break;
     }
   }
-  return code.join(" ");
+  return caps(code.join(" "));
 };
 
 /** A measurement rather than a model code: "6.5", "600W", "12kV" (not "8845A"). */
@@ -138,7 +142,6 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
   const rows = await prisma.heroSlide.findMany({
     where: { active: true },
     orderBy: { position: "asc" },
-    take: MAX_HERO_SLIDES,
     select: {
       id: true,
       title: true,
@@ -177,7 +180,10 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
 
   return rows.map((r, i) => ({
     id: r.id,
-    title: r.title,
+    title: shownText(
+      r.title,
+      r.products.map((p) => shownProduct(p.product)),
+    ),
     text: r.text,
     tagline: r.tagline,
     priceMin: r.priceMin,
@@ -188,8 +194,8 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
     models: r.products.map(({ product: p }) => ({
       slug: p.slug,
       label: modelLabel(p),
-      name: p.name,
-      brand: p.brand?.name ?? null,
+      name: shownProduct(p),
+      brand: p.brand && caps(p.brand.name),
       image: p.images[0] ? webUrl(p.images[0].url) : null,
     })),
     total: Math.max(totals[i], r.products.length),

@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { deliveryAreas, deliveryFeeFor, districts } from "@/config/commerce";
 import { MAX_LINES } from "@/lib/cart/limits";
+import { shownProduct, shownSelect } from "@/lib/catalog/naming";
 import { linkCustomer } from "@/lib/customers";
 import {
   emailField,
@@ -125,7 +126,7 @@ export async function placeOrder(
       price: { gt: 0 },
       stockStatus: { not: "OUT_OF_STOCK" },
     },
-    select: { id: true, slug: true, name: true, sku: true, price: true },
+    select: { id: true, slug: true, ...shownSelect, sku: true, price: true },
   });
   const lines = v.items.flatMap((l) => {
     const p = products.find((x) => x.slug === l.slug);
@@ -133,7 +134,7 @@ export async function placeOrder(
     return [
       {
         productId: p.id,
-        productName: p.name,
+        productName: shownProduct(p),
         sku: p.sku,
         unitPrice: p.price,
         quantity: l.quantity,

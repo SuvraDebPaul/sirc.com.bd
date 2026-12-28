@@ -45,6 +45,27 @@ export const intentField = z
   .enum(["save", "publish", "unpublish"])
   .default("save");
 
+/** What a save tells the form. */
+export type ContentFormState = {
+  ok?: boolean;
+  error?: string;
+  fieldErrors?: Record<string, string>;
+  /** What the save did, for the confirmation line. */
+  saved?: ReturnType<typeof savedKindOf>;
+  /** The web address as stored, so the form shows exactly what was saved. */
+  slug?: string;
+  /** For the next save, to notice when someone else saved in between. */
+  updatedAt?: string;
+};
+
+export const TO_FIX = "Please fix the highlighted fields.";
+
+/** Someone else saved it after this form was opened. */
+export const changedSince = (opened: string | undefined, now: Date | string) =>
+  opened && opened !== (typeof now === "string" ? now : now.toISOString())
+    ? "Someone else saved changes here after you opened it. Copy what you wrote, then reload the page."
+    : undefined;
+
 /** First message per field, for the form. */
 export function fieldErrorsOf(error: z.ZodError) {
   const fieldErrors: Record<string, string> = {};
@@ -80,6 +101,20 @@ export function tickedInOrder(
   const kept = before.filter((v) => ticked.has(v));
   return [...kept, ...[...ticked].filter((v) => !kept.includes(v))];
 }
+
+/** The values of a repeated field in the order they were sent, without unknown ones. */
+export const postedInOrder = (
+  formData: FormData,
+  name: string,
+  allowed: Set<string>,
+) => [
+  ...new Set(
+    formData
+      .getAll(name)
+      .map(String)
+      .filter((v) => allowed.has(v)),
+  ),
+];
 
 export function savedKindOf(intent: string, status: string) {
   return intent === "publish"

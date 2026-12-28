@@ -1,7 +1,7 @@
 // src/lib/content/industries.ts
 // Published industries for /industries, the Industries menu, /about and /contact. Written
-// in the back office (/admin/industries); cached until one (or an article its Guide card
-// points at) is saved.
+// in the back office (/admin/industries); cached until one (or an article or service its
+// menu cards point at) is saved.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import {
@@ -49,13 +49,29 @@ type SummaryRow = {
   coverImage: string | null;
 };
 
+/** Rows as the menu and the cards need them, with only links to pages that are published. */
+async function toSummaries(rows: SummaryRow[]): Promise<IndustrySummary[]> {
+  const [stories, services] = await Promise.all([
+    guideCardsFor(rows.map((r) => r.storyPost)),
+    prisma.service.findMany({
+      where: { status: "PUBLISHED" },
+      select: { slug: true },
+    }),
+  ]);
+  const live = new Set(services.map((s) => `/services/${s.slug}`));
+  return rows.map((r) => toSummary(r, stories, live));
+}
+
 const toSummary = (
   { highlightTitle, highlightText, highlightHref, storyPost, ...r }: SummaryRow,
   stories: Awaited<ReturnType<typeof guideCardsFor>>,
+  services: Set<string>,
 ): IndustrySummary => ({
   ...r,
   highlight:
-    highlightTitle && highlightHref
+    highlightTitle &&
+    highlightHref &&
+    (!highlightHref.startsWith("/services/") || services.has(highlightHref))
       ? {
           kind: featureKindFor(highlightHref),
           title: highlightTitle,
@@ -70,15 +86,14 @@ const toSummary = (
 export async function getPublishedIndustries(): Promise<IndustrySummary[]> {
   "use cache: remote";
   cacheLife("max");
-  cacheTag("industries", "posts");
+  cacheTag("industries", "posts", "services");
 
   const rows = await prisma.industry.findMany({
     where: { status: "PUBLISHED" },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     select: summarySelect,
   });
-  const stories = await guideCardsFor(rows.map((r) => r.storyPost));
-  return rows.map((r) => toSummary(r, stories));
+  return toSummaries(rows);
 }
 
 export async function getPublishedIndustry(
@@ -86,7 +101,7 @@ export async function getPublishedIndustry(
 ): Promise<IndustryDetail | null> {
   "use cache: remote";
   cacheLife("max");
-  cacheTag("industries", `industry:${slug}`, "posts");
+  cacheTag("industries", `industry:${slug}`, "posts", "services");
 
   const i = await prisma.industry.findFirst({
     where: { slug, status: "PUBLISHED" },
@@ -99,8 +114,9 @@ export async function getPublishedIndustry(
   });
   if (!i) return null;
   const { intro, needs, updatedAt, ...row } = i;
+  const [summary] = await toSummaries([row]);
   return {
-    ...toSummary(row, await guideCardsFor([row.storyPost])),
+    ...summary,
     intro: sanitizeDoc(intro),
     needs: sanitizePairs(needs),
     updatedAt: updatedAt.toISOString(),

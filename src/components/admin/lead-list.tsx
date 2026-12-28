@@ -1,5 +1,6 @@
 // src/components/admin/lead-list.tsx
 // The cards and lines of the leads page. They only draw what they're given.
+
 import {
   formatAgo,
   formatDateTime,
@@ -13,6 +14,7 @@ import {
   type listLeads,
 } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownItem } from "@/lib/catalog/naming";
 import { daysBetween } from "@/lib/invoices/terms";
 import { dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { leadReason, plural } from "@/lib/todo/todo";
@@ -165,7 +167,7 @@ function LeadLine({
         .join(" · ")}
       about={
         l.items.length
-          ? l.items.map((i) => `${i.quantity} × ${i.productName}`).join(", ") +
+          ? l.items.map((i) => `${i.quantity} × ${shownItem(i)}`).join(", ") +
             (more > 0 ? ` and ${more} more` : "")
           : (l.topic.service ?? l.topic.category ?? "General enquiry")
       }

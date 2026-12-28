@@ -3,6 +3,7 @@
 // paid back. Used by the forms and, inside the transaction, by the saves. Not a "use server"
 // file: callers check the session.
 import "server-only";
+import { shownName } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import { round2, TAKA } from "@/lib/purchases/money";
 import { dayOf } from "@/lib/quotations/dates";
@@ -182,7 +183,7 @@ async function invoiceSource(id: string, db: Db) {
       return {
         id: i.id,
         productId: i.productId,
-        name: i.name,
+        name: shownName(i.name, i.brand, i.model),
         unit: i.unit,
         quantity: i.quantity,
         unitsLeft: Math.max(
@@ -274,7 +275,7 @@ async function purchaseSource(id: string, db: Db) {
     lines: p.items.map((i, n) => ({
       id: i.id,
       productId: i.productId,
-      name: i.name,
+      name: shownName(i.name, i.brand, i.model),
       unit: i.unit,
       quantity: i.quantity,
       unitsLeft: Math.max(

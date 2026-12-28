@@ -1,61 +1,50 @@
 // src/components/admin/product-form.tsx
-// Add / edit a product. One form posts everything to saveProduct; lists (specs, documents)
-// are edited as rows and sent as JSON.
+// Add or edit a product: its photos, details, price, the text on its page, specifications
+// and documents. The dark card follows along and lists what's still missing. Photos save by
+// themselves (image-manager.tsx); everything else saves together.
 "use client";
 
+import Link from "next/link";
 import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  Boxes,
-  Check,
-  CheckCircle2,
-  Circle,
-  Copy,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  FileDown,
-  FileText,
-  FolderTree,
-  Gauge,
-  Layers,
-  ListChecks,
-  Loader2,
-  type LucideIcon,
-  MessageSquareQuote,
-  Package,
-  Plus,
-  ShieldCheck,
-  Tag,
-  Tags,
-  Trash2,
-  X,
-} from "lucide-react";
-import {
-  createContext,
   type ReactNode,
   startTransition,
   useActionState,
-  useContext,
-  useEffect,
   useId,
-  useRef,
   useState,
-  useTransition,
 } from "react";
 import { toSlug } from "@/config/site";
-import { productStatusName, stockStatusName } from "@/lib/admin/labels";
 import {
-  deleteProduct,
-  duplicateProduct,
+  productStatusName,
+  stockStatuses,
+  stockStatusName,
+} from "@/lib/admin/labels";
+import {
   type ProductFormState,
   saveProduct,
 } from "@/lib/admin/product-actions";
 import type { TaxonomyItem } from "@/lib/admin/taxonomy-actions";
+import {
+  blankProduct,
+  LIMITS,
+  missingFrom,
+  type ProductFormValues,
+  toFormData,
+} from "@/lib/catalog/form";
+import { formatPrice } from "@/lib/catalog/format";
+import {
+  fullName,
+  mainName,
+  orderName,
+  readName,
+  shownName,
+} from "@/lib/catalog/naming";
+import { DEFAULT_ORIGIN } from "@/lib/quotations/text";
 import { cn } from "@/lib/utils";
-import { Dialog } from "./dialog";
-import { area, btn, card, danger, input, primary } from "./styles";
+import { Field, useLeaveWarning } from "./content-form-parts";
+import { FormLayout, StillMissing, useFirstError } from "./form-layout";
+import { DocumentsEditor, SpecsEditor } from "./product-rows";
+import { AmountInput, FormSection } from "./purchase-parts";
+import { area, input } from "./styles";
 import { BrandDialog, CategoryDialog } from "./taxonomy-forms";
 
 type Option = { id: string; name: string };
@@ -65,51 +54,16 @@ export type ProductFormOptions = {
   brands: Option[];
 };
 
-/** Plain, serialisable copy of the product (built on the server page). */
-export type ProductFormValues = {
-  id: string;
-  name: string;
-  slug: string;
-  model: string | null;
-  sku: string | null;
-  summary: string | null;
-  description: string | null;
-  categoryId: string;
-  brandId: string | null;
-  status: "ACTIVE" | "DRAFT" | "ARCHIVED";
-  priceMode: "FIXED" | "QUOTE";
-  price: number | null;
-  compareAtPrice: number | null;
-  stockStatus: "IN_STOCK" | "ON_ORDER" | "OUT_OF_STOCK";
-  stockQty: number | null;
-  warrantyMonths: number | null;
-  countryOfOrigin: string | null;
-  isFeatured: boolean;
-  features: string[];
-  includes: string[];
-  accessories: string[];
-  specs: { label: string; value: string }[];
-  documents: { title: string; url: string }[];
-  updatedAt: string;
+/** What the card tells about a saved product. */
+export type ProductFormFacts = {
+  /** Null when it was never counted. */
+  onShelf: number | null;
+  quoted: number;
+  invoiced: number;
+  photos: { count: number; own: number };
 };
 
-const SUMMARY_MAX = 400;
-
-const statusOptions = [
-  ["ACTIVE", "Shown in the store.", "bg-emerald-500 ring-emerald-500/15"],
-  ["DRAFT", "Hidden while you work on it.", "bg-amber-500 ring-amber-500/15"],
-  ["ARCHIVED", "Hidden; no longer sold.", "bg-zinc-400 ring-zinc-400/20"],
-] as const;
-
-/* ----------------------------------------------------------------- form */
-
-/**
- * Field ids are unique per form: Next keeps the previous page (hidden) for back
- * navigation, so two product forms can be in the document at once.
- */
-const FormId = createContext("f");
-
-/** Suggestions for "Country of origin" (any text is allowed). */
+/** Suggestions for the country of origin; any text is allowed. */
 const ORIGINS = [
   "USA",
   "UK",
@@ -127,57 +81,251 @@ const ORIGINS = [
   "Bangladesh",
 ];
 
+const two = "grid gap-4 sm:grid-cols-2";
+const textLink =
+  "text-[13px] font-medium text-primary underline-offset-2 hover:underline";
+
+/** A few choices side by side, one of them picked. */
+function Choices<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  legend: string;
+  name: string;
+  value: T;
+  options: { value: T; label: string; note?: string }[];
+  onChange: (value: T) => void;
+  className?: string;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
+      <div className={cn("grid gap-3 text-sm", className)}>
+        {options.map((o) => (
+          <label
+            key={o.value}
+            className={cn(
+              "flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition-colors hover:border-foreground/25",
+              value === o.value && "border-primary/50 bg-primary/[0.04]",
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+              className="size-4 shrink-0 accent-primary"
+            />
+            <span className="min-w-0">
+              <span className="block font-medium">{o.label}</span>
+              {o.note ? (
+                <span className="block text-[13px] text-muted-foreground">
+                  {o.note}
+                </span>
+              ) : null}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
 export function ProductForm({
   product,
   options,
+  warrantyMonths,
   photos,
-  photoCount = 0,
+  facts,
 }: {
+  /** Leave out to add one. */
   product?: ProductFormValues;
   options: ProductFormOptions;
-  /** Photo manager, shown in the main column (edit page only). */
+  /** What a new one starts with. */
+  warrantyMonths?: number;
+  /** The photo manager, for a saved product. */
   photos?: ReactNode;
-  /** Saved photos, for the listing checklist. */
-  photoCount?: number;
+  facts?: ProductFormFacts;
 }) {
-  const [state, formAction, pending] = useActionState<
-    ProductFormState,
-    FormData
-  >(saveProduct, {});
-  const [dirty, setDirty] = useState(false);
-  const [priceMode, setPriceMode] = useState(product?.priceMode ?? "QUOTE");
-  const [name, setName] = useState(product?.name ?? "");
-  const [slug, setSlug] = useState(product?.slug ?? "");
-  const [summaryLength, setSummaryLength] = useState(
-    product?.summary?.length ?? 0,
+  const uid = useId();
+  const id = (field: string) => `${uid}-${field}`;
+  const [v, setV] = useState(
+    product ?? { ...blankProduct, warrantyMonths: `${warrantyMonths ?? ""}` },
   );
-  const slugTouched = useRef(Boolean(product));
-  // Category and brand lists grow when one is added from here ("New category")
+  // The model number as the name has it (null when it was taken out by hand), and which of
+  // the two was just typed in
+  const [namedModel, setNamedModel] = useState<string | null>(v.model);
+  const [typed, setTyped] = useState<"name" | "model">();
+  const [dirty, setDirty] = useState(false);
+  const [ownSlug, setOwnSlug] = useState(Boolean(product));
+  const [state, action, pending] = useActionState<ProductFormState, FormData>(
+    saveProduct,
+    {},
+  );
+  const form = useFirstError(state);
+  useLeaveWarning(dirty && !pending);
+
+  // Category and brand lists grow when one is added from here
   const [opts, setOpts] = useState(options);
-  const [categoryId, setCategoryId] = useState(product?.categoryId ?? "");
-  const [brandId, setBrandId] = useState(product?.brandId ?? "");
-  const [adding, setAdding] = useState<"category" | "brand" | null>(null);
+  const [adding, setAdding] = useState<"category" | "brand">();
+
+  const [last, setLast] = useState(state);
+  const [loaded, setLoaded] = useState(product?.updatedAt);
+  // Changes when the lists have to start over with other rows
+  const [round, setRound] = useState(0);
+  if (state !== last) {
+    setLast(state);
+    if (state.ok)
+      setV((p) => ({ ...p, updatedAt: state.updatedAt ?? p.updatedAt }));
+    else setDirty(true);
+  } else if (product && product.updatedAt !== loaded && !dirty && !pending) {
+    // Saved here, or changed somewhere else since the page was opened: show what's stored.
+    // With unsaved changes they stay, and saving tells about the other change.
+    setLoaded(product.updatedAt);
+    setV(product);
+    setNamedModel(product.model);
+    setRound(round + 1);
+  }
+
+  const set = (patch: Partial<ProductFormValues>) => {
+    setV((p) => ({ ...p, ...patch }));
+    setDirty(true);
+  };
+
+  /* The name is brand, model number, then what it is: each fills in from the other. */
+  const brandName = (brandId: string) =>
+    opts.brands.find((b) => b.id === brandId)?.name ?? "";
+  const withName = (p: ProductFormValues, name: string): ProductFormValues => ({
+    ...p,
+    name,
+    slug: ownSlug ? p.slug : toSlug(name),
+  });
+  const inOrder = (p: ProductFormValues): ProductFormValues => {
+    const brand = brandName(p.brandId);
+    const model = p.model.trim();
+    if (typed === "model") {
+      if (!model) return p;
+      const old = namedModel ?? readName(p.name, [brand]).model;
+      const main = mainName(p.name, brand, old);
+      return withName(p, fullName(brand, model, mainName(main, "", model)));
+    }
+    const name = p.name.trim();
+    if (typed !== "name" || !name) return p;
+    if (model && `${name} `.startsWith(`${fullName(brand, model, "")} `))
+      return p;
+    const read = readName(
+      name,
+      opts.brands.map((b) => b.name),
+    );
+    // A model number that was taken out by hand stays out
+    const next = namedModel === null && !model ? "" : read.model || model;
+    return withName(
+      {
+        ...p,
+        brandId:
+          opts.brands.find((b) => b.name === read.brand)?.id ?? p.brandId,
+        model: next,
+      },
+      orderName(name, read.brand || brand, next),
+    );
+  };
+  const settle = () => {
+    if (!typed) return;
+    const next = inOrder(v);
+    setV(next);
+    setNamedModel(typed === "model" && !next.model.trim() ? null : next.model);
+    setTyped(undefined);
+  };
+  const pickBrand = (brandId: string, name = brandName(brandId)) => {
+    const main = mainName(v.name, brandName(v.brandId), "");
+    set(
+      withName({ ...v, brandId }, fullName(name, "", mainName(main, name, ""))),
+    );
+  };
+
+  const submit = (status: ProductFormValues["status"]) => {
+    // Enter saves without leaving the box first
+    const next = { ...inOrder(v), status };
+    setNamedModel(next.model);
+    setTyped(undefined);
+    setV(next);
+    setDirty(false);
+    startTransition(() => action(toFormData(next)));
+  };
+
   const errors = state.fieldErrors ?? {};
+  const text = (
+    field: "model" | "sku" | "countryOfOrigin" | "name",
+    label: string,
+    max: number,
+    extra: {
+      hint?: ReactNode;
+      list?: string;
+      placeholder?: string;
+      onChange?: (value: string) => void;
+      onBlur?: () => void;
+    } = {},
+  ) => (
+    <Field id={id(field)} label={label} error={errors[field]} hint={extra.hint}>
+      <input
+        id={id(field)}
+        value={v[field]}
+        maxLength={max}
+        list={extra.list}
+        placeholder={extra.placeholder}
+        autoComplete="off"
+        onChange={(e) =>
+          extra.onChange
+            ? extra.onChange(e.target.value)
+            : set({ [field]: e.target.value })
+        }
+        onBlur={extra.onBlur}
+        aria-invalid={Boolean(errors[field])}
+        className={input}
+      />
+    </Field>
+  );
+  const longText = (
+    field: "summary" | "description" | "features" | "includes" | "accessories",
+    label: string,
+    rows: number,
+    hint: ReactNode,
+    max?: number,
+  ) => (
+    <Field id={id(field)} label={label} error={errors[field]} hint={hint}>
+      <textarea
+        id={id(field)}
+        rows={rows}
+        value={v[field]}
+        maxLength={max}
+        onChange={(e) => set({ [field]: e.target.value })}
+        aria-invalid={Boolean(errors[field])}
+        className={area}
+      />
+    </Field>
+  );
 
   const categoryAdded = (item: TaxonomyItem) => {
+    const added = { id: item.id, name: item.name };
     setOpts((o) => ({
       ...o,
       categories: item.parentId
         ? o.categories.map((c) =>
             c.id === item.parentId
-              ? {
-                  ...c,
-                  children: [...c.children, { id: item.id, name: item.name }],
-                }
+              ? { ...c, children: [...c.children, added] }
               : c,
           )
-        : [...o.categories, { id: item.id, name: item.name, children: [] }],
+        : [...o.categories, { ...added, children: [] }],
     }));
-    setCategoryId(item.id);
-    setDirty(true);
-    setAdding(null);
+    set({ categoryId: item.id });
+    setAdding(undefined);
   };
-
   const brandAdded = (item: TaxonomyItem) => {
     setOpts((o) => ({
       ...o,
@@ -185,599 +333,193 @@ export function ProductForm({
         a.name.localeCompare(b.name),
       ),
     }));
-    setBrandId(item.id);
-    setDirty(true);
-    setAdding(null);
-  };
-  const uid = useId();
-  const fid = (name: string) => `${uid}-${name}`;
-
-  // Saved: the page re-renders with the new values; nothing is unsaved any more
-  useEffect(() => {
-    if (state.ok) setDirty(false);
-  }, [state]);
-
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
-  // Jump to the first field with a problem
-  useEffect(() => {
-    const first = Object.keys(state.fieldErrors ?? {})[0];
-    if (first) document.getElementById(`${uid}-${first}`)?.focus();
-  }, [state, uid]);
-
-  /** Scrolls to a field (or section) and puts the cursor in it. */
-  const jumpTo = (target: string) => {
-    const el = document.getElementById(fid(target));
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (el.matches("input, textarea, select")) {
-      el.focus({ preventScroll: true });
-    }
+    pickBrand(item.id, item.name);
+    setAdding(undefined);
   };
 
-  const checks = product
-    ? [
-        { label: "At least one photo", done: photoCount > 0, target: "photos" },
-        { label: "Summary", done: Boolean(product.summary), target: "summary" },
-        {
-          label: "Description",
-          done: Boolean(product.description),
-          target: "description",
-        },
-        {
-          label: "Highlights",
-          done: product.features.length > 0,
-          target: "features",
-        },
-        {
-          label: "Specifications",
-          done: product.specs.length > 0,
-          target: "specs",
-        },
-        { label: "Brand", done: Boolean(product.brandId), target: "brandId" },
-      ]
-    : [];
-  const doneCount = checks.filter((c) => c.done).length;
+  const parent = opts.categories.find(
+    (c) =>
+      c.id === v.categoryId || c.children.some((s) => s.id === v.categoryId),
+  );
+  const model = v.model.trim()
+    ? ""
+    : readName(v.name, [brandName(v.brandId)]).model;
+  // Only worth saying once there's a brand or model to put in capitals
+  const asShown = shownName(v.name.trim(), brandName(v.brandId), v.model);
+  const shown = asShown === v.name.trim() ? "" : asShown;
+  const fixed = v.priceMode === "FIXED";
+  const off =
+    fixed && v.price && v.compareAtPrice > v.price
+      ? Math.round((1 - v.price / v.compareAtPrice) * 100)
+      : 0;
+  const missing = facts ? missingFrom(v, facts.photos) : [];
+  // Not on the website yet: the second button puts it there
+  const unpublished = product?.status !== "ACTIVE";
 
   return (
-    <FormId.Provider value={uid}>
-      <form
-        noValidate
-        onChange={() => setDirty(true)}
-        // Submit manually so React doesn't clear the form when the server sends back errors
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          startTransition(() => formAction(data));
+    <form
+      ref={form}
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        // A new product gets its photos first; publishing it has its own button
+        submit(product ? v.status : "DRAFT");
+      }}
+    >
+      <FormLayout
+        label="Price on the website"
+        figure={
+          !fixed ? "On request" : v.price ? formatPrice(v.price) : "Not set"
+        }
+        note={
+          off
+            ? `Was ${formatPrice(v.compareAtPrice)}, ${off}% off`
+            : fixed
+              ? null
+              : "Customers ask you for a quotation"
+        }
+        rows={[
+          product && { label: "Status", value: productStatusName[v.status] },
+          { label: "Availability", value: stockStatusName[v.stockStatus] },
+          facts && {
+            label: "On the shelf",
+            value: facts.onShelf === null ? "Not counted" : facts.onShelf,
+          },
+          facts && {
+            label: "Quoted",
+            value: facts.quoted ? plural(facts.quoted, "time") : "Never",
+          },
+          facts?.invoiced
+            ? { label: "Invoiced", value: plural(facts.invoiced, "time") }
+            : null,
+        ]}
+        extra={
+          !facts ? (
+            "Photos are added on the next page, after the first save."
+          ) : (
+            <StillMissing gaps={missing} id={id} />
+          )
+        }
+        save={{
+          label: !product
+            ? "Save and add photos"
+            : unpublished && v.status === "ACTIVE"
+              ? "Save and publish"
+              : "Save changes",
         }}
-        className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]"
+        second={
+          !product || (unpublished && v.status !== "ACTIVE")
+            ? { label: "Save and publish", onClick: () => submit("ACTIVE") }
+            : undefined
+        }
+        state={state}
+        pending={pending}
+        dirty={dirty}
+        saved={state.ok}
       >
-        {product ? (
-          <>
-            <input type="hidden" name="id" value={product.id} />
-            <input
-              type="hidden"
-              name="updatedAt"
-              value={state.updatedAt ?? product.updatedAt}
-            />
-          </>
+        {photos ? (
+          <div id={id("photos")} className="scroll-mt-24">
+            {photos}
+          </div>
         ) : null}
 
-        <div className="min-w-0 space-y-6">
-          <Section
-            icon={FileText}
-            title="Basic details"
-            description="The name, codes and words customers read on the product page."
-          >
-            <Field
-              label="Product name"
-              name="name"
-              error={errors.name}
-              required
-            >
-              <input
-                id={fid("name")}
-                name="name"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (!slugTouched.current) setSlug(toSlug(e.target.value));
-                }}
-                maxLength={200}
-                required
-                aria-invalid={Boolean(errors.name)}
-                className={cn(input, "h-11 text-base font-medium")}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Model" name="model" error={errors.model}>
-                <input
-                  id={fid("model")}
-                  name="model"
-                  defaultValue={product?.model ?? ""}
-                  maxLength={100}
-                  aria-invalid={Boolean(errors.model)}
-                  className={input}
-                />
-              </Field>
+        <FormSection title="Product">
+          <div className="grid gap-4">
+            <div className={two}>
               <Field
-                label="SKU"
-                name="sku"
-                error={errors.sku}
-                hint="Your own stock code. Must be unique."
+                id={id("brandId")}
+                label="Brand"
+                error={errors.brandId}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setAdding("brand")}
+                    className={textLink}
+                  >
+                    New brand
+                  </button>
+                }
               >
-                <input
-                  id={fid("sku")}
-                  name="sku"
-                  defaultValue={product?.sku ?? ""}
-                  maxLength={64}
-                  aria-invalid={Boolean(errors.sku)}
-                  className={cn(input, "font-mono text-[13px]")}
-                />
-              </Field>
-              <Field
-                label="Country of origin"
-                name="countryOfOrigin"
-                error={errors.countryOfOrigin}
-                hint="Where it's made. Shown on the product page and quotations."
-              >
-                <input
-                  id={fid("countryOfOrigin")}
-                  name="countryOfOrigin"
-                  defaultValue={product?.countryOfOrigin ?? ""}
-                  maxLength={60}
-                  list={fid("origin-list")}
-                  autoComplete="off"
-                  aria-invalid={Boolean(errors.countryOfOrigin)}
-                  className={input}
-                />
-                <datalist id={fid("origin-list")}>
-                  {ORIGINS.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </Field>
-            </div>
-            <Field
-              label="Web address"
-              name="slug"
-              error={errors.slug}
-              hint={
-                product
-                  ? "Changing this breaks old links and bookmarks to the product."
-                  : "Filled in from the name. Lowercase letters, numbers and dashes."
-              }
-            >
-              <div
-                className={cn(
-                  "flex items-center overflow-hidden rounded-lg border border-input bg-background shadow-xs transition-[border-color,box-shadow] hover:border-foreground/25 focus-within:border-primary/50 focus-within:ring-4 focus-within:ring-primary/10",
-                  errors.slug && "border-destructive",
-                )}
-              >
-                <span className="flex h-10 shrink-0 items-center border-r bg-muted/50 px-3 text-sm text-muted-foreground">
-                  /product/
-                </span>
-                <input
-                  id={fid("slug")}
-                  name="slug"
-                  value={slug}
-                  onChange={(e) => {
-                    slugTouched.current = true;
-                    setSlug(e.target.value);
-                  }}
-                  maxLength={120}
-                  aria-invalid={Boolean(errors.slug)}
-                  className="h-10 min-w-0 flex-1 bg-background px-3 text-sm outline-none"
-                />
-              </div>
-            </Field>
-            <Field
-              label="Summary"
-              name="summary"
-              error={errors.summary}
-              hint="One or two sentences for listings and search results."
-              counter={`${summaryLength}/${SUMMARY_MAX}`}
-            >
-              <textarea
-                id={fid("summary")}
-                name="summary"
-                rows={2}
-                defaultValue={product?.summary ?? ""}
-                maxLength={SUMMARY_MAX}
-                onChange={(e) => setSummaryLength(e.target.value.length)}
-                aria-invalid={Boolean(errors.summary)}
-                className={area}
-              />
-            </Field>
-            <Field
-              label="Description"
-              name="description"
-              error={errors.description}
-              hint="Leave a blank line between paragraphs."
-            >
-              <textarea
-                id={fid("description")}
-                name="description"
-                rows={9}
-                defaultValue={product?.description ?? ""}
-                maxLength={20_000}
-                aria-invalid={Boolean(errors.description)}
-                className={area}
-              />
-            </Field>
-          </Section>
-
-          {photos ? (
-            <div id={fid("photos")} className="scroll-mt-24">
-              {photos}
-            </div>
-          ) : null}
-
-          <Section
-            icon={ListChecks}
-            title="Highlights and contents"
-            description="Bullet points beside the photos, and what comes in the box."
-          >
-            <Field
-              label="Highlights"
-              name="features"
-              error={errors.features}
-              hint="One per line. Shown as bullets next to the photos. Leave empty to use the first specifications."
-            >
-              <textarea
-                id={fid("features")}
-                name="features"
-                rows={4}
-                defaultValue={product?.features.join("\n")}
-                aria-invalid={Boolean(errors.features)}
-                className={area}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="In the box"
-                name="includes"
-                error={errors.includes}
-                hint="One item per line."
-              >
-                <textarea
-                  id={fid("includes")}
-                  name="includes"
-                  rows={4}
-                  defaultValue={product?.includes.join("\n")}
-                  aria-invalid={Boolean(errors.includes)}
-                  className={area}
-                />
-              </Field>
-              <Field
-                label="Optional accessories"
-                name="accessories"
-                error={errors.accessories}
-                hint="One item per line."
-              >
-                <textarea
-                  id={fid("accessories")}
-                  name="accessories"
-                  rows={4}
-                  defaultValue={product?.accessories.join("\n")}
-                  aria-invalid={Boolean(errors.accessories)}
-                  className={area}
-                />
-              </Field>
-            </div>
-          </Section>
-
-          <Section
-            id={fid("specs")}
-            icon={Gauge}
-            title="Specifications"
-            description="The technical table on the product page."
-          >
-            <SpecsEditor
-              initial={product?.specs ?? []}
-              error={errors.specs}
-              onEdit={() => setDirty(true)}
-            />
-          </Section>
-
-          <Section
-            icon={FileDown}
-            title="Manuals and datasheets"
-            description="Downloads listed under the specifications."
-          >
-            <DocumentsEditor
-              initial={product?.documents ?? []}
-              error={errors.documents}
-              onEdit={() => setDirty(true)}
-            />
-          </Section>
-        </div>
-
-        <div className="space-y-6">
-          {product ? (
-            <section className={cn(card, "p-5")}>
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="font-heading text-sm font-semibold">
-                  Listing quality
-                </h2>
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-inset",
-                    doneCount === checks.length
-                      ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
-                      : "bg-amber-50 text-amber-800 ring-amber-600/25",
-                  )}
-                >
-                  {doneCount}/{checks.length}
-                </span>
-              </div>
-              <div
-                className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"
-                role="progressbar"
-                aria-label="Listing quality"
-                aria-valuemin={0}
-                aria-valuemax={checks.length}
-                aria-valuenow={doneCount}
-              >
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-[width]",
-                    doneCount === checks.length
-                      ? "bg-emerald-500"
-                      : "bg-amber-500",
-                  )}
-                  style={{ width: `${(doneCount / checks.length) * 100}%` }}
-                />
-              </div>
-              <ul className="mt-4 space-y-0.5">
-                {checks.map((c) => (
-                  <li key={c.label}>
-                    <button
-                      type="button"
-                      onClick={() => jumpTo(c.target)}
-                      className="group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted/60"
-                    >
-                      {c.done ? (
-                        <CheckCircle2
-                          className="size-4 shrink-0 text-emerald-600"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Circle
-                          className="size-4 shrink-0 text-muted-foreground/50"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span
-                        className={cn(
-                          "flex-1",
-                          c.done ? "text-muted-foreground" : "font-medium",
-                        )}
-                      >
-                        {c.label}
-                        <span className="sr-only">
-                          {c.done ? " (done)" : " (missing)"}
-                        </span>
-                      </span>
-                      {c.done ? null : (
-                        <span className="text-xs font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                          Add
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-xs text-muted-foreground">
-                As last saved. Complete listings get more leads.
-              </p>
-            </section>
-          ) : null}
-
-          <Section icon={Eye} title="Visibility">
-            <fieldset className="space-y-2">
-              <legend className="sr-only">Status</legend>
-              {statusOptions.map(([value, text, dot]) => (
-                <label
-                  key={value}
-                  className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm transition-colors hover:bg-muted/40 has-checked:border-primary/50 has-checked:bg-primary/[0.04] has-checked:ring-1 has-checked:ring-primary/20 has-focus-visible:ring-4 has-focus-visible:ring-primary/15"
-                >
-                  <input
-                    type="radio"
-                    name="status"
-                    value={value}
-                    defaultChecked={(product?.status ?? "DRAFT") === value}
-                    className="peer sr-only"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className={cn("size-2.5 shrink-0 rounded-full ring-4", dot)}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium">
-                      {productStatusName[value]}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {text}
-                    </span>
-                  </span>
-                  <Check
-                    className="size-4 shrink-0 text-primary opacity-0 peer-checked:opacity-100"
-                    aria-hidden="true"
-                  />
-                </label>
-              ))}
-            </fieldset>
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm transition-colors hover:bg-muted/40 has-checked:border-violet-300 has-checked:bg-violet-50/60">
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">Recommended</span>
-                <span className="text-xs text-muted-foreground">
-                  Listed first in its category.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                name="isFeatured"
-                defaultChecked={product?.isFeatured}
-                className="peer sr-only"
-              />
-              <span
-                aria-hidden="true"
-                className="relative h-5 w-9 shrink-0 rounded-full bg-muted-foreground/25 transition-colors peer-checked:bg-violet-600 peer-focus-visible:ring-4 peer-focus-visible:ring-violet-500/20 after:absolute after:top-0.5 after:left-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4"
-              />
-            </label>
-          </Section>
-
-          <Section icon={Tags} title="Price">
-            <fieldset className="grid grid-cols-2 gap-1 rounded-xl bg-muted/70 p-1">
-              <legend className="sr-only">Price type</legend>
-              {(
-                [
-                  ["FIXED", "Fixed price", Tag],
-                  ["QUOTE", "On request", MessageSquareQuote],
-                ] as const
-              ).map(([value, label, Icon]) => (
-                <label
-                  key={value}
-                  className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-primary/30"
-                >
-                  <input
-                    type="radio"
-                    name="priceMode"
-                    value={value}
-                    checked={priceMode === value}
-                    onChange={() => setPriceMode(value)}
-                    className="sr-only"
-                  />
-                  <Icon className="size-4" aria-hidden="true" />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-            {priceMode === "FIXED" ? (
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Price" name="price" error={errors.price} required>
-                  <Affix before="৳">
-                    <input
-                      id={fid("price")}
-                      name="price"
-                      inputMode="numeric"
-                      defaultValue={product?.price ?? ""}
-                      aria-invalid={Boolean(errors.price)}
-                      className={cn(input, "pl-8 font-medium tabular-nums")}
-                    />
-                  </Affix>
-                </Field>
-                <Field
-                  label="Was"
-                  name="compareAtPrice"
-                  error={errors.compareAtPrice}
-                  hint="Shown crossed out."
-                >
-                  <Affix before="৳">
-                    <input
-                      id={fid("compareAtPrice")}
-                      name="compareAtPrice"
-                      inputMode="numeric"
-                      defaultValue={product?.compareAtPrice ?? ""}
-                      aria-invalid={Boolean(errors.compareAtPrice)}
-                      className={cn(input, "pl-8 tabular-nums")}
-                    />
-                  </Affix>
-                </Field>
-              </div>
-            ) : (
-              <p className="flex gap-2.5 rounded-xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-600/15 ring-inset">
-                <MessageSquareQuote
-                  className="mt-0.5 size-4 shrink-0 text-sky-600"
-                  aria-hidden="true"
-                />
-                Customers ask for a quotation instead of ordering.
-              </p>
-            )}
-          </Section>
-
-          <Section icon={Boxes} title="Website availability and warranty">
-            <Field
-              label="Shown on the website"
-              name="stockStatus"
-              error={errors.stockStatus}
-            >
-              <select
-                id={fid("stockStatus")}
-                name="stockStatus"
-                defaultValue={product?.stockStatus ?? "ON_ORDER"}
-                className={input}
-              >
-                {Object.entries(stockStatusName).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Quantity" name="stockQty" error={errors.stockQty}>
-                <Affix icon={Package}>
-                  <input
-                    id={fid("stockQty")}
-                    name="stockQty"
-                    inputMode="numeric"
-                    defaultValue={product?.stockQty ?? ""}
-                    aria-invalid={Boolean(errors.stockQty)}
-                    className={cn(input, "pl-9 tabular-nums")}
-                  />
-                </Affix>
-              </Field>
-              <Field
-                label="Warranty"
-                name="warrantyMonths"
-                error={errors.warrantyMonths}
-              >
-                <Affix icon={ShieldCheck} after="months">
-                  <input
-                    id={fid("warrantyMonths")}
-                    name="warrantyMonths"
-                    inputMode="numeric"
-                    defaultValue={product?.warrantyMonths ?? ""}
-                    aria-invalid={Boolean(errors.warrantyMonths)}
-                    className={cn(input, "pr-16 pl-9 tabular-nums")}
-                  />
-                </Affix>
-              </Field>
-            </div>
-          </Section>
-
-          <Section icon={FolderTree} title="Organisation">
-            <Field
-              label="Category"
-              name="categoryId"
-              error={errors.categoryId}
-              required
-              action={
-                <button
-                  type="button"
-                  onClick={() => setAdding("category")}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  New
-                </button>
-              }
-            >
-              <Affix icon={Layers}>
                 <select
-                  id={fid("categoryId")}
-                  name="categoryId"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
+                  id={id("brandId")}
+                  value={v.brandId}
+                  onChange={(e) => pickBrand(e.target.value)}
+                  aria-invalid={Boolean(errors.brandId)}
+                  className={input}
+                >
+                  <option value="">No brand</option>
+                  {opts.brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {text("model", "Model number", 100, {
+                placeholder: "e.g. 117",
+                hint: model ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const named = orderName(
+                        v.name,
+                        brandName(v.brandId),
+                        model,
+                      );
+                      set(withName({ ...v, model }, named));
+                      setNamedModel(model);
+                    }}
+                    className={textLink}
+                  >
+                    Use “{model}” from the name
+                  </button>
+                ) : (
+                  "Printed on quotations with the brand."
+                ),
+                onChange: (value) => {
+                  setTyped("model");
+                  set({ model: value });
+                },
+                onBlur: settle,
+              })}
+            </div>
+            {text("name", "Product name", 200, {
+              placeholder: "e.g. Fluke 117 Digital Multimeter",
+              hint: shown ? (
+                <>
+                  Shown as{" "}
+                  <span className="font-medium text-foreground">{shown}</span>
+                </>
+              ) : (
+                "Brand, model number, then what it is. Fill in the boxes above or type the whole name: one completes the other."
+              ),
+              onChange: (name) => {
+                setTyped("name");
+                set(ownSlug ? { name } : { name, slug: toSlug(name) });
+              },
+              onBlur: settle,
+            })}
+            <div className={two}>
+              <Field
+                id={id("categoryId")}
+                label="Category"
+                error={errors.categoryId}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setAdding("category")}
+                    className={textLink}
+                  >
+                    New category
+                  </button>
+                }
+              >
+                <select
+                  id={id("categoryId")}
+                  value={v.categoryId}
+                  onChange={(e) => set({ categoryId: e.target.value })}
                   aria-invalid={Boolean(errors.categoryId)}
-                  className={cn(input, "pl-9")}
+                  className={input}
                 >
                   <option value="" disabled>
                     Choose…
@@ -799,672 +541,294 @@ export function ProductForm({
                     ),
                   )}
                 </select>
-              </Affix>
-            </Field>
-            <Field
-              label="Brand"
-              name="brandId"
-              error={errors.brandId}
-              action={
-                <button
-                  type="button"
-                  onClick={() => setAdding("brand")}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              </Field>
+              {text("countryOfOrigin", "Country of origin", 60, {
+                list: id("origins"),
+                hint: `Where this model is made. Quotations print “${DEFAULT_ORIGIN}” when it's empty.`,
+              })}
+              <datalist id={id("origins")}>
+                {ORIGINS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+              <Field
+                id={id("warrantyMonths")}
+                label="Warranty (months)"
+                error={errors.warrantyMonths}
+                hint="For the website and the warranty certificate. Empty: certificates use your usual period."
+              >
+                <input
+                  id={id("warrantyMonths")}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="e.g. 12"
+                  value={v.warrantyMonths}
+                  onChange={(e) =>
+                    set({
+                      warrantyMonths: e.target.value
+                        .replace(/\D/g, "")
+                        .slice(0, 3),
+                    })
+                  }
+                  aria-invalid={Boolean(errors.warrantyMonths)}
+                  className={input}
+                />
+              </Field>
+              {text("sku", "SKU", 64, {
+                hint: "Your own stock code, if you use one.",
+              })}
+            </div>
+          </div>
+        </FormSection>
+
+        <FormSection title="Price and availability">
+          <div className="grid gap-5">
+            <Choices
+              legend="Price"
+              name={id("priceMode")}
+              value={v.priceMode}
+              onChange={(priceMode) => set({ priceMode })}
+              className="sm:grid-cols-2"
+              options={[
+                {
+                  value: "QUOTE",
+                  label: "Price on request",
+                  note: "Customers ask for a quotation",
+                },
+                {
+                  value: "FIXED",
+                  label: "Fixed price",
+                  note: "Shown, and can be ordered online",
+                },
+              ]}
+            />
+            {fixed ? (
+              <div className={two}>
+                <Field
+                  id={id("price")}
+                  label="Price (৳)"
+                  error={errors.price}
+                  hint="In whole taka."
                 >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  New
-                </button>
+                  <AmountInput
+                    id={id("price")}
+                    decimals={0}
+                    max={100_000_000}
+                    value={v.price}
+                    onChange={(price) => set({ price })}
+                    aria-invalid={Boolean(errors.price)}
+                  />
+                </Field>
+                <Field
+                  id={id("compareAtPrice")}
+                  label="Old price (৳)"
+                  error={errors.compareAtPrice}
+                  hint={
+                    off
+                      ? `Shown crossed out, with ${off}% off.`
+                      : "Optional. Shown crossed out next to the price."
+                  }
+                >
+                  <AmountInput
+                    id={id("compareAtPrice")}
+                    decimals={0}
+                    max={100_000_000}
+                    value={v.compareAtPrice}
+                    onChange={(compareAtPrice) => set({ compareAtPrice })}
+                    aria-invalid={Boolean(errors.compareAtPrice)}
+                  />
+                </Field>
+              </div>
+            ) : null}
+            <div className="space-y-2">
+              <Choices
+                legend="Availability on the website"
+                name={id("stockStatus")}
+                value={v.stockStatus}
+                onChange={(stockStatus) => set({ stockStatus })}
+                className="sm:grid-cols-3"
+                options={stockStatuses.map((value) => ({
+                  value,
+                  label: stockStatusName[value],
+                }))}
+              />
+              <p className="text-xs text-muted-foreground">
+                You set this yourself; it doesn&apos;t follow the stock count.
+                {product ? (
+                  <>
+                    {" "}
+                    <Link
+                      href={`/admin/stock/${product.id}`}
+                      className="font-medium text-primary underline-offset-2 hover:underline"
+                    >
+                      Stock and serial numbers
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            </div>
+          </div>
+        </FormSection>
+
+        <FormSection title="Text on the product page">
+          <div className="grid gap-4">
+            {longText(
+              "summary",
+              "Summary",
+              2,
+              `One or two sentences, also shown by Google. ${v.summary.length} of ${LIMITS.summary} characters.`,
+              LIMITS.summary,
+            )}
+            {longText(
+              "features",
+              "Highlights",
+              4,
+              "One per line. Bullets beside the photos, also printed on quotations. Empty: the website uses the first specifications.",
+            )}
+            {longText(
+              "description",
+              "Description",
+              8,
+              "Leave a blank line between paragraphs.",
+              20_000,
+            )}
+          </div>
+        </FormSection>
+
+        <FormSection title="What comes with it">
+          <div className={two}>
+            {longText(
+              "includes",
+              "Includes",
+              6,
+              "One item per line. Also printed on quotations and delivery challans.",
+            )}
+            {longText(
+              "accessories",
+              "Optional accessories",
+              6,
+              "One item per line. Sold separately; only on the website.",
+            )}
+          </div>
+        </FormSection>
+
+        <div id={id("specs")} className="scroll-mt-24">
+          <FormSection
+            title="Specifications"
+            description={
+              v.specs.length ? plural(v.specs.length, "row") : undefined
+            }
+          >
+            <SpecsEditor
+              key={round}
+              initial={v.specs}
+              error={errors.specs}
+              onChange={(specs) => set({ specs })}
+            />
+          </FormSection>
+        </div>
+
+        <FormSection
+          title="Manuals and datasheets"
+          description="Customers download them from the product page."
+        >
+          <DocumentsEditor
+            key={round}
+            initial={v.documents}
+            error={errors.documents}
+            onChange={(documents) => set({ documents })}
+          />
+        </FormSection>
+
+        <FormSection title="On the website">
+          <div className="grid gap-5">
+            {product ? (
+              <Choices
+                legend="Status"
+                name={id("status")}
+                value={v.status}
+                onChange={(status) => set({ status })}
+                className="sm:grid-cols-3"
+                options={[
+                  {
+                    value: "ACTIVE",
+                    label: productStatusName.ACTIVE,
+                    note: "Customers can see it",
+                  },
+                  {
+                    value: "DRAFT",
+                    label: productStatusName.DRAFT,
+                    note: "Hidden, can be quoted",
+                  },
+                  {
+                    value: "ARCHIVED",
+                    label: productStatusName.ARCHIVED,
+                    note: "Hidden, no longer sold",
+                  },
+                ]}
+              />
+            ) : null}
+            <label className="flex items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={v.isFeatured}
+                onChange={(e) => set({ isFeatured: e.target.checked })}
+                className="mt-0.5 size-4 accent-primary"
+              />
+              <span>
+                Recommended product
+                <span className="block text-xs text-muted-foreground">
+                  Listed first in its category.
+                </span>
+              </span>
+            </label>
+            <Field
+              id={id("slug")}
+              label="Web address"
+              error={errors.slug}
+              hint={
+                product
+                  ? "Best left alone: links to the old address stop working."
+                  : "Follows the name. Lowercase letters, numbers and dashes."
               }
             >
-              <Affix icon={Tag}>
-                <select
-                  id={fid("brandId")}
-                  name="brandId"
-                  value={brandId}
-                  onChange={(e) => setBrandId(e.target.value)}
-                  aria-invalid={Boolean(errors.brandId)}
-                  className={cn(input, "pl-9")}
-                >
-                  <option value="">No brand</option>
-                  {opts.brands.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </Affix>
-            </Field>
-            {adding === "category" ? (
-              <CategoryDialog
-                parents={opts.categories.map((c) => ({
-                  id: c.id,
-                  name: c.name,
-                }))}
-                parentId={
-                  // Suggest the top-level category already chosen
-                  opts.categories.find(
-                    (c) =>
-                      c.id === categoryId ||
-                      c.children.some((s) => s.id === categoryId),
-                  )?.id ?? null
-                }
-                onClose={() => setAdding(null)}
-                onSaved={categoryAdded}
-              />
-            ) : null}
-            {adding === "brand" ? (
-              <BrandDialog
-                onClose={() => setAdding(null)}
-                onSaved={brandAdded}
-              />
-            ) : null}
-          </Section>
-        </div>
-
-        {/* Always-reachable save bar */}
-        <div className="sticky bottom-4 z-20 lg:col-span-2">
-          <div
-            className={cn(
-              "flex flex-wrap items-center gap-3 rounded-2xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur transition-colors sm:px-5",
-              dirty && !pending && "border-amber-500/40",
-            )}
-          >
-            <div
-              role={state.error && !pending ? "alert" : "status"}
-              className="mr-auto min-w-0 text-sm"
-            >
-              {pending ? (
-                <span className="text-muted-foreground">Saving…</span>
-              ) : state.error ? (
-                <span className="text-destructive">{state.error}</span>
-              ) : dirty ? (
-                <span className="inline-flex items-center gap-2 font-medium text-amber-800">
-                  <span className="relative flex size-2">
-                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-500 opacity-60" />
-                    <span className="relative inline-flex size-2 rounded-full bg-amber-500" />
-                  </span>
-                  Unsaved changes
+              <div className="flex">
+                <span className="flex h-10 shrink-0 items-center rounded-l-lg border border-r-0 bg-muted/50 px-3 text-sm text-muted-foreground">
+                  /product/
                 </span>
-              ) : state.ok ? (
-                <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                  <Check className="size-4" aria-hidden="true" />
-                  Saved
-                </span>
-              ) : (
-                <span className="text-muted-foreground">
-                  {product
-                    ? "No changes yet"
-                    : "Fill in the details, then create the product."}
-                </span>
-              )}
-            </div>
-            <button type="submit" disabled={pending} className={primary}>
-              {pending ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Check className="size-4" aria-hidden="true" />
-              )}
-              {product ? "Save changes" : "Create product"}
-            </button>
-          </div>
-        </div>
-      </form>
-    </FormId.Provider>
-  );
-}
-
-/* ------------------------------------------------------------- pieces */
-
-function Section({
-  id,
-  icon: Icon,
-  title,
-  description,
-  children,
-}: {
-  id?: string;
-  icon: LucideIcon;
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} className={cn(card, "scroll-mt-24 overflow-hidden")}>
-      <header className="flex items-center gap-3 border-b bg-muted/20 px-5 py-3.5">
-        <span
-          aria-hidden="true"
-          className="grid size-8 shrink-0 place-items-center rounded-lg bg-linear-to-br from-primary/15 to-primary/5 text-primary ring-1 ring-primary/15"
-        >
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0">
-          <h2 className="font-heading text-sm font-semibold">{title}</h2>
-          {description ? (
-            <p className="text-xs text-muted-foreground">{description}</p>
-          ) : null}
-        </div>
-      </header>
-      <div className="space-y-4 p-5">{children}</div>
-    </section>
-  );
-}
-
-function Field({
-  label,
-  name,
-  error,
-  hint,
-  required,
-  counter,
-  action,
-  children,
-}: {
-  label: string;
-  name: string;
-  error?: string;
-  hint?: string;
-  required?: boolean;
-  /** Right of the label, e.g. "120/400". */
-  counter?: string;
-  /** Small link right of the label, e.g. "+ New". */
-  action?: ReactNode;
-  children: ReactNode;
-}) {
-  const formId = useContext(FormId);
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <label
-          htmlFor={`${formId}-${name}`}
-          className="block text-sm font-medium"
-        >
-          {label}
-          {required ? <span className="text-destructive"> *</span> : null}
-        </label>
-        {counter ? (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {counter}
-          </span>
-        ) : null}
-        {action}
-      </div>
-      {children}
-      {error ? (
-        <p className="text-sm text-destructive">{error}</p>
-      ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-    </div>
-  );
-}
-
-/** Icon or text inside an input's edges (৳ before, "months" after). */
-function Affix({
-  icon: Icon,
-  before,
-  after,
-  children,
-}: {
-  icon?: LucideIcon;
-  before?: string;
-  after?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="relative">
-      {Icon || before ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 flex w-9 items-center justify-center text-sm font-medium text-muted-foreground"
-        >
-          {Icon ? <Icon className="size-4" /> : before}
-        </span>
-      ) : null}
-      {children}
-      {after ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-xs text-muted-foreground"
-        >
-          {after}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-/** Rows with stable keys, so editing and reordering doesn't mix up inputs. */
-function useRows<T extends object>(initial: T[]) {
-  const next = useRef(0);
-  const withKey = (row: T) => ({ ...row, key: next.current++ });
-  const [rows, setRows] = useState(() => initial.map(withKey));
-  const focusKey = useRef(-1);
-  return {
-    rows,
-    add: (row: T) => {
-      const added = withKey(row);
-      focusKey.current = added.key;
-      setRows((r) => [...r, added]);
-    },
-    /** Ref for a row's first input: puts the cursor in a row just added. */
-    focusIfNew: (key: number) => (el: HTMLInputElement | null) => {
-      if (el && key === focusKey.current) {
-        el.focus();
-        focusKey.current = -1;
-      }
-    },
-    update: (key: number, patch: Partial<T>) =>
-      setRows((r) => r.map((x) => (x.key === key ? { ...x, ...patch } : x))),
-    remove: (key: number) => setRows((r) => r.filter((x) => x.key !== key)),
-    move: (key: number, by: -1 | 1) =>
-      setRows((r) => {
-        const i = r.findIndex((x) => x.key === key);
-        const j = i + by;
-        if (i < 0 || j < 0 || j >= r.length) return r;
-        const copy = [...r];
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-        return copy;
-      }),
-  };
-}
-
-const iconBtn =
-  "grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30";
-
-function SpecsEditor({
-  initial,
-  error,
-  onEdit,
-}: {
-  initial: { label: string; value: string }[];
-  error?: string;
-  onEdit: () => void;
-}) {
-  const { rows, add, update, remove, move, focusIfNew } = useRows(initial);
-  const json = JSON.stringify(
-    rows
-      .map(({ label, value }) => ({ label: label.trim(), value: value.trim() }))
-      .filter((r) => r.label),
-  );
-  const edit =
-    <A extends unknown[]>(fn: (...a: A) => void) =>
-    (...a: A) => {
-      fn(...a);
-      onEdit();
-    };
-
-  return (
-    <div className="space-y-3">
-      <input type="hidden" name="specs" value={json} />
-      {rows.length ? (
-        <div className="overflow-hidden rounded-xl border">
-          <div
-            aria-hidden="true"
-            className="hidden grid-cols-[2rem_14rem_minmax(0,1fr)_7.5rem] gap-2 border-b bg-muted/40 px-3 py-2 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase sm:grid"
-          >
-            <span>#</span>
-            <span>Name</span>
-            <span>Value</span>
-            <span />
-          </div>
-          <ol className="divide-y">
-            {rows.map((r, i) => {
-              const heading = Boolean(r.label) && !r.value;
-              return (
-                <li
-                  key={r.key}
-                  className={cn(
-                    "grid gap-2 p-2 sm:grid-cols-[2rem_14rem_minmax(0,1fr)_7.5rem] sm:items-center sm:px-3",
-                    heading && "bg-muted/40",
-                  )}
-                >
-                  <span className="hidden text-xs font-medium text-muted-foreground tabular-nums sm:block">
-                    {i + 1}
-                  </span>
-                  <input
-                    ref={focusIfNew(r.key)}
-                    aria-label={`Specification ${i + 1} name`}
-                    placeholder="Name"
-                    value={r.label}
-                    maxLength={120}
-                    onChange={(e) =>
-                      edit(update)(r.key, { label: e.target.value })
-                    }
-                    className={cn(input, "h-9", heading && "font-semibold")}
-                  />
-                  <input
-                    aria-label={`Specification ${i + 1} value`}
-                    placeholder={heading ? "Heading row" : "Value"}
-                    value={r.value}
-                    maxLength={500}
-                    onChange={(e) =>
-                      edit(update)(r.key, { value: e.target.value })
-                    }
-                    className={cn(input, "h-9 min-w-0")}
-                  />
-                  <span className="flex justify-end">
-                    <button
-                      type="button"
-                      className={iconBtn}
-                      disabled={i === 0}
-                      onClick={() => edit(move)(r.key, -1)}
-                      aria-label="Move up"
-                    >
-                      <ArrowUp className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      className={iconBtn}
-                      disabled={i === rows.length - 1}
-                      onClick={() => edit(move)(r.key, 1)}
-                      aria-label="Move down"
-                    >
-                      <ArrowDown className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      className={cn(
-                        iconBtn,
-                        "hover:bg-destructive/10 hover:text-destructive",
-                      )}
-                      onClick={() => edit(remove)(r.key)}
-                      aria-label="Remove"
-                    >
-                      <X className="size-4" />
-                    </button>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      ) : (
-        <EmptyRows icon={Gauge} text="No specifications yet." />
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => edit(add)({ label: "", value: "" })}
-          className={btn}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Add specification
-        </button>
-        <p className="text-xs text-muted-foreground">
-          A name with no value becomes a heading. Separate table cells with{" "}
-          <kbd className="rounded border bg-muted px-1 font-mono">|</kbd>.
-        </p>
-      </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-function DocumentsEditor({
-  initial,
-  error,
-  onEdit,
-}: {
-  initial: { title: string; url: string }[];
-  error?: string;
-  onEdit: () => void;
-}) {
-  const { rows, add, update, remove, focusIfNew } = useRows(initial);
-  const json = JSON.stringify(
-    rows
-      .map(({ title, url }) => ({ title: title.trim(), url: url.trim() }))
-      .filter((r) => r.title || r.url),
-  );
-
-  return (
-    <div className="space-y-3">
-      <input type="hidden" name="documents" value={json} />
-      {rows.length ? (
-        <ul className="space-y-2">
-          {rows.map((r, i) => (
-            <li
-              key={r.key}
-              className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/20 p-2 sm:flex-nowrap"
-            >
-              <span
-                aria-hidden="true"
-                className="hidden size-9 shrink-0 place-items-center rounded-lg bg-background text-muted-foreground ring-1 ring-border sm:grid"
-              >
-                <FileText className="size-4" />
-              </span>
-              <input
-                ref={focusIfNew(r.key)}
-                aria-label={`Document ${i + 1} title`}
-                placeholder="Title, e.g. User manual"
-                value={r.title}
-                maxLength={160}
-                onChange={(e) => {
-                  update(r.key, { title: e.target.value });
-                  onEdit();
-                }}
-                className={cn(input, "h-9 sm:w-56 sm:shrink-0")}
-              />
-              <input
-                aria-label={`Document ${i + 1} link`}
-                placeholder="https://… (empty: customers request it)"
-                type="url"
-                value={r.url}
-                maxLength={1000}
-                onChange={(e) => {
-                  update(r.key, { url: e.target.value });
-                  onEdit();
-                }}
-                className={cn(input, "h-9 min-w-0 flex-1")}
-              />
-              <button
-                type="button"
-                className={cn(
-                  iconBtn,
-                  "hover:bg-destructive/10 hover:text-destructive",
-                )}
-                onClick={() => {
-                  remove(r.key);
-                  onEdit();
-                }}
-                aria-label="Remove"
-              >
-                <X className="size-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyRows icon={FileDown} text="No manuals or datasheets yet." />
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            add({ title: "", url: "" });
-            onEdit();
-          }}
-          className={btn}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Add document
-        </button>
-        <p className="text-xs text-muted-foreground">
-          Leave the link empty to list a document customers can request.
-        </p>
-      </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-function EmptyRows({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-dashed bg-muted/20 px-4 py-5 text-sm text-muted-foreground">
-      <Icon className="size-5 shrink-0 opacity-60" aria-hidden="true" />
-      {text}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------ header actions */
-
-/** View, duplicate and (admins only) delete, for the page header. */
-export function ProductActions({
-  id,
-  name,
-  href,
-  canDelete,
-  usedIn,
-  photos = 0,
-}: {
-  id: string;
-  name: string;
-  /** Storefront link; null while the product isn't published. */
-  href: string | null;
-  canDelete: boolean;
-  /** Orders + quotations that mention it (they keep their own copy). */
-  usedIn: number;
-  /** Photos deleted with it. */
-  photos?: number;
-}) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-
-  // Both actions redirect on success; they only return when something went wrong
-  const run = (fn: () => Promise<unknown>) =>
-    start(async () => {
-      setError(null);
-      const res = (await fn()) as { error?: string } | undefined;
-      if (res?.error) setError(res.error);
-    });
-
-  return (
-    <>
-      {href ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={btn}
-        >
-          <ExternalLink className="size-4" aria-hidden="true" />
-          View in store
-        </a>
-      ) : null}
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => run(() => duplicateProduct(id))}
-        className={btn}
-      >
-        <Copy className="size-4" aria-hidden="true" />
-        Duplicate
-      </button>
-      {canDelete ? (
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => {
-            setError(null);
-            setConfirming(true);
-          }}
-          className={cn(
-            btn,
-            "text-destructive hover:border-destructive/40 hover:bg-destructive/5",
-          )}
-        >
-          <Trash2 className="size-4" aria-hidden="true" />
-          Delete
-        </button>
-      ) : null}
-      {error && !confirming ? (
-        <p role="alert" className="w-full text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-
-      {confirming ? (
-        <Dialog
-          title="Delete product"
-          onClose={() => {
-            if (!pending) setConfirming(false);
-          }}
-        >
-          <div className="space-y-4">
-            <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
-              <AlertTriangle
-                className="mt-0.5 size-5 shrink-0 text-destructive"
-                aria-hidden="true"
-              />
-              <div className="space-y-2">
-                <p>
-                  This permanently deletes <strong>{name}</strong>.
-                </p>
-                <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
-                  <li>
-                    {photos
-                      ? `Its ${photos === 1 ? "photo is" : `${photos} photos are`} deleted too, along with its details and history.`
-                      : "Its details and history are deleted too."}
-                  </li>
-                  {usedIn ? (
-                    <li>
-                      It appears in {usedIn} order{usedIn === 1 ? "" : "s"} or
-                      quotation{usedIn === 1 ? "" : "s"}. Those keep their copy
-                      of the name and price, so your sales history stays
-                      complete.
-                    </li>
-                  ) : null}
-                  <li>Links to its page stop working.</li>
-                </ul>
-                <p className="font-medium">This can't be undone.</p>
+                <input
+                  id={id("slug")}
+                  value={v.slug}
+                  maxLength={120}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setOwnSlug(true);
+                    set({ slug: e.target.value });
+                  }}
+                  aria-invalid={Boolean(errors.slug)}
+                  className={cn(input, "min-w-0 rounded-l-none")}
+                />
               </div>
-            </div>
-            <p className="flex gap-2.5 rounded-xl bg-muted/50 p-3 text-sm text-muted-foreground">
-              <EyeOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>
-                Only want to take it off the store? Set{" "}
-                <strong className="font-medium text-foreground">
-                  Visibility
-                </strong>{" "}
-                to{" "}
-                <strong className="font-medium text-foreground">
-                  Archived
-                </strong>{" "}
-                and save instead. You can bring it back any time.
-              </span>
-            </p>
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4">
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => setConfirming(false)}
-                className={btn}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => run(() => deleteProduct(id))}
-                className={danger}
-              >
-                {pending ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Trash2 className="size-4" aria-hidden="true" />
-                )}
-                {pending ? "Deleting…" : "Delete product"}
-              </button>
-            </div>
+            </Field>
           </div>
-        </Dialog>
+        </FormSection>
+      </FormLayout>
+
+      {adding === "category" ? (
+        <CategoryDialog
+          parents={opts.categories.map(({ id, name }) => ({ id, name }))}
+          // Suggests the main category already chosen
+          parentId={parent?.id ?? null}
+          onClose={() => setAdding(undefined)}
+          onSaved={categoryAdded}
+        />
       ) : null}
-    </>
+      {adding === "brand" ? (
+        <BrandDialog
+          onClose={() => setAdding(undefined)}
+          onSaved={brandAdded}
+        />
+      ) : null}
+    </form>
   );
 }

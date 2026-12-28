@@ -3,6 +3,7 @@
 import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { shownName } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import { dayOf, dhakaToday } from "@/lib/quotations/dates";
 import type { Prisma } from "../../../generated/prisma/client";
@@ -19,6 +20,21 @@ const nameOf = (c: { name: string; company: string | null }) =>
   c.company || c.name;
 const readPage = (page?: string) =>
   Math.max(1, Math.min(1000, Number.parseInt(page ?? "1", 10) || 1));
+
+/** The line a credit is for tells the brand and model. */
+const creditedSelect = {
+  invoiceItem: { select: { brand: true, model: true } },
+  purchaseItem: { select: { brand: true, model: true } },
+} as const;
+type Told = { brand: string | null; model: string | null } | null;
+const credited = <T extends { name: string }>({
+  invoiceItem,
+  purchaseItem,
+  ...i
+}: T & { invoiceItem: Told; purchaseItem: Told }) => {
+  const line = invoiceItem ?? purchaseItem;
+  return { ...i, name: shownName(i.name, line?.brand, line?.model) };
+};
 
 /** Its invoice has a Mushak 6.3, so it needs a Mushak 6.7, and there's none yet. */
 const vatNeeded = {
@@ -122,7 +138,7 @@ export async function listCreditNotes(params: {
         items: {
           orderBy: { position: "asc" },
           take: 2,
-          select: { name: true, quantity: true },
+          select: { name: true, quantity: true, ...creditedSelect },
         },
         _count: { select: { items: true, vatForms: { where: activeForm } } },
         invoice: {
@@ -150,6 +166,7 @@ export async function listCreditNotes(params: {
   return {
     rows: rows.map(({ invoice, purchase, ...r }) => ({
       ...r,
+      items: r.items.map(credited),
       total: Number(r.total),
       party: invoice
         ? nameOf(invoice.customer)
@@ -181,7 +198,7 @@ export async function getCreditNote(id: string) {
     where: { id },
     include: {
       createdBy: { select: { name: true } },
-      items: { orderBy: { position: "asc" } },
+      items: { orderBy: { position: "asc" }, include: creditedSelect },
       stockChanges: {
         select: { id: true, productId: true, quantity: true },
       },
@@ -229,7 +246,9 @@ export async function getCreditNote(id: string) {
     total: Number(n.total),
     createdAt: n.createdAt,
     createdBy: n.createdBy?.name ?? null,
-    items: n.items.map((i) => ({ ...i, amount: Number(i.amount) })),
+    items: n.items
+      .map(credited)
+      .map((i) => ({ ...i, amount: Number(i.amount) })),
     moved: n.stockChanges.reduce((m, c) => m + Math.abs(c.quantity), 0),
     source: { id: source.id, number: source.number },
     party,

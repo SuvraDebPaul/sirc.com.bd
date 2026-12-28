@@ -525,22 +525,6 @@ export function EmptyState({
   );
 }
 
-/** Table wrapper that scrolls sideways on small screens. */
-export function TableFrame({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        card,
-        "overflow-x-auto border-border/60 in-[.list-card]:rounded-none in-[.list-card]:border-t in-[.list-card]:shadow-none",
-      )}
-    >
-      <table className="w-full min-w-[44rem] max-sm:min-w-[54rem] text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_tbody_tr]:border-b [&_tbody_tr]:border-border/60 [&_tbody_tr]:transition-colors [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-[#faf8f8] [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted-foreground [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_thead]:border-b [&_thead]:border-border/60">
-        {children}
-      </table>
-    </div>
-  );
-}
-
 /** Before sending: names the lines that would print as made in Bangladesh by default. */
 export function OriginWarning({
   items,

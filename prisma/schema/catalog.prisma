@@ -128,8 +128,8 @@ model ProductImage {
 }
 
 /// Home-page hero slider: one slide per product group (e.g. "Digital multimeters") with a
-/// group photo and the models it covers. Max 9 slots (position 1–9, 0 = parked during a
-/// swap; enforced in SQL).
+/// group photo and the models it covers. Position counts from 1 (0 = parked during a swap);
+/// SiteSettings.heroSlidesMax says how many can be active.
 model HeroSlide {
   id          String             @id @default(uuid(7))
   position    Int                @unique

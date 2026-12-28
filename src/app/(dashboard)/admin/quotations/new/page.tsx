@@ -1,6 +1,6 @@
 // src/app/(dashboard)/admin/quotations/new/page.tsx
 // New quotation: blank, or started from a lead (?lead=), equipment in for
-// repair (?repair=) or a customer (?customer=).
+// repair (?repair=), a customer (?customer=) or a product (?product=).
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -31,8 +31,9 @@ async function NewQuotationView({ searchParams }: Props) {
   const lead = one(sp.lead);
   const customer = one(sp.customer);
   const repair = one(sp.repair);
+  const product = one(sp.product);
   const [initial, signers] = await Promise.all([
-    newQuotationValues({ lead, customer, repair }),
+    newQuotationValues({ lead, customer, repair, product }),
     quotationSigners(),
   ]);
   const back = initial.quoteRequestId
@@ -41,7 +42,9 @@ async function NewQuotationView({ searchParams }: Props) {
       ? { href: `/admin/repairs/${repair}`, label: "Repair job" }
       : customer
         ? { href: `/admin/customers/${customer}`, label: "Customer" }
-        : { href: "/admin/quotations", label: "Quotations" };
+        : product
+          ? { href: "/admin/products", label: "Products" }
+          : { href: "/admin/quotations", label: "Quotations" };
 
   return (
     <div className="mx-auto max-w-[88rem]">

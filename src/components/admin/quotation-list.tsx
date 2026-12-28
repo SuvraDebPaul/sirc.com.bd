@@ -1,5 +1,6 @@
 // src/components/admin/quotation-list.tsx
 // The cards and lines of the quotations page. They only draw what they're given.
+
 import { formatPhone, quotationMessage } from "@/lib/admin/format";
 import {
   quotationStage,
@@ -12,6 +13,7 @@ import {
   QUOTATION_RESULT_DAYS,
 } from "@/lib/admin/quotations";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownLine } from "@/lib/catalog/naming";
 import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { qtyShort } from "@/lib/quotations/text";
 import { plural, quotationReason, SOON } from "@/lib/todo/todo";
@@ -174,7 +176,9 @@ export function QuotationLines({
             about={
               q.items
                 .map((i) =>
-                  i.quantity ? `${qtyShort(i.quantity)} × ${i.name}` : i.name,
+                  i.quantity
+                    ? `${qtyShort(i.quantity)} × ${shownLine(i).name}`
+                    : shownLine(i).name,
                 )
                 .join(", ") + (more > 0 ? ` and ${more} more` : "")
             }

@@ -3,61 +3,53 @@
 import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { postGaps } from "@/lib/content/gaps";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 import type { ContentStatus } from "../../../generated/prisma/client";
 
-export const POST_STATUSES = ["PUBLISHED", "DRAFT"] as const;
-export const postStatusName: Record<ContentStatus, string> = {
-  PUBLISHED: "Published",
-  DRAFT: "Draft",
-};
-
-export async function listPosts({
-  status,
-  q,
-}: {
-  status?: ContentStatus;
-  q?: string;
-}) {
+/** Every article for the Blog page, newest first, with what each still lacks. */
+export async function listPosts() {
   const me = await requireStaff();
   await io();
-  const search = q?.trim();
-  const where = {
-    ...(status ? { status } : {}),
-    ...(search
-      ? {
-          OR: [
-            { title: { contains: search, mode: "insensitive" as const } },
-            { category: { contains: search, mode: "insensitive" as const } },
-            { tags: { has: search } },
-          ],
-        }
-      : {}),
-  };
-  const [rows, counts] = await Promise.all([
+  const [posts, texts] = await Promise.all([
     prisma.post.findMany({
-      where,
-      orderBy: [{ updatedAt: "desc" }],
+      orderBy: [
+        { publishedAt: { sort: "desc", nulls: "first" } },
+        { createdAt: "desc" },
+      ],
       select: {
         id: true,
         slug: true,
         title: true,
+        excerpt: true,
         category: true,
+        tags: true,
         status: true,
+        coverImage: true,
         publishedAt: true,
         updatedAt: true,
         readMinutes: true,
       },
     }),
-    prisma.post.groupBy({ by: ["status"], _count: { _all: true } }),
+    // Asked of the database, so the texts themselves aren't sent for a list
+    prisma.$queryRaw<{ id: string; text: boolean; links: boolean }[]>`
+      SELECT id, body::text ~ '"type": "(text|image)"' AS text,
+        body::text LIKE '%"/product/%' AS links
+      FROM posts`,
   ]);
+  const about = new Map(texts.map((t) => [t.id, t]));
   return {
     me,
-    rows,
-    counts: Object.fromEntries(
-      counts.map((c) => [c.status, c._count._all]),
-    ) as Partial<Record<ContentStatus, number>>,
+    rows: posts.map(({ excerpt, ...p }) => ({
+      ...p,
+      gaps: postGaps({
+        summary: excerpt,
+        text: about.get(p.id)?.text ?? false,
+        cover: p.coverImage,
+        productLinks: about.get(p.id)?.links,
+      }),
+    })),
   };
 }
 

@@ -70,7 +70,7 @@ export function RichTextEditor({
   getTicket?: () => Promise<UploadTicketFields | { error: string }>;
   /** Every photo uploaded here, so unused ones can be deleted again. */
   onUploaded?: (url: string) => void;
-  onChange?: () => void;
+  onChange?: (doc: RichDoc) => void;
 }) {
   const [json, setJson] = useState(() => JSON.stringify(initial));
   const editor = useEditor({
@@ -98,29 +98,35 @@ export function RichTextEditor({
       },
     },
     onUpdate: ({ editor }) => {
-      setJson(JSON.stringify(editor.getJSON()));
-      onChange?.();
+      const doc = editor.getJSON();
+      setJson(JSON.stringify(doc));
+      onChange?.(doc as RichDoc);
     },
   });
 
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border bg-background shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+        // Clipped, not hidden: the buttons stay in view while a long text scrolls
+        "overflow-clip rounded-xl border bg-background shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
         invalid && "border-destructive",
       )}
     >
       <input type="hidden" name={name} value={json} />
-      {editor ? (
-        <Toolbar
-          editor={editor}
-          getTicket={getTicket}
-          onUploaded={onUploaded}
-        />
-      ) : (
-        <div className="h-11 border-b bg-muted/40" />
-      )}
-      {editor ? <ImageDetails editor={editor} /> : null}
+      <div className="sticky top-16 z-10 bg-background lg:top-18">
+        {editor ? (
+          <>
+            <Toolbar
+              editor={editor}
+              getTicket={getTicket}
+              onUploaded={onUploaded}
+            />
+            <ImageDetails editor={editor} />
+          </>
+        ) : (
+          <div className="h-11 border-b bg-muted/40" />
+        )}
+      </div>
       <EditorContent editor={editor} />
     </div>
   );

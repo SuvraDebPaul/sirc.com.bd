@@ -10,22 +10,23 @@ import { requireStaff } from "@/lib/auth/session";
 export const metadata: Metadata = { title: "New industry" };
 
 export default function NewIndustryPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/industries/new"
-        back={{ href: "/admin/industries", label: "Industries" }}
-        title="New industry"
-      />
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewIndustryView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewIndustryView />
+    </Suspense>
   );
 }
 
 async function NewIndustryView() {
-  const me = await requireStaff();
-  const options = await industryFormOptions();
-  return <IndustryForm options={options} canDelete={me.role === "ADMIN"} />;
+  await requireStaff();
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/industries", label: "Industries" }}
+        title="New industry"
+      />
+      <IndustryForm options={await industryFormOptions()} />
+    </div>
+  );
 }

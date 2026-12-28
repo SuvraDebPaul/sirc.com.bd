@@ -3,6 +3,12 @@
 // checks the session itself.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
+import {
+  caps,
+  shownName,
+  shownProduct,
+  shownSelect,
+} from "@/lib/catalog/naming";
 import { serialList } from "@/lib/deliveries/form";
 import { prisma } from "@/lib/prisma";
 import {
@@ -153,8 +159,11 @@ export async function listStock(params: {
     const level = levelOf(levels, p.id);
     return {
       id: p.id,
-      name: p.name,
-      detail: [p.brand?.name, p.model && `Model ${p.model}`]
+      name: shownProduct(p),
+      detail: [
+        p.brand && caps(p.brand.name),
+        p.model && `Model ${caps(p.model)}`,
+      ]
         .filter(Boolean)
         .join(" · "),
       image: p.images[0]?.url ?? null,
@@ -244,7 +253,7 @@ export async function listStock(params: {
 const unitSelect = {
   id: true,
   serial: true,
-  product: { select: { id: true, name: true, warrantyMonths: true } },
+  product: { select: { id: true, ...shownSelect, warrantyMonths: true } },
   purchase: {
     select: {
       id: true,
@@ -293,7 +302,10 @@ function toUnit(u: UnitRow) {
   return {
     id: u.id as string | null,
     serial: u.serial,
-    product: { id: u.product.id as string | null, name: u.product.name },
+    product: {
+      id: u.product.id as string | null,
+      name: shownProduct(u.product),
+    },
     state,
     purchase: u.purchase,
     added: u.addedBy
@@ -335,7 +347,7 @@ async function findSerials(term: string): Promise<StockUnit[]> {
       select: {
         name: true,
         serials: true,
-        product: { select: { id: true, name: true, warrantyMonths: true } },
+        product: { select: { id: true, ...shownSelect, warrantyMonths: true } },
         delivery: { select: unitSelect.delivery.select },
       },
     }),
@@ -352,7 +364,10 @@ async function findSerials(term: string): Promise<StockUnit[]> {
       out.push({
         id: null,
         serial,
-        product: { id: l.product?.id ?? null, name: l.product?.name ?? l.name },
+        product: {
+          id: l.product?.id ?? null,
+          name: l.product ? shownProduct(l.product) : l.name,
+        },
         state: l.delivery.status === "DRAFT" ? "PICKED" : "OUT",
         purchase: null,
         added: null,
@@ -526,8 +541,11 @@ export async function getStockItem(id: string) {
   const unitCost = costs?.get(id);
   return {
     id: product.id,
-    name: product.name,
-    detail: [product.brand?.name, product.model && `Model ${product.model}`]
+    name: shownProduct(product),
+    detail: [
+      product.brand && caps(product.brand.name),
+      product.model && `Model ${caps(product.model)}`,
+    ]
       .filter(Boolean)
       .join(" · "),
     image: product.images[0]?.url ?? null,
@@ -647,6 +665,8 @@ export async function purchaseSerials(purchaseId: string) {
       orderBy: { position: "asc" },
       select: {
         name: true,
+        brand: true,
+        model: true,
         quantity: true,
         product: { select: { id: true, serialsSince: true } },
       },
@@ -688,7 +708,7 @@ export async function purchaseSerials(purchaseId: string) {
       Boolean(u.deliveryId || u.removedById);
     rows.set(id, {
       productId: id,
-      name: i.name,
+      name: shownName(i.name, i.brand, i.model),
       quantity: i.quantity,
       followed: Boolean(i.product.serialsSince),
       here: mine.filter((u) => !left(u)).map((u) => u.serial),
@@ -709,6 +729,8 @@ export async function challanSerials(deliveryId: string) {
       id: true,
       productId: true,
       name: true,
+      brand: true,
+      model: true,
       quantity: true,
       serials: true,
     },
@@ -719,7 +741,7 @@ export async function challanSerials(deliveryId: string) {
   );
   return items.map((i) => ({
     id: i.id,
-    name: i.name,
+    name: shownName(i.name, i.brand, i.model),
     quantity: i.quantity,
     serials: i.serials ?? "",
     stock: (i.productId && stock.get(i.productId)) || null,

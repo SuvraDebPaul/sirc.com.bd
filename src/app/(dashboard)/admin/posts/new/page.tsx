@@ -10,22 +10,23 @@ import { requireStaff } from "@/lib/auth/session";
 export const metadata: Metadata = { title: "New article" };
 
 export default function NewPostPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/posts/new"
-        back={{ href: "/admin/posts", label: "Blog" }}
-        title="New article"
-      />
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewPostView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewPostView />
+    </Suspense>
   );
 }
 
 async function NewPostView() {
-  const me = await requireStaff();
-  const categories = await postCategories();
-  return <PostForm categories={categories} canDelete={me.role === "ADMIN"} />;
+  await requireStaff();
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/posts", label: "Blog" }}
+        title="New article"
+      />
+      <PostForm categories={await postCategories()} />
+    </div>
+  );
 }

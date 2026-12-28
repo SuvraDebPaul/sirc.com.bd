@@ -1,18 +1,9 @@
 // src/components/admin/content-form-parts.tsx
-// Pieces shared by the article and solution forms: labelled field, the Status card with
-// Publish / Save draft / Unpublish, and the cover photo picker.
+// Pieces shared by the forms of the website's pages: labelled field, the cover photo picker,
+// unsaved changes and deleting.
 "use client";
 
-import {
-  Check,
-  ExternalLink,
-  ImagePlus,
-  Link2,
-  Loader2,
-  Trash2,
-  X,
-} from "lucide-react";
-import Link from "next/link";
+import { ImagePlus, Link2, Loader2, Trash2, X } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -27,32 +18,35 @@ import {
 } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
 import { Dialog } from "./dialog";
-import { btn, input, primary } from "./styles";
+import { btn, input } from "./styles";
 import { thumbUrl } from "./thumb";
 
 export type GetTicket = () => Promise<UploadTicketFields | { error: string }>;
-
-/** What the last save did, for the confirmation line. */
-export type SavedKind = "draft" | "published" | "unpublished" | "updated";
 
 export function Field({
   id,
   label,
   error,
   hint,
+  action,
   children,
 }: {
   id: string;
   label: string;
   error?: string;
   hint?: ReactNode;
+  /** At the end of the label's line, e.g. "New brand". */
+  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-1.5" data-invalid={error ? true : undefined}>
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={id} className="block text-sm font-medium">
+          {label}
+        </label>
+        {action}
+      </div>
       {children}
       {error ? (
         <p className="text-sm text-destructive">{error}</p>
@@ -63,111 +57,30 @@ export function Field({
   );
 }
 
-/** Publish / Save draft (drafts) or Save changes / Unpublish (published), plus the outcome. */
-export function StatusCard({
-  published,
-  pending,
-  error,
-  saved,
-  savedText,
-  created,
-  dirty,
-  viewHref,
-}: {
-  published: boolean;
-  pending: boolean;
-  error?: string;
-  saved?: SavedKind;
-  savedText: Record<SavedKind, string>;
-  /** Just created (shows a confirmation until something changes). */
-  created?: boolean;
-  dirty: boolean;
-  /** Public page, shown while published. */
-  viewHref?: string;
-}) {
-  const spinner = pending ? (
-    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-  ) : null;
-  const done = (text: string) => (
-    <output className="flex items-start gap-1.5 text-sm text-emerald-700">
-      <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      {text}
-    </output>
-  );
-  return (
-    <section className="space-y-3 admin-card p-5">
-      <div className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Status</h2>
-        <span
-          className={cn(
-            "rounded-full px-2.5 py-0.5 text-xs font-medium",
-            published
-              ? "bg-emerald-50 text-emerald-700"
-              : "bg-amber-50 text-amber-700",
-          )}
-        >
-          {published ? "Published" : "Draft"}
-        </span>
-      </div>
-      <button
-        type="submit"
-        name="intent"
-        value={published ? "save" : "publish"}
-        disabled={pending}
-        className={cn(primary, "w-full justify-center")}
-      >
-        {spinner}
-        {published ? "Save changes" : "Publish"}
-      </button>
-      <button
-        type="submit"
-        name="intent"
-        value={published ? "unpublish" : "save"}
-        disabled={pending}
-        className={cn(btn, "h-10 w-full justify-center")}
-      >
-        {published ? "Unpublish" : "Save draft"}
-      </button>
-      {error && !pending ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : saved && !pending ? (
-        done(savedText[saved])
-      ) : created && !dirty ? (
-        done(published ? savedText.published : savedText.draft)
-      ) : dirty ? (
-        <p className="text-xs text-amber-700">Unsaved changes</p>
-      ) : null}
-      {published && viewHref ? (
-        <Link
-          href={viewHref}
-          target="_blank"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-        >
-          <ExternalLink className="size-4" aria-hidden="true" />
-          View on the website
-        </Link>
-      ) : null}
-    </section>
-  );
-}
-
-/** Cover photo: upload, paste a link or remove. Value goes in the "coverImage" field. */
-export function CoverField({
-  value,
-  error,
-  hint,
-  getTicket,
-  onChange,
-  onUploaded,
-}: {
+type CoverProps = {
   value: string;
   error?: string;
   hint: string;
   getTicket: GetTicket;
   onChange: (url: string) => void;
   onUploaded: (url: string) => void;
+};
+
+/** Cover photo: upload, paste a link or remove. Value goes in the "coverImage" field. */
+export function CoverPhoto({
+  value,
+  error,
+  hint,
+  wide,
+  whole,
+  getTicket,
+  onChange,
+  onUploaded,
+}: CoverProps & {
+  /** The photo beside its buttons, for a section across the page. */
+  wide?: boolean;
+  /** Shown whole instead of filling the box, for instruments without a background. */
+  whole?: boolean;
 }) {
   const [link, setLink] = useState("");
   const [status, setStatus] = useState<string | null>(null);
@@ -206,94 +119,131 @@ export function CoverField({
   };
 
   return (
-    <section className="space-y-3 admin-card p-5">
-      <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
-        Cover photo (optional)
-      </h2>
+    <div
+      className={
+        wide
+          ? "grid gap-5 sm:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] sm:items-center"
+          : "space-y-3"
+      }
+    >
       <input type="hidden" name="coverImage" value={value} />
-      <div className="grid aspect-[16/9] place-items-center overflow-hidden rounded-lg border bg-muted/30">
+      <div
+        className={cn(
+          "grid place-items-center overflow-hidden rounded-lg border bg-muted/30",
+          whole ? "aspect-[3/2]" : "aspect-[16/9]",
+        )}
+      >
         {value && !broken ? (
           // biome-ignore lint/performance/noImgElement: admin preview of any image source
           <img
             src={thumbUrl(value, 640)}
-            alt="Cover preview"
+            alt=""
             onError={() => setBroken(true)}
-            className="size-full object-cover"
+            className={cn(
+              "size-full",
+              whole ? "object-contain p-3" : "object-cover",
+            )}
           />
         ) : (
           <span className="px-4 text-center text-xs text-muted-foreground">
-            {broken ? "This image can't be loaded." : "No cover photo"}
+            {broken ? "This image can't be loaded." : "No photo yet"}
           </span>
         )}
       </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/png,image/webp,image/avif,image/jpeg"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) upload(file);
-        }}
-      />
-      <span className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => fileRef.current?.click()}
-          className={cn(btn, "flex-1 justify-center")}
-        >
-          {busy ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <ImagePlus className="size-4" aria-hidden="true" />
-          )}
-          {value ? "Replace" : "Upload"}
-        </button>
-        {value ? (
-          <button type="button" onClick={() => use("")} className={btn}>
-            <X className="size-4" aria-hidden="true" />
-            Remove
-          </button>
-        ) : null}
-      </span>
-      <span className="flex gap-2">
+      <div className="space-y-3">
         <input
-          type="url"
-          aria-label="Cover photo link"
-          placeholder="…or paste a link (https://)"
-          value={link}
-          onChange={(e) => setLink(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              applyLink();
-            }
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/webp,image/avif,image/jpeg"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) upload(file);
           }}
-          className={cn(input, "h-9 min-w-0 flex-1")}
         />
-        <button
-          type="button"
-          disabled={!link.trim()}
-          onClick={applyLink}
-          className={btn}
-          aria-label="Use this link"
+        <span className="flex gap-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => fileRef.current?.click()}
+            className={cn(btn, !wide && "flex-1")}
+          >
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <ImagePlus className="size-4" aria-hidden="true" />
+            )}
+            {value ? "Replace" : "Upload"}
+          </button>
+          {value ? (
+            <button type="button" onClick={() => use("")} className={btn}>
+              <X className="size-4" aria-hidden="true" />
+              Remove
+            </button>
+          ) : null}
+        </span>
+        <span className="flex gap-2">
+          <input
+            type="url"
+            aria-label="Photo link"
+            placeholder="…or paste a link (https://)"
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                applyLink();
+              }
+            }}
+            className={cn(input, "h-9 min-w-0 flex-1")}
+          />
+          <button
+            type="button"
+            disabled={!link.trim()}
+            onClick={applyLink}
+            className={btn}
+            aria-label="Use this link"
+          >
+            <Link2 className="size-4" aria-hidden="true" />
+          </button>
+        </span>
+        <p
+          role={error ? "alert" : "status"}
+          className={cn(
+            "text-xs",
+            error ? "text-destructive" : "text-muted-foreground",
+          )}
         >
-          <Link2 className="size-4" aria-hidden="true" />
-        </button>
-      </span>
-      <p
-        role={error ? "alert" : "status"}
-        className={cn(
-          "text-xs",
-          error ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {error ?? status ?? hint}
-      </p>
-    </section>
+          {error ?? status ?? hint}
+        </p>
+      </div>
+    </div>
   );
+}
+
+/**
+ * Photos uploaded while the form was open: those that aren't in what was saved are deleted
+ * again. Returns what to call after each upload.
+ */
+export function useUploads(
+  state: { ok?: boolean },
+  used: string[],
+  discard: (urls: string[]) => Promise<void>,
+) {
+  const uploaded = useRef<string[]>([]);
+  const handled = useRef(state);
+  useEffect(() => {
+    if (handled.current === state) return;
+    handled.current = state;
+    if (!state.ok) return;
+    const unused = uploaded.current.filter((u) => !used.includes(u));
+    uploaded.current = [];
+    if (unused.length) void discard(unused);
+  }, [state, used, discard]);
+  return (url: string) => {
+    uploaded.current.push(url);
+  };
 }
 
 /** Keeps the browser from leaving with unsaved changes. */

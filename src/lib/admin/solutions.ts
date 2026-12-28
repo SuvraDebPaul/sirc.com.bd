@@ -3,54 +3,62 @@
 import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { solutionGaps } from "@/lib/content/gaps";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 import type { ContentStatus } from "../../../generated/prisma/client";
 
-export async function listSolutions({
-  status,
-  q,
-}: {
-  status?: ContentStatus;
-  q?: string;
-}) {
+/** Every solution area in the order of the menu, with what each still lacks. */
+export async function listSolutions() {
   const me = await requireStaff();
   await io();
-  const search = q?.trim();
-  const where = {
-    ...(status ? { status } : {}),
-    ...(search
-      ? {
-          OR: [
-            { name: { contains: search, mode: "insensitive" as const } },
-            { summary: { contains: search, mode: "insensitive" as const } },
-            { services: { has: search } },
-          ],
-        }
-      : {}),
-  };
-  const [rows, counts] = await Promise.all([
+  const [solutions, texts, posts] = await Promise.all([
     prisma.solution.findMany({
-      where,
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
         id: true,
         slug: true,
         name: true,
-        icon: true,
+        summary: true,
         status: true,
         services: true,
+        outcomes: true,
+        productCategories: true,
+        storyPost: true,
+        coverImage: true,
         updatedAt: true,
       },
     }),
-    prisma.solution.groupBy({ by: ["status"], _count: { _all: true } }),
+    // Asked of the database, so the texts themselves aren't sent for a list
+    prisma.$queryRaw<{ id: string; text: boolean }[]>`
+      SELECT id, intro::text ~ '"type": "(text|image)"' AS text FROM solutions`,
+    prisma.post.findMany({
+      where: { status: "PUBLISHED" },
+      select: { slug: true },
+    }),
   ]);
+  const written = new Set(texts.filter((t) => t.text).map((t) => t.id));
+  const guides = new Set(posts.map((p) => p.slug));
   return {
     me,
-    rows,
-    counts: Object.fromEntries(
-      counts.map((c) => [c.status, c._count._all]),
-    ) as Partial<Record<ContentStatus, number>>,
+    rows: solutions.map((s) => ({
+      id: s.id,
+      slug: s.slug,
+      name: s.name,
+      status: s.status,
+      services: s.services,
+      coverImage: s.coverImage,
+      updatedAt: s.updatedAt,
+      gaps: solutionGaps({
+        summary: s.summary,
+        text: written.has(s.id),
+        jobs: s.services.length,
+        outcomes: s.outcomes.length,
+        cover: s.coverImage,
+        instruments: s.productCategories.length,
+        guide: s.storyPost && guides.has(s.storyPost),
+      }),
+    })),
   };
 }
 

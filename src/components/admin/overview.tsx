@@ -11,7 +11,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { adminSection } from "@/config/admin-nav";
 import type { MoneyOverview } from "@/lib/admin/overview";
-import type { getCatalogueHealth, getOverview } from "@/lib/admin/queries";
+import type { getOverview } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatDay } from "@/lib/quotations/dates";
 import {
@@ -1032,82 +1032,6 @@ export function TopList({
         </p>
       )}
     </Card>
-  );
-}
-
-/* --------------------------------------------------------------- catalogue */
-
-/** At the top of the products page: how many are live, and what's missing. */
-export function Catalogue({
-  c,
-}: {
-  c: Awaited<ReturnType<typeof getCatalogueHealth>>;
-}) {
-  const gaps = [
-    {
-      label: "without photos",
-      n: c.noPhoto,
-      href: "/admin/products?need=photos",
-    },
-    {
-      label: "without a brand",
-      n: c.noBrand,
-      href: "/admin/products?need=brand",
-    },
-    {
-      label: "out of stock",
-      n: c.outOfStock,
-      href: "/admin/products?need=stock",
-    },
-    { label: "drafts", n: c.drafts, href: "/admin/products?status=DRAFT" },
-  ];
-  const share = c.total ? (c.published / c.total) * 100 : 0;
-  return (
-    <section
-      aria-label="Catalogue"
-      className={cn(
-        card,
-        "flex flex-col gap-x-8 gap-y-4 px-5 py-4 lg:flex-row lg:items-center",
-      )}
-    >
-      <div className="min-w-56 flex-1">
-        <p className="flex items-baseline justify-between gap-3 text-sm">
-          <span className="font-heading font-semibold">
-            Products on the website
-          </span>
-          <span className="text-muted-foreground tabular-nums">
-            <span className="font-semibold text-foreground">
-              {c.published.toLocaleString("en-US")}
-            </span>{" "}
-            of {c.total.toLocaleString("en-US")}
-          </span>
-        </p>
-        <span
-          aria-hidden="true"
-          className="mt-2 block h-2 overflow-hidden rounded-full bg-muted"
-        >
-          <span
-            className="block h-full rounded-full bg-emerald-600"
-            style={{ width: `${share}%` }}
-          />
-        </span>
-      </div>
-      <ul className="flex flex-wrap gap-2 text-sm">
-        {gaps.map((g) => (
-          <li key={g.label}>
-            <Link
-              href={g.href}
-              className="flex h-9 items-center gap-1.5 rounded-lg border px-3 text-muted-foreground outline-none transition-colors hover:border-foreground/20 hover:text-foreground focus-visible:ring-4 focus-visible:ring-primary/15"
-            >
-              <span className="font-semibold text-foreground tabular-nums">
-                {g.n.toLocaleString("en-US")}
-              </span>
-              {g.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

@@ -4,6 +4,7 @@
 import "server-only";
 import { siteConfig } from "@/config/site";
 import { formatPhone } from "@/lib/admin/format";
+import { shownLine, shownText } from "@/lib/catalog/naming";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
 import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
@@ -141,9 +142,14 @@ export async function loadQuotationDoc(
       address: q.address,
     },
     attention: q.attention,
-    subject: q.subject,
+    subject:
+      q.subject &&
+      shownText(
+        q.subject,
+        q.items.map((i) => shownLine(i).name),
+      ),
     requestRef: q.quoteRequest?.reference ?? null,
-    items: q.items.map((i) => ({
+    items: q.items.map(shownLine).map((i) => ({
       name: i.name,
       imageUrl: i.imageUrl,
       highlights: i.highlights,

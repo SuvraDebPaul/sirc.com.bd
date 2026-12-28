@@ -8,6 +8,9 @@ import { DropdownMenu as Menu } from "radix-ui";
 import { cn } from "@/lib/utils";
 import { btn } from "./styles";
 
+const entry =
+  "flex cursor-pointer items-center justify-between gap-4 rounded-lg px-2.5 py-2 outline-none select-none data-highlighted:bg-muted";
+
 export function FilterMenu({
   label,
   options,
@@ -15,7 +18,14 @@ export function FilterMenu({
   /** What it filters by, e.g. "Source". */
   label: string;
   /** The first one shows everything. */
-  options: { label: string; href: string; current: boolean }[];
+  options: {
+    label: string;
+    current: boolean;
+    /** The list as a page of its own… */
+    href?: string;
+    /** …or changed on the spot. */
+    onSelect?: () => void;
+  }[];
 }) {
   const at = options.findIndex((o) => o.current);
   return (
@@ -23,7 +33,7 @@ export function FilterMenu({
       <Menu.Trigger
         className={cn(
           btn,
-          "h-10 shrink-0 shadow-none",
+          "relative h-10 shrink-0 shadow-none",
           at > 0 && "border-primary/40 bg-primary/[0.05] text-primary",
         )}
       >
@@ -44,20 +54,31 @@ export function FilterMenu({
           collisionPadding={12}
           className="z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-48 overflow-y-auto rounded-xl border bg-background p-1.5 text-sm shadow-xl outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-top-1"
         >
-          {options.map((o) => (
-            <Menu.Item key={o.label} asChild>
-              <Link
-                href={o.href}
-                aria-current={o.current ? "page" : undefined}
-                className="flex cursor-pointer items-center justify-between gap-4 rounded-lg px-2.5 py-2 outline-none select-none data-highlighted:bg-muted"
-              >
+          {options.map((o) => {
+            const inside = (
+              <>
                 {o.label}
                 {o.current ? (
                   <Check className="size-4 text-primary" aria-hidden="true" />
                 ) : null}
-              </Link>
-            </Menu.Item>
-          ))}
+              </>
+            );
+            return o.href ? (
+              <Menu.Item key={o.label} asChild>
+                <Link
+                  href={o.href}
+                  aria-current={o.current ? "page" : undefined}
+                  className={entry}
+                >
+                  {inside}
+                </Link>
+              </Menu.Item>
+            ) : (
+              <Menu.Item key={o.label} onSelect={o.onSelect} className={entry}>
+                {inside}
+              </Menu.Item>
+            );
+          })}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

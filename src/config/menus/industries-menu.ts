@@ -96,19 +96,26 @@ export function solutionLinksFor(
   });
 }
 
-/** The menu card; one pointing at an unpublished solution area falls back to the general card. */
+/** The menu card; the general one when the page it leads to isn't on the website now. */
 export function industryHighlight(
   industry: IndustrySummary,
+  catalog: CatalogMenuItem[],
   solutions: { slug: string }[],
 ): MenuFeature {
   const h = industry.highlight;
   if (!h) return fallbackFeatures.highlight;
-  if (h.href.startsWith("/solutions/")) {
-    const slug = h.href.slice("/solutions/".length).split(/[#?]/)[0];
-    if (!solutions.some((s) => s.slug === slug))
-      return fallbackFeatures.highlight;
-  }
-  return h;
+  const [, kind, slug, sub] = h.href.split(/[#?]/)[0].split("/");
+  const there =
+    kind === "solutions"
+      ? solutions.some((s) => s.slug === slug)
+      : kind === "category"
+        ? catalog.some(
+            (c) =>
+              c.slug === slug &&
+              (!sub || c.subcategories.some((s) => s.slug === sub)),
+          )
+        : true;
+  return there ? h : fallbackFeatures.highlight;
 }
 
 export function buildIndustriesMenu(
@@ -134,7 +141,7 @@ export function buildIndustriesMenu(
           ? { title: "Related solutions", links: chips }
           : undefined,
         featured: {
-          highlight: industryHighlight(i, solutions),
+          highlight: industryHighlight(i, catalog, solutions),
           story: i.story ?? fallbackFeatures.story,
         },
         footer: {

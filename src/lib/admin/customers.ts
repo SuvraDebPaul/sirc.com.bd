@@ -4,6 +4,7 @@ import "server-only";
 import { io } from "next/cache";
 import { cache } from "react";
 import { requireStaff } from "@/lib/auth/session";
+import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
 import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
 import { invoiceDue } from "@/lib/invoices/terms";
@@ -237,7 +238,14 @@ export async function listCustomers(params: {
           orderBy: { createdAt: "desc" },
           take: 1,
           select: {
-            items: { take: 2, select: { productName: true, quantity: true } },
+            items: {
+              take: 2,
+              select: {
+                productName: true,
+                ...shownItemSelect,
+                quantity: true,
+              },
+            },
             _count: { select: { items: true } },
           },
         },
@@ -246,7 +254,14 @@ export async function listCustomers(params: {
           orderBy: { createdAt: "desc" },
           take: 1,
           select: {
-            items: { take: 2, select: { productName: true, quantity: true } },
+            items: {
+              take: 2,
+              select: {
+                productName: true,
+                ...shownItemSelect,
+                quantity: true,
+              },
+            },
             _count: { select: { items: true } },
           },
         },
@@ -291,7 +306,7 @@ export async function listCustomers(params: {
               ordered: orders.length > 0,
               what:
                 latest.items
-                  .map((i) => `${i.quantity} × ${i.productName}`)
+                  .map((i) => `${i.quantity} × ${shownItem(i)}`)
                   .join(", ") + (more > 0 ? ` and ${more} more` : ""),
             }
           : null,
@@ -422,7 +437,10 @@ export async function getCustomer(id: string) {
           reference: true,
           status: true,
           createdAt: true,
-          items: { select: { productName: true }, take: 1 },
+          items: {
+            select: { productName: true, ...shownItemSelect },
+            take: 1,
+          },
           _count: { select: { items: true } },
         },
       },
@@ -473,6 +491,8 @@ export async function getCustomer(id: string) {
           id: true,
           number: true,
           productName: true,
+          brand: true,
+          model: true,
           endDate: true,
           voidedAt: true,
         },

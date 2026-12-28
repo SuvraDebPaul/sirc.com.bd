@@ -2,6 +2,7 @@
 "use server";
 
 import { z } from "zod";
+import { shownProduct, shownSelect } from "@/lib/catalog/naming";
 import { linkCustomer } from "@/lib/customers";
 import {
   emailField,
@@ -126,13 +127,19 @@ export async function submitQuote(
   const found = lines.length
     ? await prisma.product.findMany({
         where: { slug: { in: lines.map((l) => l.slug) }, status: "ACTIVE" },
-        select: { id: true, slug: true, name: true },
+        select: { id: true, slug: true, ...shownSelect },
       })
     : [];
   const items = lines.flatMap((l) => {
     const p = found.find((f) => f.slug === l.slug);
     return p
-      ? [{ productId: p.id, productName: p.name, quantity: l.quantity }]
+      ? [
+          {
+            productId: p.id,
+            productName: shownProduct(p),
+            quantity: l.quantity,
+          },
+        ]
       : [];
   });
 

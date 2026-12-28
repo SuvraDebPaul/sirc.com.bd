@@ -7,6 +7,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
 import { optionalText } from "@/lib/forms/fields";
 import { isUniqueClash } from "@/lib/forms/request-info";
 import {
@@ -563,7 +564,7 @@ export async function searchOrdersToBuy(q: string): Promise<OrderToBuy[]> {
       name: true,
       company: true,
       quotation: { select: { customerPo: { select: { number: true } } } },
-      items: { select: { productName: true } },
+      items: { select: { productName: true, ...shownItemSelect } },
     },
   });
   return rows.map((o) => ({
@@ -571,10 +572,7 @@ export async function searchOrdersToBuy(q: string): Promise<OrderToBuy[]> {
     label: orderLabel(o),
     detail: [
       o.quotation?.customerPo ? `PO ${o.quotation.customerPo.number}` : null,
-      o.items
-        .slice(0, 3)
-        .map((i) => i.productName)
-        .join(", "),
+      o.items.slice(0, 3).map(shownItem).join(", "),
     ]
       .filter(Boolean)
       .join(" · "),

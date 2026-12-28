@@ -1,230 +1,192 @@
 // src/components/admin/gallery-form.tsx
-// Add or edit a gallery album (/gallery#slug and the Resources menu). "Save draft" keeps it
-// off the website; "Publish" puts it on (it needs at least one photo); "Unpublish" takes it
-// down. Only admins see Delete.
+// Add or edit a photo album: its place on the Gallery page (/gallery#slug) and in the
+// Resources menu. The first photo is the cover.
 "use client";
 
-import { Trash2 } from "lucide-react";
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
-import { toSlug } from "@/config/site";
+import { useState, useTransition } from "react";
+import { MAX_ALBUM_PHOTOS } from "@/config/gallery";
 import type { AlbumForEdit } from "@/lib/admin/gallery";
 import {
-  type AlbumFormState,
-  deleteAlbum,
   discardAlbumImages,
   getAlbumImageTicket,
   saveAlbum,
 } from "@/lib/admin/gallery-actions";
-import { cn } from "@/lib/utils";
+import { albumGaps } from "@/lib/content/gaps";
+import { uploadToCloudinary } from "@/lib/images/upload-client";
 import {
-  DeleteDialog,
-  Field,
-  type SavedKind,
-  StatusCard,
-  useLeaveWarning,
-} from "./content-form-parts";
-import { PhotosField } from "./photos-field";
-import { input } from "./styles";
-
-const savedText: Record<SavedKind, string> = {
-  draft: "Draft saved. It isn't on the website yet.",
-  published: "Published. It's in the gallery and the Resources menu now.",
-  unpublished: "Unpublished. It's no longer on the website.",
-  updated: "Saved. The website shows the changes now.",
-};
+  AddressField,
+  ContentForm,
+  NameSection,
+  useContentForm,
+} from "./content-form";
+import { type GridPhoto, movedTo, PhotoGrid, photoProblem } from "./photo-grid";
+import { FormSection } from "./purchase-parts";
 
 export function GalleryForm({
   album,
-  canDelete,
-  created,
 }: {
-  /** Omit to add a new album. */
+  /** Leave out to add one. */
   album?: AlbumForEdit;
-  canDelete: boolean;
-  /** Just created (shows a confirmation). */
-  created?: boolean;
 }) {
-  const uid = useId();
-  const id = (n: string) => `${uid}-${n}`;
-  const [state, formAction, pending] = useActionState<AlbumFormState, FormData>(
-    saveAlbum,
-    {},
+  // A photo is in an album once, so its link tells them apart
+  const [photos, setPhotos] = useState<GridPhoto[]>(
+    () =>
+      album?.photos.map((p) => ({ key: p.url, url: p.url, text: p.caption })) ??
+      [],
   );
-  const errors = state.fieldErrors ?? {};
-  const published = album?.status === "PUBLISHED";
+  const c = useContentForm({
+    page: album,
+    start: { name: album?.title, summary: album?.summary },
+    photos: photos.map((p) => p.url),
+    save: saveAlbum,
+    discard: discardAlbumImages,
+    ticket: getAlbumImageTicket,
+  });
+  const [progress, setProgress] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const [uploading, start] = useTransition();
+  const captions = photos.filter((p) => p.text.trim()).length;
 
-  // Web address follows the title until it's edited by hand
-  const [title, setTitle] = useState(album?.title ?? "");
-  const [slug, setSlug] = useState(album?.slug ?? "");
-  const slugTouched = useRef(Boolean(album));
-  const [summary, setSummary] = useState(album?.summary ?? "");
-  const [dirty, setDirty] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const change = (fn: (photos: GridPhoto[]) => GridPhoto[]) => {
+    setPhotos(fn);
+    c.touch();
+  };
+  const add = (url: string) =>
+    change((all) =>
+      all.length >= MAX_ALBUM_PHOTOS || all.some((p) => p.url === url)
+        ? all
+        : [...all, { key: url, url, text: "" }],
+    );
 
-  // Photos uploaded in this session: the ones not kept after saving are deleted again
-  const uploaded = useRef<string[]>([]);
-  const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (!state.ok || !formRef.current) return;
-    setDirty(false);
-    if (state.slug) setSlug(state.slug);
-    const field = formRef.current.elements.namedItem("photos");
-    let kept: string[] = [];
-    try {
-      kept = (
-        JSON.parse(field instanceof HTMLInputElement ? field.value : "[]") as {
-          url: string;
-        }[]
-      ).map((p) => p.url);
-    } catch {
-      return; // keep everything
-    }
-    const unused = uploaded.current.filter((u) => !kept.includes(u));
-    uploaded.current = [];
-    if (unused.length) void discardAlbumImages(unused);
-  }, [state]);
-
-  useLeaveWarning(dirty);
-  const touch = () => setDirty(true);
+  const upload = (files: File[]) =>
+    start(async () => {
+      setProblem("");
+      const queue = files.slice(0, MAX_ALBUM_PHOTOS - photos.length);
+      // One that fails doesn't keep the others out
+      const failed: string[] = [];
+      for (const [n, file] of queue.entries()) {
+        const label =
+          queue.length > 1
+            ? `Uploading ${n + 1} of ${queue.length}`
+            : "Uploading";
+        setProgress(`${label}… 0%`);
+        try {
+          const wrong = photoProblem(file);
+          if (wrong) throw new Error(wrong);
+          const ticket = await c.getTicket();
+          if ("error" in ticket) throw new Error(ticket.error);
+          const { secure_url: url } = await uploadToCloudinary(
+            file,
+            ticket,
+            (p) => setProgress(`${label}… ${p}%`),
+          );
+          c.uploaded(url);
+          add(url);
+        } catch (e) {
+          failed.push(
+            `${file.name}: ${e instanceof Error ? e.message : "didn't upload"}.`,
+          );
+        }
+      }
+      if (files.length > queue.length)
+        failed.push(
+          `${files.length - queue.length} left out: an album holds ${MAX_ALBUM_PHOTOS} photos.`,
+        );
+      setProblem(failed.join(" "));
+      setProgress(null);
+    });
 
   return (
-    <form
-      ref={formRef}
-      noValidate
-      onChange={touch}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const submitter = (e.nativeEvent as SubmitEvent).submitter;
-        const data = new FormData(
-          e.currentTarget,
-          submitter instanceof HTMLButtonElement ? submitter : null,
-        );
-        startTransition(() => formAction(data));
-      }}
-      className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]"
+    <ContentForm
+      c={c}
+      label="Album"
+      fresh="New album"
+      rows={[
+        { label: "Photos", value: photos.length || "None" },
+        {
+          label: "With a caption",
+          value: photos.length ? `${captions} of ${photos.length}` : "None",
+        },
+      ]}
+      gaps={albumGaps({ summary: c.summary, photos: photos.length, captions })}
     >
-      {album ? <input type="hidden" name="id" value={album.id} /> : null}
+      <NameSection
+        c={c}
+        title="Album"
+        name={{ field: "title", label: "Title", max: 60 }}
+        summary={{
+          field: "summary",
+          max: 240,
+          hint: "One or two sentences under the title on the Gallery page.",
+        }}
+      />
 
-      <div className="min-w-0 space-y-5 admin-card p-5 sm:p-6">
-        <Field id={id("title")} label="Album title" error={errors.title}>
-          <input
-            id={id("title")}
-            name="title"
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              if (!slugTouched.current) setSlug(toSlug(e.target.value));
-            }}
-            maxLength={60}
-            autoComplete="off"
-            aria-invalid={Boolean(errors.title)}
-            className={cn(input, "h-11 text-base font-medium")}
-          />
-        </Field>
-        <Field
-          id={id("slug")}
-          label="Link name"
-          error={errors.slug}
-          hint={<>/gallery#{slug || "…"}</>}
+      <div
+        id={c.id("photos")}
+        data-invalid={c.errors.photos ? true : undefined}
+      >
+        <FormSection
+          title="Photos"
+          description="In this order on the website. The first one is the cover in the Resources menu."
+          actions={
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {photos.length} of {MAX_ALBUM_PHOTOS}
+            </span>
+          }
         >
           <input
-            id={id("slug")}
-            name="slug"
-            value={slug}
-            onChange={(e) => {
-              slugTouched.current = true;
-              setSlug(e.target.value);
+            type="hidden"
+            name="photos"
+            value={JSON.stringify(
+              photos.map((p) => ({ url: p.url, caption: p.text })),
+            )}
+          />
+          <PhotoGrid
+            wide
+            photos={photos}
+            max={MAX_ALBUM_PHOTOS}
+            words={{
+              first: "Cover",
+              makeFirst: "Make cover",
+              text: "caption",
+              placeholder: "Caption, e.g. Oil test at a substation",
+              remove: "Remove photo",
             }}
-            maxLength={60}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={Boolean(errors.slug)}
-            className={input}
+            textMax={160}
+            busy={uploading}
+            progress={progress}
+            error={problem || c.errors.photos}
+            hint="Landscape photos look best. A photo you remove is deleted when you save."
+            linkedNote="can disappear there"
+            onFiles={upload}
+            onLink={(url, done) => {
+              if (!/^https:\/\/\S+$/.test(url)) {
+                setProblem("Use a secure link starting with https://");
+                return;
+              }
+              setProblem("");
+              add(url);
+              done();
+            }}
+            onMove={(from, to) => change((all) => movedTo(all, from, to))}
+            onText={(key, text) =>
+              change((all) =>
+                all.map((p) => (p.key === key ? { ...p, text } : p)),
+              )
+            }
+            onRemove={(i) => change((all) => all.filter((_, n) => n !== i))}
           />
-        </Field>
-        <Field
-          id={id("summary")}
-          label="Description"
-          error={errors.summary}
-          hint={`Optional, one or two sentences under the album title. ${summary.length}/240`}
-        >
-          <textarea
-            id={id("summary")}
-            name="summary"
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-            rows={2}
-            maxLength={240}
-            className={cn(input, "h-auto resize-y py-2 leading-relaxed")}
-          />
-        </Field>
-        <PhotosField
-          name="photos"
-          initial={album?.photos ?? []}
-          getTicket={() => getAlbumImageTicket(slug || title || "draft")}
-          onUploaded={(url) => uploaded.current.push(url)}
-          onChange={touch}
-          error={errors.photos}
-        />
+        </FormSection>
       </div>
 
-      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-        <StatusCard
-          published={published}
-          pending={pending}
-          error={state.error}
-          saved={state.saved}
-          savedText={savedText}
-          created={created}
-          dirty={dirty}
-          viewHref={album ? `/gallery#${album.slug}` : undefined}
+      <FormSection title="On the website">
+        <AddressField
+          c={c}
+          base="/gallery#"
+          max={60}
+          warning="Changing it breaks links people have shared."
         />
-        {album ? (
-          <p className="px-1 text-xs text-muted-foreground">
-            Last saved{" "}
-            {album.updatedAt.toLocaleString("en-GB", {
-              dateStyle: "medium",
-              timeStyle: "short",
-              timeZone: "Asia/Dhaka",
-            })}
-            . Removed photos are deleted when you save.
-          </p>
-        ) : null}
-        {album && canDelete ? (
-          <button
-            type="button"
-            onClick={() => setConfirmDelete(true)}
-            className="inline-flex items-center gap-1.5 px-1 text-sm font-medium text-destructive hover:underline"
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-            Delete album
-          </button>
-        ) : null}
-      </aside>
-
-      {confirmDelete && album ? (
-        <DeleteDialog
-          title="Delete album"
-          onDelete={() => deleteAlbum(album.id)}
-          onClose={() => setConfirmDelete(false)}
-        >
-          <p className="text-sm">
-            This permanently deletes <strong>{album.title}</strong> and its{" "}
-            {album.photos.length} photo{album.photos.length === 1 ? "" : "s"}.
-            This can&apos;t be undone.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            To take it off the website but keep it, use Unpublish instead.
-          </p>
-        </DeleteDialog>
-      ) : null}
-    </form>
+      </FormSection>
+    </ContentForm>
   );
 }

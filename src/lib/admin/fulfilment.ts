@@ -4,6 +4,7 @@
 //   something dispatched or delivered → Shipped; every unit delivered → Delivered.
 // Cancelled orders are left alone. Orders without challans keep their manual status.
 import "server-only";
+import { shownName } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import { goesBack, repairStage } from "@/lib/repairs/repairs";
 import type { Prisma } from "../../../generated/prisma/client";
@@ -131,14 +132,18 @@ export async function orderLines(
     return mine.map((j) => toRepairPiece(j, excludeDeliveryId));
   };
   const lines = order.items.map((i) => {
-    const qi = quoted.findIndex((q) => q.name === i.productName);
+    const qi = quoted.findIndex(
+      (q) => q.name.toLowerCase() === i.productName.toLowerCase(),
+    );
     const q = qi >= 0 ? quoted.splice(qi, 1)[0] : null;
+    const model = q?.model || i.product?.model || "";
+    const brand = q?.brand || i.product?.brand?.name || "";
     return {
       orderItemId: i.id,
       productId: i.productId,
-      name: i.productName,
-      model: q?.model || i.product?.model || "",
-      brand: q?.brand || i.product?.brand?.name || "",
+      name: shownName(i.productName, brand, model),
+      model,
+      brand,
       unit: q?.unit || "pcs",
       // As quoted (staff may have trimmed the list), else the catalogue's
       inTheBox: q ? (q.inTheBox ?? "") : (i.product?.includes ?? []).join("\n"),

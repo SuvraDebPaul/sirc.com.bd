@@ -1,6 +1,7 @@
 // src/lib/warranty/document.ts
 // Everything a warranty certificate shows, for the on-screen page and the PDF.
 import "server-only";
+import { shownGear } from "@/lib/catalog/naming";
 import { poSelect } from "@/lib/customer-po/po";
 import { serialList } from "@/lib/deliveries/form";
 import { type DocHouse, documentHouse } from "@/lib/documents/house";
@@ -59,7 +60,7 @@ export async function loadWarrantyDocs(
     }),
     documentHouse(),
   ]);
-  return rows.map((w) => ({
+  return rows.map(shownGear).map((w) => ({
     id: w.id,
     number: w.number,
     kind: w.kind,

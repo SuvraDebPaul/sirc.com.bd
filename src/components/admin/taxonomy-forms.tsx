@@ -1,5 +1,5 @@
 // src/components/admin/taxonomy-forms.tsx
-// Category, sub-category and brand dialogs, used on their own pages and from the product
+// Category, subcategory and brand dialogs, used on their own pages and from the product
 // form ("New category" / "New brand"), plus the delete confirmation.
 "use client";
 
@@ -12,7 +12,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  type ReactNode,
   startTransition,
   useActionState,
   useEffect,
@@ -34,46 +33,22 @@ import {
   type TaxonomyFormState,
   type TaxonomyItem,
 } from "@/lib/admin/taxonomy-actions";
+import { splitDescription } from "@/lib/catalog/copy";
+import { plural } from "@/lib/catalog/format";
+import { caps } from "@/lib/catalog/naming";
 import {
   MAX_UPLOAD_BYTES,
   uploadToCloudinary,
 } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
+import { Field } from "./content-form-parts";
 import { Dialog } from "./dialog";
 import { IconPicker } from "./icon-picker";
-import { btn, danger, input, primary } from "./styles";
+import { area, btn, danger, input, primary } from "./styles";
 import { thumbUrl } from "./thumb";
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
-
-function Field({
-  id,
-  label,
-  error,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium">
-        {label}
-      </label>
-      {children}
-      {error ? (
-        <p className="text-sm text-destructive">{error}</p>
-      ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-    </div>
-  );
-}
+/** Under the web address of something that's already on the website. */
+const KEEP_ADDRESS = "Best left alone: links to the old address stop working.";
 
 /** Name plus a web address that follows the name until it's edited by hand. */
 function useNameAndSlug(initial?: { name: string; slug: string }) {
@@ -162,7 +137,7 @@ function VisibleToggle({ defaultChecked }: { defaultChecked: boolean }) {
       <span>
         <span className="block font-medium">Show on the website</span>
         <span className="text-muted-foreground">
-          Untick to hide it from menus and filters without deleting anything.
+          Untick to hide it from the menus and filters. Nothing is deleted.
         </span>
       </span>
     </label>
@@ -191,9 +166,9 @@ export function CategoryDialog({
 }: {
   /** Omit to add one. */
   category?: CategoryValues;
-  /** Top-level categories a sub-category can go into. */
+  /** Main categories a subcategory can go into. */
   parents: { id: string; name: string }[];
-  /** For a new one: start inside this category (a sub-category). */
+  /** For a new one: start inside this category (a subcategory). */
   parentId?: string | null;
   onClose: () => void;
   onSaved: (item: TaxonomyItem) => void;
@@ -204,10 +179,19 @@ export function CategoryDialog({
   const startParent = category ? category.parentId : (parentId ?? null);
   const parentName = parents.find((p) => p.id === startParent)?.name;
   const [parent, setParent] = useState(startParent ?? "");
+  // Kept together, the introduction first (see splitDescription)
+  const [about, setAbout] = useState(() => {
+    const { intro, guide } = splitDescription(category?.description);
+    return { intro, guide: guide.join("\n\n") };
+  });
+  const description = [about.intro.replace(/\n\s*\n/g, "\n"), about.guide]
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join("\n\n");
   const title = category
-    ? `Edit ${category.parentId ? "sub-category" : "category"}`
+    ? `Edit ${category.parentId ? "subcategory" : "category"}`
     : startParent
-      ? "New sub-category"
+      ? "New subcategory"
       : "New category";
 
   return (
@@ -236,7 +220,11 @@ export function CategoryDialog({
           id={`${uid}-slug`}
           label="Web address"
           error={errors.slug}
-          hint={`/category/${startParent ? "…/" : ""}${f.slug || "…"}`}
+          hint={
+            category
+              ? KEEP_ADDRESS
+              : `sirc.com.bd/category/${parent ? "…/" : ""}${f.slug || "…"}`
+          }
         >
           <input
             id={`${uid}-slug`}
@@ -256,8 +244,10 @@ export function CategoryDialog({
           error={errors.parentId}
           hint={
             category?.hasChildren
-              ? "It has sub-categories, so it stays top-level."
-              : "Leave as top-level, or pick a category to make this a sub-category."
+              ? "It has subcategories, so it stays a main category."
+              : parent
+                ? "It's a subcategory of this one."
+                : "Pick a category to make this one of its subcategories."
           }
         >
           <select
@@ -269,7 +259,7 @@ export function CategoryDialog({
             aria-invalid={Boolean(errors.parentId)}
             className={input}
           >
-            <option value="">Nothing (top-level category)</option>
+            <option value="">Nothing: it's a main category</option>
             {parents
               .filter((p) => p.id !== category?.id)
               .map((p) => (
@@ -284,24 +274,43 @@ export function CategoryDialog({
             label={`${uid}-icon`}
             initial={categoryIconName(f.slug, category?.icon)}
             error={errors.icon}
-            hint="Shown in the menus and on the category page. Auto keeps the built-in icon, or a generic box for new categories."
+            hint="Shown in the website's menus and on the category's page."
           />
         )}
-        <Field
-          id={`${uid}-description`}
-          label="Description (optional)"
-          error={errors.description}
-          hint="First paragraph: one or two sentences for the top of the page and search engines. After an empty line you can add a buying guide, shown under the products; start a line with ## for a heading (main categories only)."
-        >
-          <textarea
-            id={`${uid}-description`}
-            name="description"
-            defaultValue={category?.description ?? ""}
-            rows={6}
-            maxLength={3000}
-            className={cn(input, "h-auto resize-y py-2 leading-relaxed")}
-          />
-        </Field>
+        <input type="hidden" name="description" value={description} />
+        {parent ? null : (
+          <>
+            <Field
+              id={`${uid}-intro`}
+              label="Introduction"
+              error={errors.description}
+              hint="One or two sentences for the top of its page and for Google. Left empty, the website makes one from the products."
+            >
+              <textarea
+                id={`${uid}-intro`}
+                value={about.intro}
+                onChange={(e) => setAbout({ ...about, intro: e.target.value })}
+                rows={3}
+                maxLength={500}
+                className={area}
+              />
+            </Field>
+            <Field
+              id={`${uid}-guide`}
+              label="Buying guide (optional)"
+              hint="Shown under the products. Leave an empty line between paragraphs; start a line with ## for a heading."
+            >
+              <textarea
+                id={`${uid}-guide`}
+                value={about.guide}
+                onChange={(e) => setAbout({ ...about, guide: e.target.value })}
+                rows={5}
+                maxLength={2450}
+                className={area}
+              />
+            </Field>
+          </>
+        )}
         <VisibleToggle defaultChecked={category?.isActive ?? true} />
         <Actions
           pending={pending}
@@ -356,7 +365,16 @@ export function BrandDialog({
     <Dialog title={brand ? "Edit brand" : "New brand"} onClose={cancel}>
       <form noValidate onSubmit={onSubmit} className="space-y-4">
         {brand ? <input type="hidden" name="id" value={brand.id} /> : null}
-        <Field id={`${uid}-name`} label="Name" error={errors.name}>
+        <Field
+          id={`${uid}-name`}
+          label="Name"
+          error={errors.name}
+          hint={
+            caps(f.name) === f.name
+              ? undefined
+              : `In product names it shows as ${caps(f.name)}.`
+          }
+        >
           <input
             id={`${uid}-name`}
             name="name"
@@ -372,7 +390,7 @@ export function BrandDialog({
           id={`${uid}-slug`}
           label="Web address"
           error={errors.slug}
-          hint={`/brand/${f.slug || "…"}`}
+          hint={brand ? KEEP_ADDRESS : `sirc.com.bd/brand/${f.slug || "…"}`}
         >
           <input
             id={`${uid}-slug`}
@@ -574,14 +592,17 @@ export function DeleteDialog({
   item,
   products,
   subcategories = 0,
+  stocked,
   slides,
   onClose,
   onDeleted,
 }: {
-  kind: "category" | "sub-category" | "brand";
+  kind: "category" | "subcategory" | "brand";
   item: { id: string; name: string };
   products: number;
   subcategories?: number;
+  /** Its products with stock records: while there are any, it can't be deleted. */
+  stocked: number;
   slides: number;
   onClose: () => void;
   onDeleted: (message: string) => void;
@@ -609,10 +630,29 @@ export function DeleteDialog({
 
   const takes = [
     subcategories
-      ? plural(subcategories, "sub-category", "sub-categories")
+      ? plural(subcategories, "subcategory", "subcategories")
       : null,
     products ? plural(products, "product") : null,
   ].filter(Boolean);
+
+  if (stocked)
+    return (
+      <Dialog title={`${item.name} can't be deleted`} onClose={onClose}>
+        <div className="space-y-4 text-sm">
+          <p>
+            Deleting it would delete its products too, and{" "}
+            <strong>{plural(stocked, "product")}</strong>{" "}
+            {stocked === 1 ? "has" : "have"} stock records. Hide it from the
+            website instead: nothing is lost, and you can show it again later.
+          </p>
+          <div className="flex justify-end border-t pt-4">
+            <button type="button" onClick={onClose} className={primary}>
+              Close
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
 
   return (
     <Dialog title={`Delete ${kind}`} onClose={onClose}>

@@ -1,83 +1,81 @@
 // src/app/(dashboard)/admin/legal/page.tsx
-import { ArrowRight, ScrollText } from "lucide-react";
+import { ExternalLink, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import {
+  LineGap,
+  LineGroup,
+  ListLine,
+  lineAction,
+} from "@/components/admin/list-line";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader } from "@/components/admin/ui";
-import { listLegalPages } from "@/lib/admin/legal";
+import { policyWords } from "@/components/admin/page-words";
+import { ListCard } from "@/components/admin/ui";
+import { listPolicies } from "@/lib/admin/legal";
+import { formatDay } from "@/lib/quotations/dates";
 
 export const metadata: Metadata = { title: "Policies" };
 
-export default function LegalAdminPage() {
+export default function PoliciesPage() {
+  // The session (admins only) is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/legal"
-        title="Policies"
-        description="Privacy, terms and returns, linked at the bottom of every page. Have changes checked before you save: they go live straight away."
-      />
-      {/* The session (admins only) is read inside <Suspense> */}
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <LegalList />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton />}>
+      <PoliciesView />
+    </Suspense>
   );
 }
 
-async function LegalList() {
-  const pages = await listLegalPages();
+async function PoliciesView() {
+  const policies = await listPolicies();
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {pages.map((p) => (
-        <li key={p.slug}>
-          <Link
-            href={`/admin/legal/${p.slug}`}
-            className="group flex h-full flex-col admin-card p-5 transition-colors hover:bg-[#fcfafa]"
-          >
-            <span className="flex items-start justify-between gap-3">
-              <ScrollText
-                className="size-5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-              {p.updatedAt ? (
-                <span className="rounded-full bg-emerald-600/10 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                  Published
-                </span>
-              ) : (
-                <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                  Not written yet
-                </span>
-              )}
-            </span>
-            <span className="mt-4 block font-heading text-base font-semibold group-hover:text-primary">
-              {p.title}
-            </span>
-            {p.summary ? (
-              <span className="mt-1 block flex-1 text-sm leading-relaxed text-muted-foreground">
-                {p.summary}
-              </span>
-            ) : (
-              <span className="flex-1" />
-            )}
-            <span className="mt-5 flex items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-              <span>
-                /{p.slug}
-                {p.updatedAt
-                  ? ` · updated ${p.updatedAt.toLocaleDateString("en-GB", { dateStyle: "medium", timeZone: "Asia/Dhaka" })}`
-                  : ""}
-              </span>
-              <span className="inline-flex items-center gap-1 font-medium text-foreground group-hover:text-primary">
-                Edit
-                <ArrowRight
-                  className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </span>
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Policies</h1>
+      <ListCard>
+        <div className="@container">
+          <LineGroup title="At the bottom of every page of the website">
+            {policies.map((p) => {
+              const admin = `/admin/legal/${p.slug}`;
+              return (
+                <ListLine
+                  key={p.slug}
+                  href={admin}
+                  title={p.title}
+                  label={p.day ? policyWords.on : policyWords.off}
+                  tone={p.day ? "green" : "amber"}
+                  detail={p.summary}
+                  amount={p.minutes ? `${p.minutes} min read` : null}
+                  when={p.day ? `Changed ${formatDay(p.day)}` : null}
+                >
+                  {p.day ? (
+                    <a
+                      href={`/${p.slug}`}
+                      target="_blank"
+                      rel="noopener"
+                      className={lineAction}
+                      title={policyWords.see}
+                      aria-label={`${policyWords.see}: ${p.title}`}
+                    >
+                      <ExternalLink className="size-4" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <LineGap />
+                  )}
+                  <Link
+                    href={admin}
+                    className={lineAction}
+                    title="Edit"
+                    aria-label={`Edit ${p.title}`}
+                  >
+                    <Pencil className="size-4" aria-hidden="true" />
+                  </Link>
+                </ListLine>
+              );
+            })}
+          </LineGroup>
+        </div>
+      </ListCard>
+    </div>
   );
 }

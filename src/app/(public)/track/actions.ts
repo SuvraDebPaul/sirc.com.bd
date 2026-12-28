@@ -1,6 +1,7 @@
 // src/app/(public)/track/actions.ts
 "use server";
 
+import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
 
@@ -50,7 +51,14 @@ export async function trackOrder(
       district: true,
       total: true,
       deliveryFee: true,
-      items: { select: { productName: true, quantity: true, lineTotal: true } },
+      items: {
+        select: {
+          productName: true,
+          ...shownItemSelect,
+          quantity: true,
+          lineTotal: true,
+        },
+      },
     },
   });
   if (!order) {
@@ -74,7 +82,7 @@ export async function trackOrder(
       total: order.total,
       deliveryFee: order.deliveryFee,
       items: order.items.map((i) => ({
-        name: i.productName,
+        name: shownItem(i),
         quantity: i.quantity,
         lineTotal: i.lineTotal,
       })),

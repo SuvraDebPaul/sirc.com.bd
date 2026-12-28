@@ -9,7 +9,20 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { toSlug } from "@/config/site";
 import { releaseContentImages } from "@/lib/admin/content-images";
+import {
+  type ContentFormState,
+  changedSince,
+  coverImageField,
+  fieldErrorsOf,
+  intentField,
+  nextStatus,
+  SLUG,
+  savedKindOf,
+  singleFields,
+  TO_FIX,
+} from "@/lib/admin/content-schema";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { blockers, postGaps } from "@/lib/content/gaps";
 import {
   imagesOf,
   isEmptyDoc,
@@ -24,19 +37,6 @@ import {
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
-
-export type PostFormState = {
-  ok?: boolean;
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  /** What the last save did, for the confirmation line. */
-  saved?: "draft" | "published" | "unpublished" | "updated";
-  savedAt?: string;
-  /** The web address as stored, so the form shows exactly what was saved. */
-  slug?: string;
-};
-
-const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const schema = z.object({
   id: z.string().optional(),
@@ -74,20 +74,14 @@ const schema = z.object({
       (tags) => tags.every((t) => t.length <= 30),
       "Keep each tag under 30 characters",
     ),
-  coverImage: z
-    .string()
-    .trim()
-    .max(500)
-    .refine(
-      (v) => !v || /^https:\/\/\S+$/.test(v),
-      "Use a secure link starting with https://",
-    ),
+  coverImage: coverImageField,
   publishedAt: z
     .string()
     .trim()
     .refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), "Pick a date"),
   body: z.string().max(500_000, "The article is too long to save"),
-  intent: z.enum(["save", "publish", "unpublish"]).default("save"),
+  intent: intentField,
+  updatedAt: z.string().optional(),
 });
 
 /** The folder a post's photos go in: sirc/blog/{post}. */
@@ -125,19 +119,13 @@ function refreshBlog(slugs: string[]) {
 }
 
 export async function savePost(
-  _prev: PostFormState,
+  _prev: ContentFormState,
   formData: FormData,
-): Promise<PostFormState> {
+): Promise<ContentFormState> {
   const staff = await requireStaff();
-  const parsed = schema.safeParse(
-    Object.fromEntries([...formData.entries()].map(([k, v]) => [k, String(v)])),
-  );
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues)
-      fieldErrors[String(issue.path[0] ?? "form")] ??= issue.message;
-    return { error: "Please fix the highlighted fields.", fieldErrors };
-  }
+  const parsed = schema.safeParse(singleFields(formData, []));
+  if (!parsed.success)
+    return { error: TO_FIX, fieldErrors: fieldErrorsOf(parsed.error) };
   const v = parsed.data;
   const id = v.id || undefined;
 
@@ -152,6 +140,7 @@ export async function savePost(
   const slug = v.slug ? toSlug(v.slug) : toSlug(v.title);
   if (!SLUG.test(slug))
     return {
+      error: TO_FIX,
       fieldErrors: {
         slug: "Use letters, numbers and dashes, e.g. choosing-a-multimeter",
       },
@@ -166,30 +155,30 @@ export async function savePost(
           publishedAt: true,
           coverImage: true,
           body: true,
+          updatedAt: true,
         },
       })
     : null;
   if (id && !before) return { error: "This article no longer exists." };
+  const changed = before && changedSince(v.updatedAt, before.updatedAt);
+  if (changed) return { error: changed };
 
-  const status =
-    v.intent === "publish"
-      ? "PUBLISHED"
-      : v.intent === "unpublish"
-        ? "DRAFT"
-        : (before?.status ?? "DRAFT");
+  const status = nextStatus(v.intent, before?.status);
 
   // A published article needs everything a reader sees
-  if (status === "PUBLISHED") {
-    const missing: Record<string, string> = {};
-    if (v.excerpt.length < 20)
-      missing.excerpt = "Write a one or two sentence summary (20+ characters)";
-    if (isEmptyDoc(body)) missing.body = "Write the article before publishing";
-    if (Object.keys(missing).length)
-      return {
-        error: "Add the missing parts before publishing.",
-        fieldErrors: missing,
-      };
-  }
+  const missing = blockers(
+    postGaps({
+      summary: v.excerpt,
+      text: !isEmptyDoc(body),
+      cover: v.coverImage,
+      productLinks: true,
+    }),
+  );
+  if (status === "PUBLISHED" && Object.keys(missing).length)
+    return {
+      error: "Add the missing parts before publishing.",
+      fieldErrors: missing,
+    };
 
   const taken = await prisma.post.findFirst({
     where: { slug, ...(id ? { NOT: { id } } : {}) },
@@ -197,6 +186,7 @@ export async function savePost(
   });
   if (taken)
     return {
+      error: TO_FIX,
       fieldErrors: { slug: "Another article already uses this web address" },
     };
 
@@ -222,10 +212,14 @@ export async function savePost(
   } as const;
 
   const saved = id
-    ? await prisma.post.update({ where: { id }, data, select: { id: true } })
+    ? await prisma.post.update({
+        where: { id },
+        data,
+        select: { id: true, updatedAt: true },
+      })
     : await prisma.post.create({
         data: { ...data, createdById: staff.id },
-        select: { id: true },
+        select: { id: true, updatedAt: true },
       });
 
   // Photos taken out of the article (or a replaced cover) are deleted
@@ -249,20 +243,51 @@ export async function savePost(
   if (!id) redirect(`/admin/posts/${saved.id}?created=1`);
   return {
     ok: true,
-    saved:
-      v.intent === "publish"
-        ? "published"
-        : v.intent === "unpublish"
-          ? "unpublished"
-          : status === "PUBLISHED"
-            ? "updated"
-            : "draft",
-    savedAt: new Date().toISOString(),
+    saved: savedKindOf(v.intent, status),
     slug,
+    updatedAt: saved.updatedAt.toISOString(),
   };
 }
 
-export async function deletePost(id: string): Promise<{ error?: string }> {
+/** Puts an article on the website or takes it off, from the list. */
+export async function showPost(
+  id: string,
+  on: boolean,
+): Promise<{ error?: string }> {
+  const staff = await requireStaff();
+  const post = await prisma.post.findUnique({
+    where: { id },
+    select: { slug: true, excerpt: true, body: true, publishedAt: true },
+  });
+  if (!post) return { error: "This article no longer exists." };
+  const [first] = Object.values(
+    blockers(
+      postGaps({
+        summary: post.excerpt,
+        text: !isEmptyDoc(sanitizeDoc(post.body)),
+        cover: true,
+        productLinks: true,
+      }),
+    ),
+  );
+  if (on && first) return { error: `${first}.` };
+  await prisma.post.update({
+    where: { id },
+    data: {
+      status: on ? "PUBLISHED" : "DRAFT",
+      ...(on ? { publishedAt: post.publishedAt ?? new Date() } : {}),
+      updatedById: staff.id,
+    },
+  });
+  refreshBlog([post.slug]);
+  return {};
+}
+
+/** Deletes an article. Goes back to the list, unless it was deleted from there (`stay`). */
+export async function deletePost(
+  id: string,
+  stay = false,
+): Promise<{ error?: string }> {
   await requireAdmin();
   const post = await prisma.post.findUnique({
     where: { id },
@@ -275,5 +300,6 @@ export async function deletePost(id: string): Promise<{ error?: string }> {
     ...(post.coverImage ? [post.coverImage] : []),
   ]);
   refreshBlog([post.slug]);
+  if (stay) return {};
   redirect("/admin/posts?deleted=1");
 }

@@ -36,6 +36,7 @@ export function FormLayout({
   problem,
   pending,
   dirty,
+  saved,
   disabled,
 }: {
   /** The sections. */
@@ -55,6 +56,8 @@ export function FormLayout({
   problem?: string | null;
   pending: boolean;
   dirty: boolean;
+  /** Just saved, for forms that stay open afterwards; or what that did. */
+  saved?: boolean | string;
   disabled?: boolean;
 }) {
   const shown = (rows ?? []).filter((r): r is SummaryRow => Boolean(r));
@@ -130,6 +133,10 @@ export function FormLayout({
             <p className="text-center text-xs text-foreground/65">
               Not saved yet
             </p>
+          ) : saved && !pending && !error ? (
+            <output className="text-center text-xs font-medium">
+              {saved === true ? "Saved" : saved}
+            </output>
           ) : null}
         </div>
       </aside>
@@ -150,7 +157,13 @@ export function FormLayout({
               <>
                 <p className="truncate font-semibold tabular-nums">{figure}</p>
                 <p className="text-xs text-muted-foreground">
-                  {dirty ? "Not saved yet" : label}
+                  {dirty
+                    ? "Not saved yet"
+                    : saved && !pending
+                      ? saved === true
+                        ? "Saved"
+                        : saved
+                      : label}
                 </p>
               </>
             )}
@@ -162,6 +175,44 @@ export function FormLayout({
     </div>
   );
 }
+
+/** Brings a part of the form into view, with the cursor in it when it's a box. */
+function goTo(id: string) {
+  const el = document.getElementById(id);
+  el?.scrollIntoView({ block: "center" });
+  if (el?.matches("input, select, textarea, [contenteditable]"))
+    el.focus({ preventScroll: true });
+}
+
+/** For the card: what isn't filled in yet, each leading to its place in the form. */
+export const StillMissing = ({
+  gaps,
+  id,
+}: {
+  gaps: { label: string; field: string }[];
+  /** The id of a field's box. */
+  id: (field: string) => string;
+}) =>
+  gaps.length ? (
+    <>
+      <p>Still missing</p>
+      <ul className="flex flex-wrap gap-1.5">
+        {gaps.map((g) => (
+          <li key={g.label}>
+            <button
+              type="button"
+              onClick={() => goTo(id(g.field))}
+              className="rounded-full bg-white/10 px-2.5 py-1 text-[13px] text-foreground outline-none transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {g.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  ) : (
+    "Everything is filled in."
+  );
 
 /** A number the system gives: shown, not typed. */
 export const GivenField = ({
@@ -186,7 +237,7 @@ export function useFirstError(state: { fieldErrors?: object }) {
     if (!state.fieldErrors) return;
     const box =
       form.current?.querySelector<HTMLElement>(
-        "[aria-invalid=true], [data-invalid] :is(input, select, textarea)",
+        "[aria-invalid=true], [data-invalid] :is(input:not([type=hidden], [hidden]), select, textarea)",
       ) ?? form.current?.querySelector<HTMLElement>("[data-invalid]");
     box?.scrollIntoView({ block: "center" });
     box?.focus({ preventScroll: true });

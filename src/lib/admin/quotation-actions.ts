@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { deliveryAreas, districts } from "@/config/commerce";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { shownName, shownProduct } from "@/lib/catalog/naming";
 import { linkCustomer } from "@/lib/customers";
 import { newReference, optionalText } from "@/lib/forms/fields";
 import { isUniqueClash } from "@/lib/forms/request-info";
@@ -45,6 +46,7 @@ import { formatPhone } from "./format";
 import { leadStatusName, quotationEditable } from "./labels";
 import { nextDocumentNumber } from "./numbering";
 import { type PoData, poNumberTaken, readPoForm } from "./po-input";
+import { keepOnProducts } from "./product-keep";
 import { productTextWhere } from "./product-search";
 import { linkRepairsToQuotation } from "./repairs";
 import { inTurn, refuse } from "./turns";
@@ -116,7 +118,7 @@ export async function searchProductsForQuote(
   } as const;
   const hit = (r: Prisma.ProductGetPayload<{ select: typeof select }>) => ({
     id: r.id,
-    name: r.name,
+    name: shownProduct(r),
     price: r.price,
     sku: r.sku,
     ...productLineFields(r),
@@ -161,7 +163,7 @@ export async function productForQuote(
   return p
     ? {
         id: p.id,
-        name: p.name,
+        name: shownProduct(p),
         price: p.price,
         sku: p.sku,
         ...productLineFields(p),
@@ -250,6 +252,7 @@ export async function saveQuotation(
     const current = await prisma.quotation.findUnique({
       where: { id: v.id },
       select: {
+        number: true,
         status: true,
         total: true,
         orderId: true,
@@ -294,6 +297,7 @@ export async function saveQuotation(
           ? "Changed after sending: the customer's link shows the new version"
           : "Edited the draft",
     );
+    await keepOnProducts(v.lines, staff.id, `quotation ${current.number}`);
     redirect(`/admin/quotations/${v.id}?saved=1`);
   }
 
@@ -335,6 +339,7 @@ export async function saveQuotation(
         `Quotation ${created.number} prepared`,
       );
       await linkRepairsToQuotation(v.repairIds, created);
+      await keepOnProducts(v.lines, staff.id, `quotation ${created.number}`);
       if (quoteRequestId)
         await logActivity(
           "LEAD",
@@ -608,7 +613,7 @@ export async function convertQuotationToOrder(
             items: {
               create: q.items.map((i) => ({
                 productId: i.productId,
-                productName: i.name,
+                productName: shownName(i.name, i.brand, i.model),
                 unitPrice: i.unitPrice,
                 quantity: i.quantity,
                 lineTotal: i.lineTotal,

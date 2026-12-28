@@ -1,55 +1,48 @@
 // src/lib/admin/legal-actions.ts
-// Saves a policy page (/privacy, /terms, /returns). Admins only.
+// Saves a policy (/privacy, /terms, /returns). Admins only; it's on the website right away.
 "use server";
 
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
-import { fieldErrorsOf } from "@/lib/admin/content-schema";
-import { isLegalSlug } from "@/lib/admin/legal";
+import {
+  type ContentFormState,
+  changedSince,
+  fieldErrorsOf,
+  singleFields,
+  TO_FIX,
+} from "@/lib/admin/content-schema";
+import { isLegalSlug, policyVersion } from "@/lib/admin/legal";
 import { requireAdmin } from "@/lib/auth/session";
+import { blockers, policyGaps } from "@/lib/content/gaps";
 import { isEmptyDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
 
-export type LegalFormState = {
-  ok?: boolean;
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  savedAt?: string;
-};
-
 const schema = z.object({
-  slug: z.string(),
+  /** Which one: its web address. */
+  id: z.string(),
   title: z
     .string()
     .trim()
     .min(3, "Give the page a title")
     .max(80, "Keep the title under 80 characters"),
-  summary: z
-    .string()
-    .trim()
-    .min(20, "Write a one-sentence summary (20+ characters)")
-    .max(240, "Keep the summary under 240 characters"),
+  summary: z.string().trim().max(240, "Keep the summary under 240 characters"),
   body: z.string().max(400_000, "The text is too long to save"),
-  /** "on" moves the "Last updated" date to today; off for small fixes. */
-  bumpDate: z.string().optional(),
+  /** "keep" leaves the date that customers see, for small corrections. */
+  date: z.enum(["today", "keep"]).default("today"),
+  updatedAt: z.string().optional(),
 });
 
-export async function saveLegalPage(
-  _prev: LegalFormState,
+export async function savePolicy(
+  _prev: ContentFormState,
   formData: FormData,
-): Promise<LegalFormState> {
+): Promise<ContentFormState> {
   const admin = await requireAdmin();
-  const parsed = schema.safeParse(
-    Object.fromEntries([...formData.entries()].map(([k, v]) => [k, String(v)])),
-  );
+  const parsed = schema.safeParse(singleFields(formData, []));
   if (!parsed.success)
-    return {
-      error: "Please fix the highlighted fields.",
-      fieldErrors: fieldErrorsOf(parsed.error),
-    };
+    return { error: TO_FIX, fieldErrors: fieldErrorsOf(parsed.error) };
   const v = parsed.data;
-  if (!isLegalSlug(v.slug)) return { error: "Unknown policy page." };
+  if (!isLegalSlug(v.id)) return { error: "This policy doesn't exist." };
 
   let raw: unknown;
   try {
@@ -58,28 +51,34 @@ export async function saveLegalPage(
     return { error: "The text couldn't be read. Please try again." };
   }
   const body = sanitizeDoc(raw);
-  if (isEmptyDoc(body))
-    return { fieldErrors: { body: "The policy text can't be empty" } };
+  const missing = blockers(
+    policyGaps({ summary: v.summary, text: !isEmptyDoc(body) }),
+  );
+  if (Object.keys(missing).length)
+    return { error: TO_FIX, fieldErrors: missing };
 
-  const before = await prisma.legalPage.findUnique({
-    where: { slug: v.slug },
-    select: { updatedAt: true },
-  });
+  const before = await prisma.legalPage.findUnique({ where: { slug: v.id } });
+  const changed = changedSince(v.updatedAt, policyVersion(before));
+  if (changed) return { error: changed };
+
   const data = {
     title: v.title,
     summary: v.summary,
     body: body as unknown as Prisma.InputJsonObject,
     updatedById: admin.id,
-    // Small fixes keep the date visitors see
-    ...(v.bumpDate !== "on" && before ? { updatedAt: before.updatedAt } : {}),
+    updatedAt: v.date === "keep" && before ? before.updatedAt : new Date(),
   };
-  await prisma.legalPage.upsert({
-    where: { slug: v.slug },
+  const saved = await prisma.legalPage.upsert({
+    where: { slug: v.id },
     update: data,
-    create: { slug: v.slug, ...data },
+    create: { slug: v.id, ...data },
   });
 
-  updateTag(`legal:${v.slug}`);
+  updateTag(`legal:${v.id}`);
   refresh();
-  return { ok: true, savedAt: new Date().toISOString() };
+  return {
+    ok: true,
+    saved: before ? "updated" : "published",
+    updatedAt: policyVersion(saved),
+  };
 }

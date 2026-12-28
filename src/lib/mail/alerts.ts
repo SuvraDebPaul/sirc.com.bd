@@ -11,6 +11,7 @@ import { deliveryAreaLabel, orderStatusLabel } from "@/config/commerce";
 import { siteConfig } from "@/config/site";
 import { formatPhone } from "@/lib/admin/format";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
 import { type InvoiceDoc, invoiceFileName } from "@/lib/invoices/document";
 import { prisma } from "@/lib/prisma";
 import { formatDay } from "@/lib/quotations/dates";
@@ -48,7 +49,7 @@ async function staffRecipients() {
 /* ---------------------------------------------------------------- orders */
 
 const orderInclude = {
-  items: { orderBy: { id: "asc" as const } },
+  items: { orderBy: { id: "asc" as const }, include: shownItemSelect },
 } as const;
 
 function orderTotals(o: {
@@ -115,7 +116,7 @@ export async function alertNewOrder(orderId: string) {
       ]),
       itemsTable(
         o.items.map((i) => ({
-          name: `${i.quantity} × ${i.productName}`,
+          name: `${i.quantity} × ${shownItem(i)}`,
           detail: i.sku ? `SKU ${i.sku}` : null,
           amount: formatPrice(i.lineTotal),
         })),
@@ -132,7 +133,7 @@ export async function alertNewOrder(orderId: string) {
     text: textLines([
       `New order ${o.number}`,
       `${o.name}${o.company ? `, ${o.company}` : ""} · ${formatPhone(o.phone)}`,
-      ...o.items.map((i) => `${i.quantity} × ${i.productName}`),
+      ...o.items.map((i) => `${i.quantity} × ${shownItem(i)}`),
       `Total ${formatPrice(o.total)}`,
       link,
     ]),
@@ -156,7 +157,7 @@ export async function emailOrderReceived(orderId: string) {
       ),
       itemsTable(
         o.items.map((i) => ({
-          name: `${i.quantity} × ${i.productName}`,
+          name: `${i.quantity} × ${shownItem(i)}`,
           amount: formatPrice(i.lineTotal),
         })),
         orderTotals(o),
@@ -182,7 +183,7 @@ export async function emailOrderReceived(orderId: string) {
     text: textLines([
       `Thank you for your order ${o.number}.`,
       "We'll call you to confirm it before we send it out.",
-      ...o.items.map((i) => `${i.quantity} × ${i.productName}`),
+      ...o.items.map((i) => `${i.quantity} × ${shownItem(i)}`),
       `Total ${formatPrice(o.total)} (cash on delivery)`,
       `Track it: ${track}`,
     ]),
@@ -256,7 +257,7 @@ export async function emailOrderStatus(orderId: string) {
 /* ---------------------------------------------------------- quote requests */
 
 const leadInclude = {
-  items: { orderBy: { id: "asc" as const } },
+  items: { orderBy: { id: "asc" as const }, include: shownItemSelect },
 } as const;
 
 export async function alertNewLead(leadId: string) {
@@ -273,7 +274,7 @@ export async function alertNewLead(leadId: string) {
   const link = absoluteUrl(`/admin/leads/${r.id}`);
   const what =
     r.items.length === 1
-      ? r.items[0].productName
+      ? shownItem(r.items[0])
       : r.items.length
         ? `${r.items.length} products`
         : (r.service ?? r.categorySlug ?? "a general enquiry");
@@ -302,7 +303,7 @@ export async function alertNewLead(leadId: string) {
         r.items.length
           ? itemsTable(
               r.items.map((i) => ({
-                name: i.productName,
+                name: shownItem(i),
                 amount: `× ${i.quantity}`,
               })),
             )
@@ -313,7 +314,7 @@ export async function alertNewLead(leadId: string) {
     text: textLines([
       `New lead ${r.reference}`,
       `${r.name}${r.company ? `, ${r.company}` : ""} · ${formatPhone(r.phone)}`,
-      ...r.items.map((i) => `${i.quantity} × ${i.productName}`),
+      ...r.items.map((i) => `${i.quantity} × ${shownItem(i)}`),
       r.message,
       link,
     ]),
@@ -344,7 +345,7 @@ export async function emailLeadReceived(leadId: string) {
         r.items.length
           ? itemsTable(
               r.items.map((i) => ({
-                name: i.productName,
+                name: shownItem(i),
                 amount: `× ${i.quantity}`,
               })),
             )
@@ -357,7 +358,7 @@ export async function emailLeadReceived(leadId: string) {
     text: textLines([
       `We've received your quotation request ${r.reference}.`,
       "Our sales team will get back to you with prices, availability and delivery time.",
-      ...r.items.map((i) => `${i.quantity} × ${i.productName}`),
+      ...r.items.map((i) => `${i.quantity} × ${shownItem(i)}`),
       `Call or WhatsApp ${settings.contact.phoneDisplay}.`,
     ]),
   });

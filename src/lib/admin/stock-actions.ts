@@ -6,6 +6,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { shownProduct, shownSelect } from "@/lib/catalog/naming";
 import { serialList } from "@/lib/deliveries/form";
 import { optionalText } from "@/lib/forms/fields";
 import { isUniqueClash } from "@/lib/forms/request-info";
@@ -74,7 +75,7 @@ export async function saveStockChange(
   if (v.reason !== "COUNT" && !v.units) return fail("units", "Enter how many");
   const product = await prisma.product.findUnique({
     where: { id: v.productId },
-    select: { id: true, name: true, serialsSince: true },
+    select: { id: true, ...shownSelect, serialsSince: true },
   });
   if (!product) return { error: "This product no longer exists." };
   try {
@@ -83,7 +84,7 @@ export async function saveStockChange(
         changeStock(tx, {
           product: {
             id: product.id,
-            name: product.name,
+            name: shownProduct(product),
             serials: Boolean(product.serialsSince),
           },
           reason: v.reason,

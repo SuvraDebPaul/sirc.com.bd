@@ -1,9 +1,11 @@
 // src/components/admin/invoice-list.tsx
 // The cards and lines of the invoices page. They only draw what they're given.
+
 import { formatPhone, invoiceMessage } from "@/lib/admin/format";
 import type { getInvoiceFigures, listInvoices } from "@/lib/admin/invoices";
 import { invoiceStatusName, statusTone } from "@/lib/admin/labels";
 import { formatPrice } from "@/lib/catalog/format";
+import { shownLine } from "@/lib/catalog/naming";
 import { daysBetween, invoiceDue } from "@/lib/invoices/terms";
 import { dayOf, formatDay } from "@/lib/quotations/dates";
 import { qtyShort } from "@/lib/quotations/text";
@@ -163,7 +165,7 @@ export function InvoiceLines({
               .join(" · ")}
             about={
               i.items
-                .map((l) => `${qtyShort(l.quantity)} × ${l.name}`)
+                .map((l) => `${qtyShort(l.quantity)} × ${shownLine(l).name}`)
                 .join(", ") + (more > 0 ? ` and ${more} more` : "")
             }
             note={

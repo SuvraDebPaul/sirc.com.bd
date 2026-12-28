@@ -12,11 +12,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { clearList, useHydrated, useList } from "@/lib/cart/store";
 import { plural } from "@/lib/catalog/format";
+import { shownName } from "@/lib/catalog/naming";
 import { QuoteForm } from "../request-quote/quote-form";
 
 export function QuoteListView() {
   const hydrated = useHydrated();
-  const items = useList("quote");
+  // Added before names were shown this way
+  const items = useList("quote").map((i) => ({
+    ...i,
+    name: shownName(i.name, i.brand),
+  }));
   // After sending, the list is cleared but the form stays to show the reference
   const [sent, setSent] = useState(false);
   // Clear only after `sent` is committed, so the form is never swapped for the empty state

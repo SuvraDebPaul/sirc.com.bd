@@ -5,6 +5,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
+import { dhakaToday } from "@/lib/quotations/dates";
 
 export const LEGAL_SLUGS = ["privacy", "terms", "returns"] as const;
 export type LegalSlug = (typeof LEGAL_SLUGS)[number];
@@ -30,6 +31,6 @@ export async function getLegalDoc(slug: LegalSlug): Promise<LegalDoc | null> {
     title: d.title,
     summary: d.summary,
     body: sanitizeDoc(d.body),
-    updated: d.updatedAt.toISOString().slice(0, 10),
+    updated: dhakaToday(d.updatedAt),
   };
 }

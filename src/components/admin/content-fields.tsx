@@ -1,6 +1,5 @@
 // src/components/admin/content-fields.tsx
-// Form fields for back-office content: a repeatable title + text list (steps, questions,
-// cards) and a list of checkboxes (categories, solution areas, services).
+// A repeatable list of a title and a text, for the settings of the About page.
 "use client";
 
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
@@ -157,66 +156,3 @@ export function PairsField({
 
 const iconBtn =
   "grid size-7 place-items-center rounded-md border bg-background text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-30";
-
-export type CheckboxOption = {
-  value: string;
-  label: string;
-  /** Shown indented under the option above (sub-categories). */
-  indent?: boolean;
-};
-
-/** Ticked values are posted as repeated `name` fields. */
-export function CheckboxList({
-  name,
-  legend,
-  options,
-  initial,
-  hint,
-  tall,
-}: {
-  name: string;
-  legend: string;
-  options: CheckboxOption[];
-  initial: string[];
-  hint?: string;
-  /** Room for long lists (categories with sub-categories). */
-  tall?: boolean;
-}) {
-  return (
-    <fieldset className="space-y-1.5">
-      <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
-      <div
-        className={cn(
-          "space-y-0.5 overflow-y-auto rounded-lg border p-2",
-          tall ? "max-h-80" : "max-h-48",
-        )}
-      >
-        {options.length ? (
-          options.map((o) => (
-            <label
-              key={o.value}
-              className={cn(
-                "flex cursor-pointer items-start gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-muted",
-                o.indent ? "ml-5 text-muted-foreground" : "font-medium",
-              )}
-            >
-              <input
-                type="checkbox"
-                name={name}
-                value={o.value}
-                defaultChecked={initial.includes(o.value)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
-              />
-              {o.label}
-            </label>
-          ))
-        ) : (
-          <p className="px-1.5 py-1 text-sm text-muted-foreground">
-            Nothing to choose yet.
-          </p>
-        )}
-      </div>
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-    </fieldset>
-  );
-}

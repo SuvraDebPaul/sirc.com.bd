@@ -1,5 +1,5 @@
 // prisma/seed-featured.ts
-// Seeds the home-page hero slider (hero_slides, max 9 slots), one model per slide.
+// Seeds the home-page hero slider (hero_slides), one model per slide.
 //
 // SUPERSEDED: manage the slider in the back office at /admin/featured. Re-running this
 // script overwrites slots 1-5 and any edits made there. Kept only for a fresh database.
@@ -270,8 +270,6 @@ async function ensureProduct(slide: Slide) {
 }
 
 async function main() {
-  if (slides.length > 9)
-    throw new Error("The hero slider holds at most 9 slides.");
   for (const s of slides)
     if (s.priceMax != null && s.priceMax < s.priceMin)
       throw new Error(`${s.slug}: priceMax is lower than priceMin`);

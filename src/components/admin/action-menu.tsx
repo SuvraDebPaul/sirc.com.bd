@@ -11,6 +11,8 @@ type Item = {
   label: string;
   /** A page to open… */
   href?: string;
+  /** …or a file to save, at that address… */
+  download?: boolean;
   /** …or something to do. */
   onSelect?: () => void;
   disabled?: boolean;
@@ -49,10 +51,17 @@ export function ActionMenu({
         >
           {items.map((i) =>
             i.href ? (
-              <Menu.Item key={i.label} asChild>
-                <Link href={i.href} className={entry}>
-                  {i.label}
-                </Link>
+              <Menu.Item key={i.label} asChild disabled={i.disabled}>
+                {i.download ? (
+                  // Not a Link: that would already fetch the file when the menu opens
+                  <a href={i.href} className={entry}>
+                    {i.label}
+                  </a>
+                ) : (
+                  <Link href={i.href} className={entry}>
+                    {i.label}
+                  </Link>
+                )}
               </Menu.Item>
             ) : (
               <Menu.Item

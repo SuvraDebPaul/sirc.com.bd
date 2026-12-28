@@ -3,6 +3,7 @@
 import "server-only";
 import { siteConfig } from "@/config/site";
 import { formatPhone } from "@/lib/admin/format";
+import { shownLine } from "@/lib/catalog/naming";
 import { type PoRef, poSelect, toPo } from "@/lib/customer-po/po";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
 import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
@@ -118,7 +119,7 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     dispatchedAt: d.dispatchedAt,
     deliveredAt: d.deliveredAt,
     receivedBy: d.receivedBy,
-    items: d.items.map((i) => ({
+    items: d.items.map(shownLine).map((i) => ({
       id: i.id,
       name: i.name,
       model: i.model,

@@ -10,18 +10,23 @@ import { z } from "zod";
 import { toSlug } from "@/config/site";
 import { releaseContentImages } from "@/lib/admin/content-images";
 import {
+  type ContentFormState,
+  changedSince,
   coverImageField,
   fieldErrorsOf,
   iconField,
   intentField,
   nextStatus,
+  postedInOrder,
   SLUG,
   savedKindOf,
   singleFields,
+  TO_FIX,
   tickedInOrder,
 } from "@/lib/admin/content-schema";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
-import { parsePairs } from "@/lib/content/pairs";
+import { blockers, industryGaps } from "@/lib/content/gaps";
+import { parsePairs, sanitizePairs } from "@/lib/content/pairs";
 import { imagesOf, sanitizeDoc } from "@/lib/content/rich-text";
 import {
   createUploadTicket,
@@ -31,16 +36,6 @@ import {
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "../../../generated/prisma/client";
-
-export type IndustryFormState = {
-  ok?: boolean;
-  error?: string;
-  fieldErrors?: Record<string, string>;
-  saved?: "draft" | "published" | "unpublished" | "updated";
-  savedAt?: string;
-  /** The web address as stored, so the form shows exactly what was saved. */
-  slug?: string;
-};
 
 const REPEATED = ["products", "solutions", "services"];
 
@@ -70,7 +65,21 @@ const schema = z.object({
   storyPost: z.string().trim().toLowerCase().max(100).default(""),
   coverImage: coverImageField,
   intent: intentField,
+  updatedAt: z.string().optional(),
 });
+
+/** What a published industry can't do without; the other parts may follow later. */
+const mustHave = (summary: string, needs: number) =>
+  industryGaps({
+    summary,
+    needs,
+    text: true,
+    instruments: 1,
+    areas: 1,
+    services: 1,
+    cover: true,
+    guide: true,
+  });
 
 /** The folder an industry's photos go in: sirc/industries/{industry}. */
 const industryFolder = (slug: string) =>
@@ -107,16 +116,13 @@ function refreshIndustries(slugs: string[]) {
 }
 
 export async function saveIndustry(
-  _prev: IndustryFormState,
+  _prev: ContentFormState,
   formData: FormData,
-): Promise<IndustryFormState> {
+): Promise<ContentFormState> {
   const staff = await requireStaff();
   const parsed = schema.safeParse(singleFields(formData, REPEATED));
   if (!parsed.success)
-    return {
-      error: "Please fix the highlighted fields.",
-      fieldErrors: fieldErrorsOf(parsed.error),
-    };
+    return { error: TO_FIX, fieldErrors: fieldErrorsOf(parsed.error) };
   const v = parsed.data;
   const id = v.id || undefined;
 
@@ -130,11 +136,15 @@ export async function saveIndustry(
   const needs = parsePairs(v.needs, { max: 12, title: 80, body: 400 });
   if (!needs) return { error: "The needs couldn't be read. Try again." };
   if (needs.some((n) => !n.title))
-    return { fieldErrors: { needs: "Give every card a title, or remove it" } };
+    return {
+      error: TO_FIX,
+      fieldErrors: { needs: "Give every card a title, or remove it" },
+    };
 
   const slug = v.slug ? toSlug(v.slug) : toSlug(v.name);
   if (!SLUG.test(slug))
     return {
+      error: TO_FIX,
       fieldErrors: { slug: "Use letters, numbers and dashes, e.g. oil-gas" },
     };
 
@@ -144,15 +154,17 @@ export async function saveIndustry(
         select: {
           status: true,
           slug: true,
+          updatedAt: true,
           coverImage: true,
           intro: true,
-          products: true,
           solutions: true,
           services: true,
         },
       })
     : null;
   if (id && !before) return { error: "This industry no longer exists." };
+  const changed = before && changedSince(v.updatedAt, before.updatedAt);
+  if (changed) return { error: changed };
 
   const [categories, solutions, services] = await Promise.all([
     prisma.category.findMany({
@@ -165,12 +177,7 @@ export async function saveIndustry(
   const productRefs = new Set(
     categories.map((c) => (c.parent ? `${c.parent.slug}/${c.slug}` : c.slug)),
   );
-  const products = tickedInOrder(
-    formData,
-    "products",
-    productRefs,
-    before?.products,
-  );
+  const products = postedInOrder(formData, "products", productRefs);
   const solutionSlugs = tickedInOrder(
     formData,
     "solutions",
@@ -184,39 +191,43 @@ export async function saveIndustry(
     before?.services,
   );
 
-  // Menu card: a solution area, a service or a product category, named after it by default
+  // Menu card: a solution area, a service or a category, named after it by default
   const targets = new Map<string, string>([
     ...solutions.map((s) => [`/solutions/${s.slug}`, s.name] as const),
     ...services.map((s) => [`/services/${s.slug}`, s.title] as const),
-    ...categories
-      .filter((c) => !c.parent)
-      .map((c) => [`/category/${c.slug}`, c.name] as const),
+    ...categories.map(
+      (c) =>
+        [
+          c.parent
+            ? `/category/${c.parent.slug}/${c.slug}`
+            : `/category/${c.slug}`,
+          c.name,
+        ] as const,
+    ),
   ]);
   if (v.highlightHref && !targets.has(v.highlightHref))
     return {
+      error: TO_FIX,
       fieldErrors: { highlightHref: "Pick a page from the list" },
     };
   const highlightTitle = v.highlightHref
     ? v.highlightTitle || targets.get(v.highlightHref) || ""
     : "";
   if (v.highlightHref && !highlightTitle)
-    return { fieldErrors: { highlightTitle: "Give the menu card a title" } };
+    return {
+      error: TO_FIX,
+      fieldErrors: { highlightTitle: "Give the menu card a title" },
+    };
 
   const status = nextStatus(v.intent, before?.status);
 
   // A published industry needs everything a visitor sees first
-  if (status === "PUBLISHED") {
-    const missing: Record<string, string> = {};
-    if (v.summary.length < 20)
-      missing.summary = "Write a one-sentence summary (20+ characters)";
-    if (needs.length === 0)
-      missing.needs = "Add at least one card under Where we help";
-    if (Object.keys(missing).length)
-      return {
-        error: "Add the missing parts before publishing.",
-        fieldErrors: missing,
-      };
-  }
+  const missing = blockers(mustHave(v.summary, needs.length));
+  if (status === "PUBLISHED" && Object.keys(missing).length)
+    return {
+      error: "Add the missing parts before publishing.",
+      fieldErrors: missing,
+    };
 
   const taken = await prisma.industry.findFirst({
     where: { slug, ...(id ? { NOT: { id } } : {}) },
@@ -224,6 +235,7 @@ export async function saveIndustry(
   });
   if (taken)
     return {
+      error: TO_FIX,
       fieldErrors: { slug: "Another industry already uses this web address" },
     };
 
@@ -246,21 +258,24 @@ export async function saveIndustry(
     updatedById: staff.id,
   };
 
-  let savedId = id;
+  let saved: { id: string; updatedAt: Date };
   if (id) {
-    await prisma.industry.update({ where: { id }, data });
+    saved = await prisma.industry.update({
+      where: { id },
+      data,
+      select: { id: true, updatedAt: true },
+    });
   } else {
     // New industries go to the end of the menu
     const last = await prisma.industry.aggregate({ _max: { sortOrder: true } });
-    const created = await prisma.industry.create({
+    saved = await prisma.industry.create({
       data: {
         ...data,
         sortOrder: (last._max.sortOrder ?? 0) + 1,
         createdById: staff.id,
       },
-      select: { id: true },
+      select: { id: true, updatedAt: true },
     });
-    savedId = created.id;
   }
 
   // Photos taken out of the introduction (or a replaced cover) are deleted
@@ -284,16 +299,43 @@ export async function saveIndustry(
     ...(before && before.slug !== slug ? [before.slug] : []),
   ]);
 
-  if (!id) redirect(`/admin/industries/${savedId}?created=1`);
+  if (!id) redirect(`/admin/industries/${saved.id}?created=1`);
   return {
     ok: true,
     saved: savedKindOf(v.intent, status),
-    savedAt: new Date().toISOString(),
     slug,
+    updatedAt: saved.updatedAt.toISOString(),
   };
 }
 
-export async function deleteIndustry(id: string): Promise<{ error?: string }> {
+/** Puts an industry on the website or takes it off, from the list. */
+export async function showIndustry(
+  id: string,
+  on: boolean,
+): Promise<{ error?: string }> {
+  const staff = await requireStaff();
+  const i = await prisma.industry.findUnique({
+    where: { id },
+    select: { slug: true, summary: true, needs: true },
+  });
+  if (!i) return { error: "This industry no longer exists." };
+  const [first] = Object.values(
+    blockers(mustHave(i.summary, sanitizePairs(i.needs).length)),
+  );
+  if (on && first) return { error: `${first}.` };
+  await prisma.industry.update({
+    where: { id },
+    data: { status: on ? "PUBLISHED" : "DRAFT", updatedById: staff.id },
+  });
+  refreshIndustries([i.slug]);
+  return {};
+}
+
+/** Deletes one. Goes back to the list, unless it was deleted from there (`stay`). */
+export async function deleteIndustry(
+  id: string,
+  stay = false,
+): Promise<{ error?: string }> {
   await requireAdmin();
   const i = await prisma.industry.findUnique({
     where: { id },
@@ -306,5 +348,6 @@ export async function deleteIndustry(id: string): Promise<{ error?: string }> {
     ...(i.coverImage ? [i.coverImage] : []),
   ]);
   refreshIndustries([i.slug]);
+  if (stay) return {};
   redirect("/admin/industries?deleted=1");
 }

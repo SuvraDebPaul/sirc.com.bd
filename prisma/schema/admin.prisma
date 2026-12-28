@@ -213,6 +213,8 @@ model SiteSettings {
   expenseCategories    String    @default("")
   /// The day account balances count from; what's dated earlier is in the opening balances.
   booksStart           DateTime? @db.Date
+  /// Slides the home page shows at most, 3 to 99 (enforced in SQL). Hidden ones don't count.
+  heroSlidesMax        Int       @default(21)
   /// Sales to reach each month in taka, without VAT; 0 = no target.
   salesTarget          Int       @default(0)
   /// Printed at the bottom of money receipts.

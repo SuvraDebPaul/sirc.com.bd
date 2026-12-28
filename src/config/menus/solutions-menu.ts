@@ -47,6 +47,15 @@ export function splitServiceLine(line: string) {
     : { name: line.trim(), text: "" };
 }
 
+/** The line as stored. A colon in the name would divide it in the wrong place. */
+export function joinServiceLine(name: string, text: string) {
+  const plain = name
+    .trim()
+    .replace(/:$/, "")
+    .replace(/\s*:\s+/g, " - ");
+  return text.trim() ? `${plain}: ${text.trim()}` : plain;
+}
+
 /** Anchor for one "What we do" line: "VLF testing" → vlf-testing. */
 export const serviceAnchor = (line: string) => toSlug(line);
 

@@ -3,53 +3,56 @@
 import "server-only";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { industryGaps } from "@/lib/content/gaps";
 import { type Pair, sanitizePairs } from "@/lib/content/pairs";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 import type { ContentStatus } from "../../../generated/prisma/client";
 
-export async function listIndustries({
-  status,
-  q,
-}: {
-  status?: ContentStatus;
-  q?: string;
-}) {
-  await requireStaff();
+/** Every industry in the order of the menu, with what each still lacks. */
+export async function listIndustries() {
+  const me = await requireStaff();
   await io();
-  const search = q?.trim();
-  const where = {
-    ...(status ? { status } : {}),
-    ...(search
-      ? {
-          OR: [
-            { name: { contains: search, mode: "insensitive" as const } },
-            { summary: { contains: search, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
-  const [rows, counts] = await Promise.all([
+  const [industries, texts, posts] = await Promise.all([
     prisma.industry.findMany({
-      where,
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: {
-        id: true,
-        slug: true,
-        name: true,
-        icon: true,
-        status: true,
-        products: true,
-        updatedAt: true,
-      },
+      omit: { intro: true },
     }),
-    prisma.industry.groupBy({ by: ["status"], _count: { _all: true } }),
+    // Asked of the database, so the texts themselves aren't sent for a list
+    prisma.$queryRaw<{ id: string; text: boolean }[]>`
+      SELECT id, intro::text ~ '"type": "(text|image)"' AS text FROM industries`,
+    prisma.post.findMany({
+      where: { status: "PUBLISHED" },
+      select: { slug: true },
+    }),
   ]);
+  const written = new Set(texts.filter((t) => t.text).map((t) => t.id));
+  const guides = new Set(posts.map((p) => p.slug));
   return {
-    rows,
-    counts: Object.fromEntries(
-      counts.map((c) => [c.status, c._count._all]),
-    ) as Partial<Record<ContentStatus, number>>,
+    me,
+    rows: industries.map((i) => {
+      const needs = sanitizePairs(i.needs);
+      return {
+        id: i.id,
+        slug: i.slug,
+        name: i.name,
+        summary: i.summary,
+        status: i.status,
+        needs,
+        products: i.products,
+        coverImage: i.coverImage,
+        gaps: industryGaps({
+          summary: i.summary,
+          text: written.has(i.id),
+          needs: needs.length,
+          instruments: i.products.length,
+          areas: i.solutions.length,
+          services: i.services.length,
+          cover: i.coverImage,
+          guide: i.storyPost && guides.has(i.storyPost),
+        }),
+      };
+    }),
   };
 }
 
@@ -112,7 +115,7 @@ export type IndustryFormOptions = {
   }[];
   solutions: Choice[];
   services: Choice[];
-  posts: Choice[];
+  posts: { slug: string; title: string; published: boolean }[];
 };
 
 /** Choices for the form: products, solution areas, services and articles. */
@@ -158,7 +161,7 @@ export async function industryFormOptions(): Promise<IndustryFormOptions> {
     })),
     posts: posts.map((p) => ({
       slug: p.slug,
-      name: p.title,
+      title: p.title,
       published: pub(p),
     })),
   };

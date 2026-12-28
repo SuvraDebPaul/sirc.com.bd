@@ -5,6 +5,7 @@ import "server-only";
 import { io } from "next/cache";
 import { cache } from "react";
 import { getStaffBadge, requireStaff } from "@/lib/auth/session";
+import { shownItemSelect } from "@/lib/catalog/naming";
 import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
@@ -172,7 +173,11 @@ export async function listOrders(params: ListParams & { billing?: string }) {
         createdAt: true,
         items: {
           orderBy: { id: "asc" },
-          select: { productName: true, quantity: true },
+          select: {
+            productName: true,
+            ...shownItemSelect,
+            quantity: true,
+          },
         },
         quotation: {
           select: {
@@ -260,6 +265,7 @@ export async function getOrder(id: string) {
           product: {
             select: {
               slug: true,
+              ...shownItemSelect.product.select,
               images: {
                 orderBy: { sortOrder: "asc" },
                 take: 1,
@@ -379,7 +385,10 @@ export async function listLeads(params: ListParams & { source?: string }) {
         source: true,
         createdAt: true,
         assignedTo: { select: { name: true } },
-        items: { select: { productName: true, quantity: true }, take: 2 },
+        items: {
+          select: { productName: true, ...shownItemSelect, quantity: true },
+          take: 2,
+        },
         _count: { select: { items: true } },
         quotations: {
           orderBy: { createdAt: "desc" },
@@ -496,7 +505,7 @@ export async function getLead(id: string) {
               sku: true,
               price: true,
               priceMode: true,
-              brand: { select: { name: true } },
+              ...shownItemSelect.product.select,
               images: {
                 orderBy: { sortOrder: "asc" },
                 take: 1,
@@ -586,31 +595,6 @@ async function getDailyActivity(today: Date) {
     const r = byDay.get(day);
     return { day, orders: r?.orders ?? 0, leads: r?.leads ?? 0 };
   });
-}
-
-/** Catalogue numbers that need attention, for the top of the products page. */
-export async function getCatalogueHealth() {
-  await requireStaff();
-  const [byStatus, noPhoto, outOfStock, noBrand, onRequest] = await Promise.all(
-    [
-      prisma.product.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.product.count({ where: { images: { none: {} } } }),
-      prisma.product.count({ where: { stockStatus: "OUT_OF_STOCK" } }),
-      prisma.product.count({ where: { brandId: null } }),
-      prisma.product.count({ where: { priceMode: "QUOTE" } }),
-    ],
-  );
-  const count = (s: string) =>
-    byStatus.find((g) => g.status === s)?._count._all ?? 0;
-  return {
-    total: byStatus.reduce((n, g) => n + g._count._all, 0),
-    published: count("ACTIVE"),
-    drafts: count("DRAFT"),
-    noPhoto,
-    outOfStock,
-    noBrand,
-    onRequest,
-  };
 }
 
 /**

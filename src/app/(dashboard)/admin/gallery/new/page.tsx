@@ -9,21 +9,23 @@ import { requireStaff } from "@/lib/auth/session";
 export const metadata: Metadata = { title: "New album" };
 
 export default function NewAlbumPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/gallery/new"
-        back={{ href: "/admin/gallery", label: "Gallery" }}
-        title="New album"
-      />
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewAlbumView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewAlbumView />
+    </Suspense>
   );
 }
 
 async function NewAlbumView() {
-  const me = await requireStaff();
-  return <GalleryForm canDelete={me.role === "ADMIN"} />;
+  await requireStaff();
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/gallery", label: "Gallery" }}
+        title="New album"
+      />
+      <GalleryForm />
+    </div>
+  );
 }

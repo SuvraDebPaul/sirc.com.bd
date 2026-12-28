@@ -10,7 +10,13 @@ import useEmblaCarousel from "embla-carousel-react";
 import { ArrowLeft, ArrowRight, Package, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { pictureGround } from "@/components/catalog/showcase-picture";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
@@ -18,13 +24,13 @@ import { useSiteSettings } from "@/components/site-settings";
 import { whatsappLink } from "@/config/site";
 import { formatPrice } from "@/lib/catalog/format";
 import type { HeroSlide } from "@/lib/catalog/hero";
+import { MODELS_NARROW, modelSlots } from "@/lib/catalog/hero-slots";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import { cn } from "@/lib/utils";
 import { SpecIcon } from "./spec-icon";
 
-/** Models shown at most: beside the highlight tiles, and with the row to themselves. */
-const MODELS_NARROW = 8;
-const MODELS_WIDE = 12;
+/** Names that fit side by side under the photo; with more, the row scrolls. */
+const NAMES_IN_VIEW = 9;
 
 /** Tiles in a swipeable row on phones, and in equal columns that fill the box on desktop. */
 const tileRow =
@@ -49,6 +55,7 @@ export function HeroSlider({
   const [paused, setPaused] = useState(false);
   // The first slide is there at once; only later ones fade in
   const [moved, setMoved] = useState(false);
+  const names = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
     if (!embla) return;
@@ -61,6 +68,15 @@ export function HeroSlider({
       embla.off("select", onSelect);
     };
   }, [embla]);
+
+  // Keeps the current name in the middle of a row that scrolls, without moving the page
+  useEffect(() => {
+    const row = names.current;
+    const name = row?.children[index];
+    if (row && name instanceof HTMLElement)
+      row.scrollLeft =
+        name.offsetLeft - (row.clientWidth - name.offsetWidth) / 2;
+  }, [index]);
 
   const next = () =>
     embla?.canScrollNext() ? embla.scrollNext() : embla?.scrollTo(0);
@@ -78,17 +94,14 @@ export function HeroSlider({
   const hasModels = s.models.length > 0;
   const both = hasHighlights && hasModels;
   const singleProduct = s.href.startsWith("/product/");
-  const capacity = both ? MODELS_NARROW : MODELS_WIDE;
-  // The last spot goes to the rest of the range. Two rows stay even: 7 models and
-  // "View all", or 5 and "View all"
-  const hasRest =
-    s.models.length > capacity ||
-    (s.total > s.models.length && s.href !== "" && !singleProduct);
-  const room = Math.min(s.models.length, hasRest ? capacity - 1 : capacity);
-  const shown = s.models.slice(
-    0,
-    hasRest && room > capacity / 2 && room % 2 === 0 ? room - 1 : room,
-  );
+  const slots = modelSlots({
+    models: s.models.length,
+    total: s.total,
+    href: s.href,
+    highlights: s.highlights.length,
+  });
+  const { capacity, hasRest } = slots;
+  const shown = s.models.slice(0, slots.shown);
   const modelTiles = shown.length + (hasRest ? 1 : 0);
   const modelRows = modelTiles > capacity / 2 ? 2 : 1;
   // Narrow desktops hold three columns: the sixth and seventh models wait for more width
@@ -314,48 +327,62 @@ export function HeroSlider({
           {/* Every range by name and size; the line over the current one runs for 6 seconds
               and then moves the slider on. */}
           {several ? (
-            <ul className="relative flex gap-1.5 border-t border-primary/10 bg-white/70 px-5 @5xl:gap-3 @5xl:px-6 @6xl:gap-4 @6xl:px-12">
-              {slides.map((slide, i) => (
-                <li key={slide.id} className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    aria-label={`Show ${slide.title}`}
-                    aria-current={i === index || undefined}
-                    onClick={() => embla?.scrollTo(i)}
+            <div className="border-t border-primary/10 bg-white/70">
+              {/* Up over the border by its own width, so the row doesn't cut off the lines */}
+              <ul
+                ref={names}
+                className="relative -mt-px flex gap-1.5 overflow-x-auto scroll-smooth px-5 pt-px [scrollbar-width:none] motion-reduce:scroll-auto @5xl:gap-3 @5xl:px-6 @5xl:[scrollbar-color:color-mix(in_srgb,var(--primary)_30%,transparent)_transparent] @5xl:[scrollbar-width:thin] @6xl:gap-4 @6xl:px-12"
+              >
+                {slides.map((slide, i) => (
+                  <li
+                    key={slide.id}
                     className={cn(
-                      "group relative flex h-10 w-full flex-col items-start text-left text-[13px] leading-[1.05rem] transition-colors @5xl:h-full @5xl:min-h-[4.5rem] @5xl:py-3",
-                      i === index
-                        ? "font-semibold text-foreground"
-                        : "text-foreground/70 hover:text-foreground",
+                      "min-w-[1.125rem] flex-1",
+                      slides.length > NAMES_IN_VIEW
+                        ? "@5xl:min-w-28"
+                        : "@5xl:min-w-0",
                     )}
                   >
-                    <span
+                    <button
+                      type="button"
+                      aria-label={`Show ${slide.title}`}
+                      aria-current={i === index || undefined}
+                      onClick={() => embla?.scrollTo(i)}
                       className={cn(
-                        "absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full transition-colors @5xl:-top-px @5xl:h-[3px] @5xl:translate-y-0",
+                        "group relative flex h-10 w-full flex-col items-start text-left text-[13px] leading-[1.05rem] transition-colors @5xl:h-full @5xl:min-h-[4.5rem] @5xl:py-3",
                         i === index
-                          ? "bg-primary/35"
-                          : "bg-primary/12 group-hover:bg-primary/30",
+                          ? "font-semibold text-foreground"
+                          : "text-foreground/70 hover:text-foreground",
                       )}
                     >
-                      {i === index && embla ? (
-                        <span
-                          onAnimationEnd={next}
-                          className="hero-progress block h-full rounded-full bg-primary"
-                        />
-                      ) : null}
-                    </span>
-                    <span className="line-clamp-2 hidden @5xl:[display:-webkit-box]">
-                      {slide.title}
-                    </span>
-                    {slide.total > 1 ? (
-                      <span className="mt-auto hidden text-xs font-normal text-muted-foreground tabular-nums @5xl:block">
-                        {slide.total} models
+                      <span
+                        className={cn(
+                          "absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full transition-colors @5xl:-top-px @5xl:h-[3px] @5xl:translate-y-0",
+                          i === index
+                            ? "bg-primary/35"
+                            : "bg-primary/12 group-hover:bg-primary/30",
+                        )}
+                      >
+                        {i === index && embla ? (
+                          <span
+                            onAnimationEnd={next}
+                            className="hero-progress block h-full rounded-full bg-primary"
+                          />
+                        ) : null}
                       </span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
+                      <span className="line-clamp-2 hidden @5xl:[display:-webkit-box]">
+                        {slide.title}
+                      </span>
+                      {slide.total > 1 ? (
+                        <span className="mt-auto hidden text-xs font-normal text-muted-foreground tabular-nums @5xl:block">
+                          {slide.total} models
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </div>
 

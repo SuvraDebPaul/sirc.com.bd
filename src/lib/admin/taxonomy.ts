@@ -1,5 +1,5 @@
 // src/lib/admin/taxonomy.ts
-// Back-office reads for categories (two levels: category › sub-category) and brands,
+// Back-office reads for categories (two levels: category › subcategory) and brands,
 // with the numbers the delete dialog shows ("this also deletes 312 products").
 import "server-only";
 import { io } from "next/cache";
@@ -17,14 +17,20 @@ export type CategoryRow = {
   parentId: string | null;
   /** Products filed directly under this category. */
   products: number;
+  /** How many of them the website shows. */
+  live: number;
+  /** How many have stock records: they, and so their category, can't be deleted. */
+  stocked: number;
   /** Home-slider slides listing one of these products as a model. */
   slides: number;
 };
 
 export type CategoryTreeRow = CategoryRow & {
   children: CategoryRow[];
-  /** Products here and in every sub-category: what deleting it removes. */
+  /** Products here and in every subcategory: what deleting it removes. */
   totalProducts: number;
+  totalLive: number;
+  totalStocked: number;
   totalSlides: number;
 };
 
@@ -48,10 +54,34 @@ async function slideOwners() {
   return { byCategory, byBrand };
 }
 
+/** Products per category or brand: all of them, on the website, and with stock records. */
+async function productCounts(by: "categoryId" | "brandId") {
+  const [groups, stocked] = await Promise.all([
+    prisma.product.groupBy({ by: [by, "status"], _count: { _all: true } }),
+    prisma.product.groupBy({
+      by: [by],
+      where: {
+        OR: [{ stockChanges: { some: {} } }, { serials: { some: {} } }],
+      },
+      _count: { _all: true },
+    }),
+  ]);
+  const sum = (rows: typeof groups) =>
+    rows.reduce((n, g) => n + g._count._all, 0);
+  return (id: string | null) => {
+    const mine = groups.filter((g) => g[by] === id);
+    return {
+      products: sum(mine),
+      live: sum(mine.filter((g) => g.status === "ACTIVE")),
+      stocked: stocked.find((g) => g[by] === id)?._count._all ?? 0,
+    };
+  };
+}
+
 export async function listCategoryTree() {
   const me = await requireStaff();
   await io();
-  const [categories, counts, owners] = await Promise.all([
+  const [categories, countOf, owners] = await Promise.all([
     prisma.category.findMany({
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: {
@@ -64,13 +94,12 @@ export async function listCategoryTree() {
         parentId: true,
       },
     }),
-    prisma.product.groupBy({ by: ["categoryId"], _count: { _all: true } }),
+    productCounts("categoryId"),
     slideOwners(),
   ]);
-  const countOf = new Map(counts.map((c) => [c.categoryId, c._count._all]));
   const row = (c: (typeof categories)[number]): CategoryRow => ({
     ...c,
-    products: countOf.get(c.id) ?? 0,
+    ...countOf(c.id),
     slides: owners.byCategory.get(c.id)?.size ?? 0,
   });
 
@@ -79,11 +108,14 @@ export async function listCategoryTree() {
     .map((top) => {
       const children = categories.filter((c) => c.parentId === top.id).map(row);
       const self = row(top);
+      const total = (key: "products" | "live" | "stocked") =>
+        self[key] + children.reduce((n, c) => n + c[key], 0);
       return {
         ...self,
         children,
-        totalProducts:
-          self.products + children.reduce((n, c) => n + c.products, 0),
+        totalProducts: total("products"),
+        totalLive: total("live"),
+        totalStocked: total("stocked"),
         // A slide may list products from several of these: count it once
         totalSlides: new Set(
           [top, ...categories.filter((c) => c.parentId === top.id)].flatMap(
@@ -102,13 +134,38 @@ export type BrandRow = {
   logoUrl: string | null;
   isActive: boolean;
   products: number;
+  /** How many of them the website shows. */
+  live: number;
+  /** How many have stock records: they, and so their brand, can't be deleted. */
+  stocked: number;
   slides: number;
+  /** Quotations and invoices with its products. */
+  quoted: number;
+  invoiced: number;
 };
+
+/** How many quotations and invoices each brand is on. */
+const brandPapers = () =>
+  prisma.$queryRaw<{ id: string; quoted: number; invoiced: number }[]>`
+    SELECT p."brandId" AS id,
+           count(DISTINCT l.quotation)::int AS quoted,
+           count(DISTINCT l.invoice)::int AS invoiced
+    FROM (
+      SELECT "productId", "quotationId" AS quotation, NULL AS invoice
+      FROM quotation_items
+      UNION ALL
+      SELECT i."productId", NULL, i."invoiceId"
+      FROM invoice_items i JOIN invoices v ON v.id = i."invoiceId"
+      WHERE v.status NOT IN ('DRAFT', 'VOID')
+    ) l
+    JOIN products p ON p.id = l."productId"
+    WHERE p."brandId" IS NOT NULL
+    GROUP BY p."brandId"`;
 
 export async function listBrands() {
   const me = await requireStaff();
   await io();
-  const [brands, counts, owners] = await Promise.all([
+  const [brands, countOf, owners, papers] = await Promise.all([
     prisma.brand.findMany({
       orderBy: { name: "asc" },
       select: {
@@ -119,18 +176,19 @@ export async function listBrands() {
         isActive: true,
       },
     }),
-    prisma.product.groupBy({
-      by: ["brandId"],
-      where: { brandId: { not: null } },
-      _count: { _all: true },
-    }),
+    productCounts("brandId"),
     slideOwners(),
+    brandPapers(),
   ]);
-  const countOf = new Map(counts.map((c) => [c.brandId, c._count._all]));
-  const rows: BrandRow[] = brands.map((b) => ({
-    ...b,
-    products: countOf.get(b.id) ?? 0,
-    slides: owners.byBrand.get(b.id)?.size ?? 0,
-  }));
-  return { me, rows };
+  const rows: BrandRow[] = brands.map((b) => {
+    const on = papers.find((p) => p.id === b.id);
+    return {
+      ...b,
+      ...countOf(b.id),
+      slides: owners.byBrand.get(b.id)?.size ?? 0,
+      quoted: on?.quoted ?? 0,
+      invoiced: on?.invoiced ?? 0,
+    };
+  });
+  return { me, rows, unbranded: countOf(null).products };
 }

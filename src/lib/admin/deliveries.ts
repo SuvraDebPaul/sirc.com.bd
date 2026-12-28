@@ -4,6 +4,7 @@ import "server-only";
 import { io } from "next/cache";
 import { formatPhone } from "@/lib/admin/format";
 import { requireStaff } from "@/lib/auth/session";
+import { caps, shownItem, shownItemSelect } from "@/lib/catalog/naming";
 import type { DeliveryFormValues } from "@/lib/deliveries/form";
 import { normalisePhone } from "@/lib/forms/fields";
 import { prisma } from "@/lib/prisma";
@@ -109,6 +110,8 @@ export async function listDeliveries(params: {
           orderBy: { position: "asc" },
           select: {
             name: true,
+            brand: true,
+            model: true,
             quantity: true,
             repairJobs: { select: { number: true } },
           },
@@ -158,6 +161,7 @@ async function ordersAwaitingDelivery() {
         orderBy: { id: "asc" },
         select: {
           productName: true,
+          ...shownItemSelect,
           quantity: true,
           deliveryItems: {
             where: { delivery: { status: { not: "CANCELLED" } } },
@@ -183,7 +187,7 @@ async function ordersAwaitingDelivery() {
     .map((o) => {
       const items = o.items
         .map((i) => ({
-          name: i.productName,
+          name: shownItem(i),
           left:
             i.quantity - i.deliveryItems.reduce((m, d) => m + d.quantity, 0),
         }))
@@ -243,8 +247,8 @@ const formLine = (
   repairs: l.repairs.map((r) => r.number),
   unfinished: l.repairs.filter((r) => !r.ready && !r.away).map((r) => r.number),
   name: l.name,
-  model: l.model,
-  brand: l.brand,
+  model: caps(l.model),
+  brand: caps(l.brand),
   unit: l.unit,
   ordered: l.ordered,
   delivered: l.delivered,

@@ -1,15 +1,11 @@
 // src/app/(dashboard)/admin/industries/page.tsx
-import { Plus } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ContentList } from "@/components/admin/content-list";
+import { ContentLines } from "@/components/admin/content-lines";
+import { FigureBox } from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary } from "@/components/admin/styles";
-import { PageHeader } from "@/components/admin/ui";
-import { industryIcon } from "@/config/menus/industries-menu";
 import { listIndustries } from "@/lib/admin/industries";
-import { POST_STATUSES } from "@/lib/admin/posts";
+import { plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Industries" };
 
@@ -18,50 +14,47 @@ type Props = {
 };
 
 export default function IndustriesAdminPage(props: Props) {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-[88rem]">
-      <PageHeader
-        section="/admin/industries"
-        title="Industries"
-        description="Industries on /industries and in the Industries menu, in menu order. Drafts stay hidden until you publish them."
-        actions={
-          <Link href="/admin/industries/new" className={primary}>
-            <Plus className="size-4" aria-hidden="true" />
-            New industry
-          </Link>
-        }
-      />
-      <Suspense fallback={<AdminPageSkeleton list />}>
-        <IndustriesView {...props} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
+      <IndustriesView {...props} />
+    </Suspense>
   );
 }
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
 async function IndustriesView({ searchParams }: Props) {
-  const sp = await searchParams;
-  const status = POST_STATUSES.find((s) => s === one(sp.status));
-  const q = one(sp.q)?.trim() || undefined;
-  const { rows, counts } = await listIndustries({ status, q });
+  const [{ me, rows }, sp] = await Promise.all([
+    listIndustries(),
+    searchParams,
+  ]);
+  const on = rows.filter((i) => i.status === "PUBLISHED");
+  const needs = on.reduce((n, i) => n + i.needs.length, 0);
   return (
-    <ContentList
-      kind="industries"
-      noun="industry"
-      rows={rows.map((i) => ({
-        id: i.id,
-        name: i.name,
-        icon: industryIcon(i.icon),
-        status: i.status,
-        meta: `${i.products.length} product links · /industries/${i.slug}`,
-        updatedAt: i.updatedAt,
-      }))}
-      counts={counts}
-      status={status}
-      q={q}
-      deleted={sp.deleted === "1"}
-      searchPlaceholder="Search name or summary"
-    />
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Industries</h1>
+      <ContentLines
+        kind="industries"
+        canDelete={me.role === "ADMIN"}
+        deleted={sp.deleted === "1"}
+        what={on.length === 1 ? "industry" : "industries"}
+        lead={
+          <FigureBox label="Needs you cover" value={needs} empty={!needs}>
+            Listed under “Where we help”
+          </FigureBox>
+        }
+        rows={rows.map((i) => ({
+          id: i.id,
+          name: i.name,
+          path: `/industries/${i.slug}`,
+          published: i.status === "PUBLISHED",
+          cover: i.coverImage,
+          detail: i.needs.map((n) => n.title).join(", ") || i.summary,
+          words: [i.summary, ...i.needs.map((n) => n.title)],
+          missing: i.gaps.map((g) => g.label),
+          amount: plural(i.products.length, "instrument link"),
+        }))}
+      />
+    </div>
   );
 }

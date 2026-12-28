@@ -3,6 +3,7 @@
 // (/admin/gallery); cached until one is saved.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { MAX_ALBUM_PHOTOS } from "@/config/gallery";
 import { prisma } from "@/lib/prisma";
 
 export type GalleryPhoto = { url: string; caption: string };
@@ -16,7 +17,7 @@ export type GalleryAlbum = {
 export const albumHref = (slug: string) => `/gallery#${slug}`;
 
 /** Stored photos → clean list (only secure links; captions trimmed). */
-export function sanitizePhotos(raw: unknown, max = 60): GalleryPhoto[] {
+export function sanitizePhotos(raw: unknown): GalleryPhoto[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .flatMap((p) => {
@@ -28,7 +29,7 @@ export function sanitizePhotos(raw: unknown, max = 60): GalleryPhoto[] {
         .slice(0, 160);
       return [{ url, caption }];
     })
-    .slice(0, max);
+    .slice(0, MAX_ALBUM_PHOTOS);
 }
 
 /** Published albums that have photos, in display order. */

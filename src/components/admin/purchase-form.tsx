@@ -22,6 +22,7 @@ import {
   searchOrdersToBuy,
 } from "@/lib/admin/purchase-actions";
 import { searchSuppliers } from "@/lib/admin/supplier-actions";
+import { caps } from "@/lib/catalog/naming";
 import {
   MAX_PURCHASE_LINES,
   type OrderToBuy,
@@ -659,7 +660,7 @@ export function PurchaseForm({
                       />
                       <span className="shrink-0">Printed details</span>
                       <span className="ml-auto truncate font-normal text-muted-foreground">
-                        {[l.brand, l.model, l.details && "details"]
+                        {[caps(l.brand), caps(l.model), l.details && "details"]
                           .filter(Boolean)
                           .join(" · ") || "Nothing yet"}
                       </span>

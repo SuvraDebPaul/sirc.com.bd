@@ -1,50 +1,35 @@
 // src/app/(dashboard)/admin/featured/new/page.tsx
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { FeaturedForm } from "@/components/admin/featured-form";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { SlideForm } from "@/components/admin/slide-form";
 import { PageHeader } from "@/components/admin/ui";
 import {
-  getSlideLinkOptions,
-  listFeatured,
   MAX_SLIDE_MODELS,
-  MAX_SLIDES,
-} from "@/lib/admin/featured";
-import { cloudinaryConfigured } from "@/lib/images/cloudinary";
+  newSlidePlace,
+  slidePages,
+} from "@/lib/admin/slides";
 
-export const metadata: Metadata = { title: "Add slide" };
+export const metadata: Metadata = { title: "New slide" };
 
 export default function NewSlidePage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/featured/new"
-        back={{ href: "/admin/featured", label: "Home slider" }}
-        title="Add slide"
-        description="One product range per slide, e.g. Digital Multimeters, with a group photo and its models. New slides go at the end; reorder them from the slider list."
-      />
-      {/* The session is checked inside <Suspense> so navigation stays instant */}
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewSlideView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewSlideView />
+    </Suspense>
   );
 }
 
 async function NewSlideView() {
-  const [slides, links] = await Promise.all([
-    listFeatured(),
-    getSlideLinkOptions(),
-  ]);
-  if (slides.length >= MAX_SLIDES) redirect("/admin/featured");
-  const showing = slides.filter((s) => s.active).length;
+  const [place, pages] = await Promise.all([newSlidePlace(), slidePages()]);
   return (
-    <FeaturedForm
-      links={links}
-      maxModels={MAX_SLIDE_MODELS}
-      counter={{ index: showing, total: showing + 1 }}
-      uploadsEnabled={cloudinaryConfigured()}
-    />
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/featured", label: "Home slider" }}
+        title="New slide"
+      />
+      <SlideForm pages={pages} place={place} maxModels={MAX_SLIDE_MODELS} />
+    </div>
   );
 }

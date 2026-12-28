@@ -6,6 +6,7 @@ import { requireAdmin, requireStaff } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { TAKA } from "@/lib/purchases/money";
 import { dayOf, dhakaToday } from "@/lib/quotations/dates";
+import { equipmentName } from "@/lib/repairs/repairs";
 import { monthEnd, monthStart } from "@/lib/reports/period";
 import { shareOut } from "@/lib/returns/credit";
 import {
@@ -38,6 +39,16 @@ export const issuedTime = (d: Date) => dhakaTime.format(d);
 
 const nameOf = (c: { name: string; company: string | null }) =>
   c.company || c.name;
+/** What the goods are: brand and model belong in it. */
+const described = (
+  productName: string,
+  line: { brand: string | null; model: string | null } | null,
+) =>
+  equipmentName({
+    productName,
+    brand: line?.brand ?? null,
+    model: line?.model ?? null,
+  });
 
 /** Each kind has its own series, starting again every fiscal year. */
 export const vatCounterKey = (kind: VatFormKind, fiscalYear: string) =>
@@ -137,8 +148,7 @@ export async function vatSource(
             : null;
     const input: VatInput = {
       lines: inv.items.map((i, n) => ({
-        // Brand and model belong in the description
-        name: [i.name, i.brand, i.model].filter(Boolean).join(", "),
+        name: described(i.name, i),
         unit: i.unit,
         quantity: i.quantity,
         amount: nets[n],
@@ -182,9 +192,7 @@ export async function vatSource(
     lines: note.items
       .filter((i) => i.invoiceItemId)
       .map((i) => ({
-        name: [i.name, i.invoiceItem?.brand, i.invoiceItem?.model]
-          .filter(Boolean)
-          .join(", "),
+        name: described(i.name, i.invoiceItem),
         unit: i.unit,
         quantity: i.quantity,
         amount: Number(i.amount),

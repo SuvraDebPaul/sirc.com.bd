@@ -36,12 +36,16 @@ import {
   searchProductsForQuote,
 } from "@/lib/admin/quotation-actions";
 import { formatPrice } from "@/lib/catalog/format";
+import { caps } from "@/lib/catalog/naming";
 import { dueDateFor } from "@/lib/invoices/terms";
 import { contactLabel, type QuoteContact } from "@/lib/quotations/contacts";
 import { formatDay } from "@/lib/quotations/dates";
 import {
   type InvoiceFields,
+  isNewPrice,
+  keepsDetails,
   MAX_QUOTE_LINES,
+  newDetails,
   type QuotationFormValues,
   type QuotationLineInput,
   type QuoteCustomerHit,
@@ -86,6 +90,7 @@ const blankLine = (): QuotationLineInput => ({
   unitPrice: 0,
   taxable: true,
   listPrice: null,
+  stored: null,
 });
 
 const unitSuggestions = [
@@ -404,9 +409,11 @@ function ProductResults({
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{h.name}</span>
               <span className="block truncate text-xs text-muted-foreground">
-                {[h.brand, h.model, h.sku && `SKU ${h.sku}`]
-                  .filter(Boolean)
-                  .join(" · ") || " "}
+                {caps(
+                  [h.brand, h.model, h.sku && `SKU ${h.sku}`]
+                    .filter(Boolean)
+                    .join(" · "),
+                ) || " "}
               </span>
             </span>
             <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
@@ -845,6 +852,9 @@ export function QuotationForm({
               unit: l.unit || "pcs",
               unitPrice: p.price ?? 0,
               listPrice: p.price,
+              stored: { model: p.model, origin: p.origin },
+              keepDetails: undefined,
+              keepPrice: undefined,
             }
           : l,
       ),
@@ -865,6 +875,7 @@ export function QuotationForm({
           brand: p.brand,
           origin: p.origin,
           listPrice: p.price,
+          stored: { model: p.model, origin: p.origin },
         });
     } finally {
       setRefreshing(null);
@@ -966,6 +977,8 @@ export function QuotationForm({
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             taxable: l.taxable,
+            keepDetails: keepsDetails(l),
+            keepPrice: isNewPrice(l) && l.keepPrice === true,
           })),
           discount: v.discount,
           discountPercent: v.discountPercent,
@@ -1520,6 +1533,22 @@ export function QuotationForm({
                           ) : l.productId ? (
                             <span>Price on request in the catalogue</span>
                           ) : null}
+                          {isNewPrice(l) ? (
+                            <label className="inline-flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={l.keepPrice === true}
+                                onChange={(e) =>
+                                  setLine(l.key, {
+                                    keepPrice: e.target.checked,
+                                  })
+                                }
+                                className="size-4 accent-primary"
+                              />
+                              Also show {formatPrice(l.unitPrice)} on the
+                              website
+                            </label>
+                          ) : null}
                         </div>
                         <details className="group rounded-xl border border-border/60 bg-[#faf8f8] text-sm">
                           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-[13px] font-medium outline-none select-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60">
@@ -1530,8 +1559,8 @@ export function QuotationForm({
                             <span className="shrink-0">Printed details</span>
                             <span className="ml-auto truncate font-normal text-muted-foreground">
                               {[
-                                l.brand,
-                                l.model,
+                                caps(l.brand),
+                                caps(l.model),
                                 l.origin,
                                 l.highlights &&
                                   plural(lineCount(l.highlights), "highlight"),
@@ -1545,8 +1574,8 @@ export function QuotationForm({
                           <div className="grid gap-3 border-t border-border/60 p-3 sm:grid-cols-2">
                             {l.productId ? (
                               <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-muted-foreground sm:col-span-2">
-                                From the catalogue. Changes here apply to this{" "}
-                                {word} only.
+                                From the catalogue. Changes here are for this{" "}
+                                {word}.
                                 <button
                                   type="button"
                                   disabled={refreshing === l.key}
@@ -1614,6 +1643,29 @@ export function QuotationForm({
                             </label>
                           </div>
                         </details>
+                        {newDetails(l).length ? (
+                          <label className="flex items-start gap-2 text-[13px]">
+                            <input
+                              type="checkbox"
+                              checked={keepsDetails(l)}
+                              onChange={(e) =>
+                                setLine(l.key, {
+                                  keepDetails: e.target.checked,
+                                })
+                              }
+                              className="mt-0.5 size-4 shrink-0 accent-primary"
+                            />
+                            <span>
+                              Save to the product:{" "}
+                              {newDetails(l)
+                                .map(
+                                  (k) =>
+                                    `${k === "model" ? "model" : "country of origin"} ${l[k].trim()}${l.stored?.[k] ? ` (now ${l.stored[k]})` : ""}`,
+                                )
+                                .join(", ")}
+                            </span>
+                          </label>
+                        ) : null}
                         {missingOrigin([l]).length ? (
                           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-500/30 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
                             <span>

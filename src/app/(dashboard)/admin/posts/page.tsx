@@ -1,22 +1,12 @@
 // src/app/(dashboard)/admin/posts/page.tsx
-import { Plus } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
+import { ContentLines } from "@/components/admin/content-lines";
+import { FigureBox, FigureLink } from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary, successNotice } from "@/components/admin/styles";
-import {
-  EmptyState,
-  ListCard,
-  ListToolbar,
-  PageHeader,
-  Pill,
-  SearchBox,
-  StatusTabs,
-  TableFrame,
-} from "@/components/admin/ui";
-import { formatDateTime } from "@/lib/admin/format";
-import { listPosts, POST_STATUSES, postStatusName } from "@/lib/admin/posts";
+import { listPosts } from "@/lib/admin/posts";
+import { plural } from "@/lib/catalog/format";
+import { formatDhakaDay } from "@/lib/quotations/dates";
 
 export const metadata: Metadata = { title: "Blog" };
 
@@ -25,109 +15,58 @@ type Props = {
 };
 
 export default function PostsPage(props: Props) {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-[88rem]">
-      <PageHeader
-        section="/admin/posts"
-        title="Blog"
-        description="Articles on /blog. Drafts stay hidden until you publish them."
-        actions={
-          <Link href="/admin/posts/new" className={primary}>
-            <Plus className="size-4" aria-hidden="true" />
-            New article
-          </Link>
-        }
-      />
-      <Suspense fallback={<AdminPageSkeleton list />}>
-        <PostsView {...props} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
+      <PostsView {...props} />
+    </Suspense>
   );
 }
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
 async function PostsView({ searchParams }: Props) {
-  const sp = await searchParams;
-  const status = POST_STATUSES.find((s) => s === one(sp.status));
-  const q = one(sp.q)?.trim() || undefined;
-  const { rows, counts } = await listPosts({ status, q });
-
+  const [{ me, rows }, sp] = await Promise.all([listPosts(), searchParams]);
+  const on = rows.filter((p) => p.status === "PUBLISHED");
+  const newest = on[0];
   return (
-    <>
-      {sp.deleted === "1" ? (
-        <p className={successNotice}>Article deleted.</p>
-      ) : null}
-      <ListCard>
-        <ListToolbar>
-          <StatusTabs
-            base="/admin/posts"
-            statuses={POST_STATUSES}
-            names={postStatusName}
-            counts={counts}
-            current={status}
-            q={q}
-          />
-          <SearchBox
-            action="/admin/posts"
-            q={q}
-            status={status}
-            placeholder="Search title, category or tag"
-          />
-        </ListToolbar>
-        {rows.length === 0 ? (
-          <EmptyState
-            title={q ? `No articles match “${q}”` : "No articles yet"}
-            text={q ? undefined : "Write the first one with New article."}
-          />
-        ) : (
-          <TableFrame>
-            <thead>
-              <tr>
-                <th scope="col">Article</th>
-                <th scope="col">Status</th>
-                <th scope="col">Date shown</th>
-                <th scope="col" className="text-right">
-                  Last saved
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((p) => (
-                <tr key={p.id} className="relative">
-                  <td>
-                    <Link
-                      href={`/admin/posts/${p.id}`}
-                      className="font-medium after:absolute after:inset-0 hover:text-primary"
-                    >
-                      {p.title}
-                    </Link>
-                    <span className="block text-xs text-muted-foreground">
-                      {p.category} · {p.readMinutes} min read · /blog/{p.slug}
-                    </span>
-                  </td>
-                  <td>
-                    <Pill tone={p.status === "PUBLISHED" ? "green" : "amber"}>
-                      {postStatusName[p.status]}
-                    </Pill>
-                  </td>
-                  <td className="whitespace-nowrap tabular-nums">
-                    {p.publishedAt
-                      ? p.publishedAt.toLocaleDateString("en-GB", {
-                          dateStyle: "medium",
-                          timeZone: "Asia/Dhaka",
-                        })
-                      : "—"}
-                  </td>
-                  <td className="text-right whitespace-nowrap tabular-nums text-muted-foreground">
-                    {formatDateTime(p.updatedAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </TableFrame>
-        )}
-      </ListCard>
-    </>
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Blog</h1>
+      <ContentLines
+        kind="posts"
+        canDelete={me.role === "ADMIN"}
+        deleted={sp.deleted === "1"}
+        what={`${on.length === 1 ? "article" : "articles"}, ${plural(new Set(on.map((p) => p.category)).size, "category", "categories")}`}
+        lead={
+          newest?.publishedAt ? (
+            <FigureLink
+              href={`/admin/posts/${newest.id}`}
+              label="Newest article"
+              value={formatDhakaDay(newest.publishedAt)}
+            >
+              <span className="line-clamp-1">{newest.title}</span>
+            </FigureLink>
+          ) : (
+            <FigureBox label="Newest article" value="None yet" empty>
+              Nothing on the website
+            </FigureBox>
+          )
+        }
+        rows={rows.map((p) => ({
+          id: p.id,
+          name: p.title,
+          path: `/blog/${p.slug}`,
+          published: p.status === "PUBLISHED",
+          cover: p.coverImage,
+          detail: `${p.category} · ${p.readMinutes} min read`,
+          words: [p.category, ...p.tags],
+          category: p.category,
+          missing: p.gaps.map((g) => g.label),
+          when:
+            p.status === "PUBLISHED" && p.publishedAt
+              ? formatDhakaDay(p.publishedAt)
+              : `Saved ${formatDhakaDay(p.updatedAt)}`,
+        }))}
+      />
+    </div>
   );
 }

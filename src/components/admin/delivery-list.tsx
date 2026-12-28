@@ -12,6 +12,7 @@ import {
   orderMessage,
 } from "@/lib/admin/format";
 import { deliveryStatusName, statusTone } from "@/lib/admin/labels";
+import { shownLine } from "@/lib/catalog/naming";
 import { daysBetween } from "@/lib/invoices/terms";
 import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { qtyShort } from "@/lib/quotations/text";
@@ -262,7 +263,7 @@ export function DeliveryLines({
             about={
               d.items
                 .slice(0, 2)
-                .map((i) => `${qtyShort(i.quantity)} × ${i.name}`)
+                .map((i) => `${qtyShort(i.quantity)} × ${shownLine(i).name}`)
                 .join(", ") + (more > 0 ? ` and ${more} more` : "")
             }
             amount={plural(d.units, "unit")}

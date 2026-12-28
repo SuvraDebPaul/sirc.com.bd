@@ -2,6 +2,7 @@
 // Reads for the quote request editor. Every function checks the session itself.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
+import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
 import type { LeadFormOptions, LeadFormValues } from "@/lib/leads/form";
 import { prisma } from "@/lib/prisma";
 import { formatPhone } from "./format";
@@ -52,7 +53,7 @@ export async function leadFormValues(params: {
     const l = await prisma.quoteRequest.findUnique({
       where: { id: params.id },
       include: {
-        items: { orderBy: { id: "asc" } },
+        items: { orderBy: { id: "asc" }, include: shownItemSelect },
         customer: { select: { id: true, name: true, company: true } },
       },
     });
@@ -78,7 +79,7 @@ export async function leadFormValues(params: {
       items: l.items.map((i) => ({
         key: key(),
         productId: i.productId,
-        name: i.productName,
+        name: shownItem(i),
         quantity: i.quantity,
       })),
       service: l.service ?? "",

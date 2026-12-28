@@ -5,27 +5,32 @@ import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { ProductForm } from "@/components/admin/product-form";
 import { PageHeader } from "@/components/admin/ui";
 import { getProductOptions } from "@/lib/admin/products";
+import { getSalesSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Add product" };
 
 export default function NewProductPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/products/new"
-        back={{ href: "/admin/products", label: "Products" }}
-        title="Add product"
-        description="Saved as a draft unless you choose Published. Add photos after the first save."
-      />
-      {/* The session is checked inside <Suspense> so navigation stays instant */}
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <NewProductView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton form />}>
+      <NewProductView />
+    </Suspense>
   );
 }
 
 async function NewProductView() {
-  const options = await getProductOptions();
-  return <ProductForm options={options} />;
+  const [options, { warrantyMonths }] = await Promise.all([
+    getProductOptions(),
+    getSalesSettings(),
+  ]);
+  return (
+    <div className="mx-auto max-w-[88rem]">
+      <PageHeader
+        back={{ href: "/admin/products", label: "Products" }}
+        title="Add product"
+        description="Only the name and the category are needed. The rest can be filled in later."
+      />
+      <ProductForm options={options} warrantyMonths={warrantyMonths} />
+    </div>
+  );
 }

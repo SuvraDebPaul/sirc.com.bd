@@ -4,6 +4,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
+import { shownName, shownProduct } from "@/lib/catalog/naming";
 import { prisma } from "@/lib/prisma";
 import type {
   PurchaseFormValues,
@@ -170,6 +171,8 @@ export async function listPurchases(params: {
           take: 2,
           select: {
             name: true,
+            brand: true,
+            model: true,
             quantity: true,
             orderItem: { select: { order: { select: { number: true } } } },
           },
@@ -197,7 +200,10 @@ export async function listPurchases(params: {
         amountPaid: Number(r.amountPaid),
         balance: purchaseDue(r),
         payable: purchaseIsPayable(r),
-        items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
+        items: items.map((i) => ({
+          name: shownName(i.name, i.brand, i.model),
+          quantity: i.quantity,
+        })),
         /** The sales order the first items are for. */
         forOrder:
           items.find((i) => i.orderItem)?.orderItem?.order.number ?? null,
@@ -459,7 +465,7 @@ async function productToBuy(id: string) {
     line: {
       ...blankLine(),
       productId: id,
-      name: product.name,
+      name: shownProduct(product),
       model: product.model ?? "",
       brand: product.brand?.name ?? "",
       unit: bought?.unit || "pcs",
@@ -565,7 +571,7 @@ export async function purchaseValues(
       productId: i.productId,
       orderItemId: i.orderItemId,
       forDeal: i.orderItem ? orderLabel(i.orderItem.order) : null,
-      name: i.name,
+      name: shownName(i.name, i.brand, i.model),
       model: i.model ?? "",
       brand: i.brand ?? "",
       details: i.details ?? "",

@@ -70,6 +70,9 @@ export const lineSchema = z.object({
     .min(1, "Quantity must be at least 1")
     .max(99_999),
   unitPrice: money(100_000_000),
+  /** Also saved to the product: the model and country, the price. */
+  keepDetails: z.boolean().optional().default(false),
+  keepPrice: z.boolean().optional().default(false),
 });
 
 /** Fields every priced document has: who it's for, the lines, the money, notes and terms. */

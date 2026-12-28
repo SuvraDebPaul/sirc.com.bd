@@ -35,22 +35,15 @@ import { syncPurchases } from "../src/lib/admin/purchase-costs";
 import { stockLevels } from "../src/lib/admin/stock-levels";
 import { changeStock } from "../src/lib/admin/stock-serials";
 import { prisma } from "../src/lib/prisma";
-import {
-  activityBody,
-  albums,
-  customers,
-  fieldActivities,
-  industries,
-  industryIntro,
-  legalBody,
-  legalPages,
-  type SupplierKey,
-  slideProducts,
-  suppliers,
-} from "./demo-content";
+import { albums, customers, type SupplierKey, suppliers } from "./demo-content";
 
-/** What was in settings, counters and products before; docs/ isn't in git. */
-const BEFORE = "docs/data/backup/before-demo.json";
+/**
+ * What was in settings, counters and products before; docs/ isn't in git. When trying this on
+ * a copy of the database, DEMO_NOTES names another file, so this one stays right.
+ */
+const BEFORE = process.env.DEMO_NOTES ?? "docs/data/backup/before-demo.json";
+/** How the sample albums' web addresses start. */
+const DEMO_ALBUM = "demo-";
 const MARK = "Demo record.";
 
 /** Every table this fills (all of them were empty), for the clean-up. */
@@ -88,12 +81,9 @@ const TABLES = [
   "quote_requests",
   "customer_contacts",
   "customers",
-  "hero_slide_products",
-  "industries",
-  "field_activities",
-  "gallery_albums",
-  "legal_pages",
 ];
+// The website's texts and slides are real (brought over from the live site on 2026-12-28), so
+// they're not in the list: only the two sample photo albums are the demo's.
 
 function onlyLocal() {
   const host = new URL(process.env.DATABASE_URL ?? "postgres://none").hostname;
@@ -1078,39 +1068,36 @@ async function seedDemo() {
     throw new Error(
       "There are customers already. Run `pnpm demo:clear` first.",
     );
-  const [settings, staff, cash, counters, products, solutions, slides] =
-    await Promise.all([
-      prisma.siteSettings.findUniqueOrThrow({ where: { id: 1 } }),
-      prisma.staff.findFirstOrThrow({
-        where: { role: "ADMIN", isActive: true },
-        orderBy: { createdAt: "asc" },
-      }),
-      prisma.moneyAccount.findFirst({ where: { kind: "CASH" } }),
-      prisma.documentCounter.findMany(),
-      prisma.product.findMany({
-        where: { status: "ACTIVE" },
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          sku: true,
-          model: true,
-          price: true,
-          features: true,
-          includes: true,
-          countryOfOrigin: true,
-          brand: { select: { name: true } },
-          category: { select: { slug: true } },
-          images: {
-            orderBy: { sortOrder: "asc" },
-            take: 1,
-            select: { url: true },
-          },
+  const [settings, staff, cash, counters, products] = await Promise.all([
+    prisma.siteSettings.findUniqueOrThrow({ where: { id: 1 } }),
+    prisma.staff.findFirstOrThrow({
+      where: { role: "ADMIN", isActive: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.moneyAccount.findFirst({ where: { kind: "CASH" } }),
+    prisma.documentCounter.findMany(),
+    prisma.product.findMany({
+      where: { status: "ACTIVE" },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        sku: true,
+        model: true,
+        price: true,
+        features: true,
+        includes: true,
+        countryOfOrigin: true,
+        brand: { select: { name: true } },
+        category: { select: { slug: true } },
+        images: {
+          orderBy: { sortOrder: "asc" },
+          take: 1,
+          select: { url: true },
         },
-      }),
-      prisma.solution.findMany({ select: { slug: true, coverImage: true } }),
-      prisma.heroSlide.findMany({ select: { id: true, title: true } }),
-    ]);
+      },
+    }),
+  ]);
   if (!cash) throw new Error("No cash account found.");
   const P = new Map(products.map((p) => [p.slug, p]));
   const product = (slug: string) => {
@@ -3120,7 +3107,7 @@ async function seedDemo() {
       28,
       "Wrong item supplied",
       (l) =>
-        l.name === product(slug).name
+        l.name.toLowerCase() === product(slug).name.toLowerCase()
           ? {
               quantity: 2,
               amount: round2((l.amount / l.quantity) * 2),
@@ -3337,42 +3324,11 @@ async function seedDemo() {
   /* --------------------------------------------------------- the website */
 
   async function websiteContent(tx: Tx) {
-    const cover = (slug: string) =>
-      solutions.find((s) => s.slug === slug)?.coverImage ?? null;
     const by = {
       createdById: me,
       updatedById: me,
       status: "PUBLISHED" as const,
     };
-    await tx.industry.createMany({
-      data: industries.map((i, sortOrder) => ({
-        slug: i.slug,
-        name: i.name,
-        icon: i.icon,
-        summary: i.summary,
-        intro: industryIntro(i.name),
-        needs: i.needs.map(([title, body]) => ({ title, body })),
-        products: i.products,
-        solutions: i.solutions,
-        services: i.services,
-        coverImage: cover(i.cover),
-        sortOrder,
-        ...by,
-      })),
-    });
-    await tx.fieldActivity.createMany({
-      data: fieldActivities.map((a, sortOrder) => ({
-        slug: a.slug,
-        title: a.title,
-        kind: a.kind,
-        summary: a.summary,
-        body: activityBody(a.title),
-        relatedHref: a.relatedHref,
-        coverImage: cover(a.cover),
-        sortOrder,
-        ...by,
-      })),
-    });
     const photos = [
       cheap.concat(middle).slice(0, 8),
       dear.concat(special.map(([s]) => s)).slice(0, 8),
@@ -3390,25 +3346,6 @@ async function seedDemo() {
         ...by,
       })),
     });
-    await tx.legalPage.createMany({
-      data: legalPages.map((l) => ({
-        ...l,
-        body: legalBody(l.title),
-        updatedById: me,
-      })),
-    });
-    const linked: Prisma.HeroSlideProductCreateManyInput[] = [];
-    for (const s of slides) {
-      const [, wanted] =
-        slideProducts.find(([title]) => title.test(s.title)) ?? [];
-      products
-        .filter((p) => wanted?.includes(p.category.slug) && p.images.length)
-        .slice(0, 4)
-        .forEach((p, position) => {
-          linked.push({ slideId: s.id, productId: p.id, position });
-        });
-    }
-    await tx.heroSlideProduct.createMany({ data: linked });
   }
 
   await check();
@@ -3555,6 +3492,9 @@ async function clearDemo() {
       await tx.$executeRawUnsafe(
         `TRUNCATE ${TABLES.map((t) => `"${t}"`).join(", ")}`,
       );
+      await tx.galleryAlbum.deleteMany({
+        where: { slug: { startsWith: DEMO_ALBUM } },
+      });
       await tx.moneyAccount.deleteMany({
         where: { id: { in: before.accounts } },
       });

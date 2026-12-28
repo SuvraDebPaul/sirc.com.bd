@@ -1,14 +1,11 @@
 // src/app/(dashboard)/admin/activities/page.tsx
-import { HardHat, Plus } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ContentList } from "@/components/admin/content-list";
+import { ContentLines } from "@/components/admin/content-lines";
+import { FigureBox } from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary } from "@/components/admin/styles";
-import { PageHeader } from "@/components/admin/ui";
+import { RESOURCES_MENU_LIMIT } from "@/config/menus/resources-menu";
 import { listActivities } from "@/lib/admin/activities";
-import { POST_STATUSES } from "@/lib/admin/posts";
 
 export const metadata: Metadata = { title: "Activities" };
 
@@ -17,50 +14,54 @@ type Props = {
 };
 
 export default function ActivitiesAdminPage(props: Props) {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-[88rem]">
-      <PageHeader
-        section="/admin/activities"
-        title="Activities"
-        description="Field work on /activities and in the Resources menu, in display order. Drafts stay hidden until you publish them."
-        actions={
-          <Link href="/admin/activities/new" className={primary}>
-            <Plus className="size-4" aria-hidden="true" />
-            New activity
-          </Link>
-        }
-      />
-      <Suspense fallback={<AdminPageSkeleton list />}>
-        <ActivitiesView {...props} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
+      <ActivitiesView {...props} />
+    </Suspense>
   );
 }
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
 async function ActivitiesView({ searchParams }: Props) {
-  const sp = await searchParams;
-  const status = POST_STATUSES.find((s) => s === one(sp.status));
-  const q = one(sp.q)?.trim() || undefined;
-  const { rows, counts } = await listActivities({ status, q });
+  const [{ me, rows }, sp] = await Promise.all([
+    listActivities(),
+    searchParams,
+  ]);
+  const on = rows.filter((a) => a.status === "PUBLISHED");
+  const inMenu = Math.min(on.length, RESOURCES_MENU_LIMIT.activities);
   return (
-    <ContentList
-      kind="activities"
-      noun="activity"
-      rows={rows.map((a) => ({
-        id: a.id,
-        name: a.title,
-        icon: HardHat,
-        status: a.status,
-        meta: [a.kind, `/activities/${a.slug}`].filter(Boolean).join(" · "),
-        updatedAt: a.updatedAt,
-      }))}
-      counts={counts}
-      status={status}
-      q={q}
-      deleted={sp.deleted === "1"}
-      searchPlaceholder="Search title, label or summary"
-    />
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Activities</h1>
+      <ContentLines
+        kind="activities"
+        canDelete={me.role === "ADMIN"}
+        deleted={sp.deleted === "1"}
+        what={on.length === 1 ? "activity" : "activities"}
+        lead={
+          <FigureBox
+            label="In the Resources menu"
+            value={inMenu}
+            empty={!inMenu}
+          >
+            {on.length > inMenu
+              ? `The first ${inMenu} on the website`
+              : `Room for ${RESOURCES_MENU_LIMIT.activities}`}
+          </FigureBox>
+        }
+        rows={rows.map((a) => ({
+          id: a.id,
+          name: a.title,
+          path: `/activities/${a.slug}`,
+          published: a.status === "PUBLISHED",
+          cover: a.coverImage,
+          detail: a.summary,
+          words: [a.kind, a.summary],
+          category: a.kind || undefined,
+          missing: a.gaps.map((g) => g.label),
+          amount: a.kind,
+        }))}
+      />
+    </div>
   );
 }

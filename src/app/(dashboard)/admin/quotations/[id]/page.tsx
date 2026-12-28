@@ -134,7 +134,7 @@ async function QuotationView({ params, searchParams }: Props) {
             label={q.order ? "Ordered" : quotationStatusName[state]}
           />
         }
-        description={[q.number, q.company && q.name, q.subject]
+        description={[q.number, q.company && q.name, doc.subject]
           .filter(Boolean)
           .join(" · ")}
         actions={

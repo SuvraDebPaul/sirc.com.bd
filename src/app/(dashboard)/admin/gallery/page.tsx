@@ -1,14 +1,11 @@
 // src/app/(dashboard)/admin/gallery/page.tsx
-import { Images, Plus } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ContentList } from "@/components/admin/content-list";
+import { ContentLines } from "@/components/admin/content-lines";
+import { FigureBox } from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary } from "@/components/admin/styles";
-import { PageHeader } from "@/components/admin/ui";
 import { listAlbums } from "@/lib/admin/gallery";
-import { POST_STATUSES } from "@/lib/admin/posts";
+import { plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Gallery" };
 
@@ -17,50 +14,53 @@ type Props = {
 };
 
 export default function GalleryAdminPage(props: Props) {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/gallery"
-        title="Gallery"
-        description="Photo albums on /gallery and in the Resources menu, in display order. An album needs at least one photo to be published."
-        actions={
-          <Link href="/admin/gallery/new" className={primary}>
-            <Plus className="size-4" aria-hidden="true" />
-            New album
-          </Link>
-        }
-      />
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <GalleryView {...props} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
+      <GalleryView {...props} />
+    </Suspense>
   );
 }
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-
 async function GalleryView({ searchParams }: Props) {
-  const sp = await searchParams;
-  const status = POST_STATUSES.find((s) => s === one(sp.status));
-  const q = one(sp.q)?.trim() || undefined;
-  const { rows, counts } = await listAlbums({ status, q });
+  const [{ me, rows }, sp] = await Promise.all([listAlbums(), searchParams]);
+  const on = rows.filter((a) => a.status === "PUBLISHED");
+  const photos = on.flatMap((a) => a.photos);
+  const bare = photos.filter((p) => !p.caption).length;
   return (
-    <ContentList
-      kind="gallery"
-      noun="album"
-      rows={rows.map((a) => ({
-        id: a.id,
-        name: a.title,
-        icon: Images,
-        status: a.status,
-        meta: `${a.photoCount} photo${a.photoCount === 1 ? "" : "s"} · /gallery#${a.slug}`,
-        updatedAt: a.updatedAt,
-      }))}
-      counts={counts}
-      status={status}
-      q={q}
-      deleted={sp.deleted === "1"}
-      searchPlaceholder="Search title or description"
-    />
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Gallery</h1>
+      <ContentLines
+        kind="gallery"
+        canDelete={me.role === "ADMIN"}
+        deleted={sp.deleted === "1"}
+        what={on.length === 1 ? "album" : "albums"}
+        lead={
+          <FigureBox
+            label="Photos on the website"
+            value={photos.length}
+            empty={!photos.length}
+          >
+            {bare
+              ? `${bare} without a caption`
+              : photos.length
+                ? "All with a caption"
+                : "The Gallery page is still empty"}
+          </FigureBox>
+        }
+        rows={rows.map((a) => ({
+          id: a.id,
+          name: a.title,
+          path: `/gallery#${a.slug}`,
+          published: a.status === "PUBLISHED",
+          cover: a.photos[0]?.url ?? null,
+          detail: a.summary,
+          words: [a.summary, ...a.photos.map((p) => p.caption)],
+          missing: a.gaps.map((g) => g.label),
+          amount: plural(a.photos.length, "photo"),
+        }))}
+      />
+    </div>
   );
 }
