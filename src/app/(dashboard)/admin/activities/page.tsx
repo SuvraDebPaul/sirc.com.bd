@@ -18,7 +18,7 @@ type Props = {
 
 export default function ActivitiesAdminPage(props: Props) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         section="/admin/activities"
         title="Activities"
@@ -30,7 +30,7 @@ export default function ActivitiesAdminPage(props: Props) {
           </Link>
         }
       />
-      <Suspense fallback={<AdminPageSkeleton />}>
+      <Suspense fallback={<AdminPageSkeleton list />}>
         <ActivitiesView {...props} />
       </Suspense>
     </div>

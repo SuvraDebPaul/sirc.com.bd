@@ -1,280 +1,236 @@
 // src/components/admin/vat-month.tsx
-// One month on the VAT page: the figures, sales without a form, forms issued and purchases.
-import { ReceiptText } from "lucide-react";
-import Link from "next/link";
+// One month on the VAT page: the figures, documents without a form, forms issued and
+// purchases. It only draws what it's given.
 import type { vatMonth } from "@/lib/admin/vat";
 import { formatDay } from "@/lib/quotations/dates";
-import { monthLabel } from "@/lib/reports/period";
+import { daysLate } from "@/lib/reports/figures";
+import { plural } from "@/lib/todo/todo";
 import { LARGE_SALE } from "@/lib/vat/forms";
-import { Figures, Heading, money, Notice, totalRow } from "./report-parts";
-import { EmptyState, Pill, TableFrame } from "./ui";
+import { FigureAlert, FigureBox, FigureRow, SplitCard } from "./figure-cards";
+import { LineStep, ListLine } from "./list-line";
+import { money, Notice, percent } from "./report-parts";
+import { EmptyState, Panel } from "./ui";
 
-export function VatMonth({ m }: { m: Awaited<ReturnType<typeof vatMonth>> }) {
+const lines = "@container p-2";
+
+export function VatMonth({
+  m,
+  today,
+}: {
+  m: Awaited<ReturnType<typeof vatMonth>>;
+  today: string;
+}) {
   const net = m.vat - m.boughtVat;
   const incomplete = m.bought.filter((b) => !b.bill || !b.bin).length;
+  const daysLeft = daysLate(today, m.due);
   return (
-    <div className="space-y-6">
-      <Figures
-        label={`VAT in ${monthLabel(m.month)}`}
-        items={[
-          {
-            label: "VAT on sales",
-            value: money(m.vat),
-            note: m.credits.vat
-              ? `${money(m.sales.vat)} less ${money(m.credits.vat)} on credit notes`
-              : `On sales of ${money(m.sales.value)}`,
-          },
-          {
-            label: "VAT on purchases",
-            value: money(m.boughtVat),
-            note: "Claim only what your accountant agrees",
-          },
-          {
-            label: net < 0 ? "Purchases above sales" : "Left to pay",
-            value: money(Math.abs(net)),
-            note: "If all purchase VAT can be claimed",
-          },
-          {
-            label: "Return due",
-            value: formatDay(m.due),
-            note: "Or the next working day",
-          },
-        ]}
-      />
-      {m.missing.length ? (
-        <section>
-          <Heading
-            title="Still without a VAT form"
-            note="Dated this month. Not in the figures above until a form is issued."
-          />
-          <TableFrame>
-            <thead>
-              <tr>
-                <th scope="col">Document</th>
-                <th scope="col">Date</th>
-                <th scope="col">Customer</th>
-                <th scope="col" className="text-right">
-                  Total
-                </th>
-                <th scope="col">
-                  <span className="sr-only">Issue</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {m.missing.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    <Link
-                      href={`/admin/${d.kind === "INVOICE" ? "invoices" : "credit-notes"}/${d.id}`}
-                      className="font-mono text-[13px] font-medium hover:text-primary hover:underline"
-                    >
-                      {d.number}
-                    </Link>
-                  </td>
-                  <td className="whitespace-nowrap">{formatDay(d.day)}</td>
-                  <td>{d.party}</td>
-                  <td className="text-right tabular-nums">{money(d.total)}</td>
-                  <td className="text-right">
-                    <Link
-                      href={`/admin/vat/new?${d.kind === "INVOICE" ? "invoice" : "credit"}=${d.id}`}
-                      className="font-medium whitespace-nowrap text-primary hover:underline"
-                    >
-                      Issue {d.kind === "INVOICE" ? "6.3" : "6.7"}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </TableFrame>
-        </section>
-      ) : null}
-
-      {m.rates.length ? (
-        <section>
-          <Heading title="Sales by VAT rate" note="After credit notes." />
-          <TableFrame>
-            <thead>
-              <tr>
-                <th scope="col">Rate</th>
-                <th scope="col" className="text-right">
-                  Sales without VAT
-                </th>
-                <th scope="col" className="text-right">
-                  VAT
-                </th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
-              {m.rates.map((r) => (
-                <tr key={r.rate}>
-                  <td>{r.rate ? `${r.rate}%` : "No VAT"}</td>
-                  <td className="text-right">{money(r.value)}</td>
-                  <td className="text-right">{money(r.vat)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </TableFrame>
-        </section>
-      ) : null}
-
-      <section>
-        <Heading
-          title="Forms issued"
-          note="Mushak 6.3 for sales, 6.7 for credit notes."
+    <div className="space-y-5">
+      <FigureRow>
+        <SplitCard
+          label={net < 0 ? "VAT on purchases above sales" : "VAT left to pay"}
+          count={m.vat}
+          figure={money(Math.abs(net))}
+          what="if all purchase VAT can be claimed"
+          parts={
+            net > 0 && m.boughtVat > 0
+              ? [
+                  {
+                    n: m.boughtVat,
+                    show: money(m.boughtVat),
+                    text: "paid on purchases",
+                    colour: "bg-white/50",
+                  },
+                  {
+                    n: net,
+                    show: percent((net / m.vat) * 100),
+                    text: "left to pay",
+                    colour: "bg-[#f47230]",
+                  },
+                ]
+              : []
+          }
         />
-        {m.rows.length ? (
-          <TableFrame>
-            <thead>
-              <tr>
-                <th scope="col">Form</th>
-                <th scope="col">Issued</th>
-                <th scope="col">Buyer</th>
-                <th scope="col" className="text-right">
-                  Value
-                </th>
-                <th scope="col" className="text-right">
-                  VAT
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {m.rows.map((r) => (
-                <tr
-                  key={r.id}
-                  className={r.cancelled ? "text-muted-foreground" : undefined}
+        <FigureBox label="VAT on sales" value={money(m.vat)} empty={!m.vat}>
+          {m.credits.vat
+            ? `After ${money(m.credits.vat)} on credit notes`
+            : `On sales of ${money(m.sales.value)}`}
+        </FigureBox>
+        <FigureBox
+          label="VAT on purchases"
+          value={money(m.boughtVat)}
+          empty={!m.boughtVat}
+        >
+          Claim what your accountant agrees
+        </FigureBox>
+        <FigureBox label="Return due" value={formatDay(m.due)}>
+          {daysLeft > 0 && daysLeft <= 7 ? (
+            <FigureAlert>{plural(daysLeft, "day")} left</FigureAlert>
+          ) : m.due === today ? (
+            <FigureAlert>Today</FigureAlert>
+          ) : (
+            "Or the next working day"
+          )}
+        </FigureBox>
+      </FigureRow>
+
+      {m.missing.length ? (
+        <Panel
+          title={`Still without a VAT form (${m.missing.length})`}
+          description="Dated this month. Not in the figures above until a form is issued."
+          bodyClassName={lines}
+        >
+          <ul>
+            {m.missing.map((d) => {
+              const sale = d.kind === "INVOICE";
+              return (
+                <ListLine
+                  key={d.id}
+                  href={`/admin/${sale ? "invoices" : "credit-notes"}/${d.id}`}
+                  title={d.party}
+                  label={sale ? "Invoice" : "Credit note"}
+                  tone="amber"
+                  detail={d.number}
+                  amount={money(d.total)}
+                  when={formatDay(d.day)}
                 >
-                  <td>
-                    <Link
-                      href={`/admin/vat/${r.id}`}
-                      className="font-medium whitespace-nowrap hover:text-primary hover:underline"
-                    >
-                      {r.kind === "INVOICE" ? "6.3" : "6.7"} ·{" "}
-                      <span className="font-mono text-[13px]">{r.number}</span>
-                    </Link>
-                    {r.source ? (
-                      <span className="block text-xs text-muted-foreground">
-                        {r.source.number}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="whitespace-nowrap">{formatDay(r.day)}</td>
-                  <td>
-                    {r.buyer}
-                    <span className="block text-xs text-muted-foreground">
-                      {r.bin ? `BIN ${r.bin}` : "No BIN"}
-                    </span>
-                    {r.cancelled ? <Pill tone="gray">Cancelled</Pill> : null}
-                    {!r.cancelled &&
-                    r.kind === "INVOICE" &&
-                    r.value + r.vat > LARGE_SALE ? (
-                      <Pill tone="blue">Also in Mushak 6.10</Pill>
-                    ) : null}
-                  </td>
-                  <td className="text-right tabular-nums">
-                    {r.cancelled
-                      ? "-"
-                      : money(r.kind === "INVOICE" ? r.value : -r.value)}
-                  </td>
-                  <td className="text-right tabular-nums">
-                    {r.cancelled
-                      ? "-"
-                      : money(r.kind === "INVOICE" ? r.vat : -r.vat)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className={totalRow}>
-                <th scope="row" colSpan={3}>
-                  Total
-                </th>
-                <td className="text-right">
-                  {money(m.sales.value - m.credits.value)}
-                </td>
-                <td className="text-right">{money(m.vat)}</td>
-              </tr>
-            </tfoot>
-          </TableFrame>
+                  <LineStep
+                    href={`/admin/vat/new?${sale ? "invoice" : "credit"}=${d.id}`}
+                    label={`Issue Mushak ${sale ? "6.3" : "6.7"}`}
+                    title={d.number}
+                  />
+                </ListLine>
+              );
+            })}
+          </ul>
+        </Panel>
+      ) : null}
+
+      <Panel
+        title="Forms issued"
+        description="Mushak 6.3 for sales, 6.7 for credit notes."
+        bodyClassName="p-0"
+      >
+        {m.rates.length ? (
+          <ul
+            aria-label="Sales by VAT rate, after credit notes"
+            className="flex flex-wrap gap-2 border-b border-border/60 px-5 py-3 text-[13px]"
+          >
+            {m.rates.map((r) => (
+              <li
+                key={r.rate}
+                className="rounded-full bg-foreground/[0.05] px-3 py-1 text-muted-foreground tabular-nums"
+              >
+                <span className="font-semibold text-foreground">
+                  {r.rate ? `At ${r.rate}%` : "No VAT"}
+                </span>{" "}
+                {money(r.value)}
+                {r.vat ? `, VAT ${money(r.vat)}` : ""}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {m.rows.length ? (
+          <div className={lines}>
+            <ul>
+              {m.rows.map((r) => {
+                const sale = r.kind === "INVOICE";
+                const sign = sale ? 1 : -1;
+                const href = `/admin/vat/${r.id}`;
+                return (
+                  <ListLine
+                    key={r.id}
+                    href={href}
+                    title={r.buyer}
+                    label={
+                      r.cancelled
+                        ? "Cancelled"
+                        : `Mushak ${sale ? "6.3" : "6.7"}`
+                    }
+                    tone={r.cancelled ? "gray" : sale ? "green" : "violet"}
+                    detail={[
+                      r.number,
+                      r.source?.number,
+                      r.bin ? `BIN ${r.bin}` : "No BIN",
+                      !r.cancelled &&
+                        sale &&
+                        r.value + r.vat > LARGE_SALE &&
+                        "also in Mushak 6.10",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    about={
+                      r.cancelled ? null : `Value ${money(sign * r.value)}`
+                    }
+                    amount={r.cancelled ? null : `${money(sign * r.vat)} VAT`}
+                    when={formatDay(r.day)}
+                  >
+                    <LineStep href={href} label="Open form" title={r.number} />
+                  </ListLine>
+                );
+              })}
+            </ul>
+          </div>
         ) : (
           <EmptyState
-            icon={ReceiptText}
             title="No forms this month"
             text="Open a sent invoice and issue its Mushak 6.3."
           />
         )}
-      </section>
+      </Panel>
 
       {m.bought.length ? (
-        <section>
-          <Heading
-            title="VAT on purchases"
-            note="Received purchases with VAT on the supplier's bill, less their credit notes. VAT paid at customs isn't here."
-          />
+        <Panel
+          title="VAT on purchases"
+          description="Received purchases with VAT on the supplier's bill, less their credit notes. VAT paid at customs isn't here."
+          bodyClassName={lines}
+        >
           {incomplete ? (
-            <div className="mb-3">
+            <div className="px-1 pt-1 pb-2">
               <Notice>
-                {incomplete === 1
-                  ? "1 purchase has"
-                  : `${incomplete} purchases have`}{" "}
-                no bill number or supplier BIN. VAT can only be claimed with the
-                supplier&apos;s valid Mushak 6.3.
+                {plural(incomplete, "purchase")}{" "}
+                {incomplete === 1 ? "has" : "have"} no bill number or supplier
+                BIN. VAT can only be claimed with the supplier&apos;s valid
+                Mushak 6.3.
               </Notice>
             </div>
           ) : null}
-          <TableFrame>
-            <thead>
-              <tr>
-                <th scope="col">Purchase</th>
-                <th scope="col">Date</th>
-                <th scope="col">Supplier</th>
-                <th scope="col" className="text-right">
-                  Value
-                </th>
-                <th scope="col" className="text-right">
-                  VAT
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {m.bought.map((b) => (
-                <tr key={b.id}>
-                  <td>
-                    <Link
-                      href={`/admin/purchases/${b.id}`}
-                      className="font-mono text-[13px] font-medium hover:text-primary hover:underline"
-                    >
-                      {b.number}
-                    </Link>
-                    <span className="block text-xs text-muted-foreground">
-                      {b.bill ? `Bill ${b.bill}` : "No bill number"}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap">{formatDay(b.day)}</td>
-                  <td>
-                    {b.supplier}
-                    <span className="block text-xs text-muted-foreground">
-                      {b.bin ? `BIN ${b.bin}` : "No BIN"}
-                    </span>
-                  </td>
-                  <td className="text-right tabular-nums">{money(b.value)}</td>
-                  <td className="text-right tabular-nums">{money(b.vat)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className={totalRow}>
-                <th scope="row" colSpan={4}>
-                  Total
-                </th>
-                <td className="text-right">{money(m.boughtVat)}</td>
-              </tr>
-            </tfoot>
-          </TableFrame>
-        </section>
+          <ul>
+            {m.bought.map((b) => {
+              const lacks = [!b.bill && "bill number", !b.bin && "BIN"].filter(
+                Boolean,
+              );
+              const href = `/admin/purchases/${b.id}`;
+              return (
+                <ListLine
+                  key={b.id}
+                  href={href}
+                  title={b.supplier}
+                  label={lacks.length ? `No ${lacks.join(" or ")}` : "Complete"}
+                  tone={lacks.length ? "amber" : "green"}
+                  detail={[
+                    b.number,
+                    b.bill && `bill ${b.bill}`,
+                    b.bin && `BIN ${b.bin}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  about={`Value ${money(b.value)}`}
+                  amount={`${money(b.vat)} VAT`}
+                  when={formatDay(b.day)}
+                >
+                  <LineStep
+                    href={href}
+                    label="Open purchase"
+                    title={b.number}
+                  />
+                </ListLine>
+              );
+            })}
+          </ul>
+        </Panel>
       ) : null}
       {m.kept || m.taxPaid ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="px-1 text-sm text-muted-foreground">
           Also this month, VAT and AIT together: customers kept back{" "}
           {money(m.kept)}, and you paid {money(m.taxPaid)} to the government.
           Your accountant splits these for the return.

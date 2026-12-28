@@ -4,19 +4,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { DocRow, DocRows } from "@/components/admin/doc-rows";
+import {
+  FigureBox,
+  FigureLink,
+  FigureRow,
+  SplitCard,
+} from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { ProfitChart } from "@/components/admin/profit-chart";
 import {
-  Figures,
-  Heading,
+  colours,
   money,
   Notice,
   percent,
   ReportFrame,
-  totalRow,
+  SumRow,
+  signed,
 } from "@/components/admin/report-parts";
-import { hrefWith, TableFrame } from "@/components/admin/ui";
-import { accountBalances, moneyMoves } from "@/lib/admin/money";
+import { hrefWith, Panel } from "@/components/admin/ui";
+import { accountBalances, figuresBefore, moneyMoves } from "@/lib/admin/money";
 import {
   deliveredNotInvoiced,
   otherCostsBetween,
@@ -35,6 +42,8 @@ import {
   monthStart,
   readPeriod,
 } from "@/lib/reports/period";
+import { plural } from "@/lib/todo/todo";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Business reports" };
 
@@ -47,7 +56,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function ReportSummaryPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
       <ReportSummaryView {...props} />
     </Suspense>
   );
@@ -65,7 +74,7 @@ async function ReportSummaryView({ searchParams }: Props) {
   // One read covers the period and the chart
   const from = [period.from, monthStart(months[0])].sort()[0];
   const to = [period.to, monthEnd(months[months.length - 1])].sort()[1];
-  const [sales, others, moves, owed, owing, stock, waiting, accounts] =
+  const [sales, others, moves, owed, owing, stock, waiting, accounts, before] =
     await Promise.all([
       salesBetween(from, to),
       otherCostsBetween(from, to),
@@ -75,10 +84,11 @@ async function ReportSummaryView({ searchParams }: Props) {
       stockValue(),
       deliveredNotInvoiced(),
       accountBalances(),
+      figuresBefore(period),
     ]);
   const p = profitOf(sales, others, period.from, period.to);
   const invoices = sales.filter(
-    (s) => s.day >= period.from && s.day <= period.to,
+    (s) => !s.creditOf && s.day >= period.from && s.day <= period.to,
   ).length;
   const unknown = sales.some(
     (s) =>
@@ -91,6 +101,7 @@ async function ReportSummaryView({ searchParams }: Props) {
     return { label: monthLabel(m), sales: r.revenue, profit: r.net };
   });
   const out = moves.suppliers + moves.expenses;
+  const other = p.gross - p.net;
 
   return (
     <ReportFrame
@@ -99,43 +110,70 @@ async function ReportSummaryView({ searchParams }: Props) {
       description={period.label}
       period={period}
     >
-      <Figures
-        label="This period"
-        items={[
-          {
-            label: "Sales",
-            value: money(p.revenue),
-            note: `${invoices} invoice${invoices === 1 ? "" : "s"}, without VAT and AIT`,
-            href: hrefWith("/admin/reports/sales", period.query),
-          },
-          {
-            label: "Profit",
-            value: money(p.net),
-            note: unknown
-              ? "Some costs are missing"
-              : `${percent(marginOf(p.net, p.revenue))} of sales`,
-            href: hrefWith("/admin/reports/profit", period.query),
-            tone: p.net < 0 ? "bad" : undefined,
-          },
-          {
-            label: "Money in",
-            value: money(moves.received),
-            note: "Received from customers",
-          },
-          {
-            label: "Money out",
-            value: money(out),
-            note: "Suppliers and expenses",
-          },
-        ]}
-      />
+      <FigureRow>
+        <SplitCard
+          label={p.net < 0 ? "Loss" : "Profit"}
+          count={p.revenue}
+          figure={money(p.net)}
+          what={
+            unknown
+              ? "some costs are missing"
+              : `${percent(marginOf(p.net, p.revenue))} of sales`
+          }
+          // Only when they add up to the sales
+          parts={
+            p.net > 0 && p.goods > 0 && other > 0
+              ? [
+                  {
+                    n: p.goods,
+                    show: money(p.goods),
+                    text: "goods",
+                    colour: "bg-white/55",
+                  },
+                  {
+                    n: other,
+                    show: money(other),
+                    text: "other costs",
+                    colour: "bg-white/30",
+                  },
+                  {
+                    n: p.net,
+                    show: percent(marginOf(p.net, p.revenue)),
+                    text: "kept",
+                    colour: colours.profit,
+                  },
+                ]
+              : []
+          }
+        />
+        <FigureLink
+          href={hrefWith("/admin/reports/sales", period.query)}
+          label="Sales"
+          value={money(p.revenue)}
+          empty={!p.revenue}
+        >
+          {before
+            ? `${money(before.revenue)} ${before.name}`
+            : `${plural(invoices, "invoice")}, without VAT and AIT`}
+        </FigureLink>
+        <FigureBox
+          label="Money in"
+          value={money(moves.received)}
+          empty={!moves.received}
+        >
+          Received from customers
+        </FigureBox>
+        <FigureBox label="Money out" value={money(out)} empty={!out}>
+          Suppliers and expenses
+        </FigureBox>
+      </FigureRow>
 
       {waiting.rows.length ? (
         <Notice>
           <p>
             <span className="font-semibold">
-              {waiting.rows.length} delivered order
-              {waiting.rows.length === 1 ? " has" : "s have"} no invoice
+              {plural(waiting.rows.length, "delivered order")}{" "}
+              {waiting.rows.length === 1 ? "has" : "have"} no invoice
             </span>{" "}
             ({money(waiting.total)}), so{" "}
             {waiting.rows.length === 1 ? "it isn't" : "they aren't"} in these
@@ -143,12 +181,7 @@ async function ReportSummaryView({ searchParams }: Props) {
             {waiting.rows.slice(0, 8).map((o, i) => (
               <span key={o.id}>
                 {i ? ", " : ""}
-                <Link
-                  href={`/admin/orders/${o.id}`}
-                  className="font-mono font-semibold underline underline-offset-2"
-                >
-                  {o.number}
-                </Link>
+                <Link href={`/admin/orders/${o.id}`}>{o.number}</Link>
               </span>
             ))}
             {waiting.rows.length > 8
@@ -158,110 +191,106 @@ async function ReportSummaryView({ searchParams }: Props) {
         </Notice>
       ) : null}
 
-      <ProfitChart data={chart} />
-
-      <div>
-        <Heading title="Where the business stands today" />
-        <Figures
-          label="Today"
-          items={[
-            {
-              label: "Money in the accounts",
-              value: money(accounts.total),
-              note: accounts.start
-                ? "Bank, cash and wallets"
-                : "Opening balances aren't entered yet",
-              href: "/admin/money",
-              tone: accounts.total < 0 ? "bad" : undefined,
-            },
-            {
-              label: "Customers owe you",
-              value: money(owed.total),
-              note: owed.late
-                ? `${money(owed.late)} is late`
-                : "Nothing is late",
-              href: hrefWith("/admin/reports/receivables", period.query),
-              tone: owed.late ? "warn" : undefined,
-            },
-            {
-              label: "You owe suppliers",
-              value: money(owing.total),
-              note: owing.late
-                ? `${money(owing.late)} is late`
-                : "Nothing is late",
-              href: hrefWith("/admin/reports/payables", period.query),
-              tone: owing.late ? "warn" : undefined,
-            },
-            {
-              label: "Stock on the shelf",
-              value: money(stock.taka),
-              note: stock.uncosted
-                ? `${stock.uncosted} product${stock.uncosted === 1 ? " has" : "s have"} no cost yet`
-                : "At average cost",
-              href: "/admin/stock",
-            },
-          ]}
-        />
+      <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <ProfitChart data={chart} />
+        <Panel title="Today" bodyClassName="p-2">
+          <dl>
+            <SumRow
+              label="Money in the accounts"
+              note={
+                accounts.start
+                  ? "Bank, cash and wallets"
+                  : "Opening balances aren't entered yet"
+              }
+              amount={accounts.total}
+              href="/admin/money"
+              strong
+            />
+            <SumRow
+              label="Customers owe you"
+              note={
+                owed.late ? `${money(owed.late)} is late` : "Nothing is late"
+              }
+              amount={owed.total}
+              href={hrefWith("/admin/reports/receivables", period.query)}
+              strong
+            />
+            <SumRow
+              label="You owe suppliers"
+              note={
+                owing.late ? `${money(owing.late)} is late` : "Nothing is late"
+              }
+              amount={owing.total}
+              href={hrefWith("/admin/reports/payables", period.query)}
+              strong
+            />
+            <SumRow
+              label="Stock on the shelf"
+              note={
+                stock.uncosted
+                  ? `${plural(stock.uncosted, "product")} with no cost yet`
+                  : "At average cost"
+              }
+              amount={stock.taka}
+              href="/admin/stock"
+              strong
+            />
+          </dl>
+        </Panel>
       </div>
 
-      <div>
-        <Heading
-          title="Money in and out"
-          note="By the date it moved, VAT included. Import costs and advances are in here too, so it won't match profit. Other is transfers, your own money, loans, tax paid and equipment."
-        />
+      <Panel
+        title="Money in and out of each account"
+        description="By the date it moved, with VAT, import costs and advances, so it won't match profit."
+        bodyClassName="p-2"
+      >
         {moves.rows.length ? (
-          <TableFrame>
-            <thead>
-              <tr>
-                <th scope="col">Account</th>
-                <th scope="col" className="text-right">
-                  From customers
-                </th>
-                <th scope="col" className="text-right">
-                  To suppliers
-                </th>
-                <th scope="col" className="text-right">
-                  Expenses
-                </th>
-                <th scope="col" className="text-right">
-                  Other
-                </th>
-                <th scope="col" className="text-right">
-                  Change
-                </th>
-              </tr>
-            </thead>
-            <tbody className="tabular-nums">
+          <>
+            <DocRows>
               {moves.rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="font-medium">{r.name}</td>
-                  <td className="text-right">{money(r.received)}</td>
-                  <td className="text-right">{money(r.suppliers)}</td>
-                  <td className="text-right">{money(r.expenses)}</td>
-                  <td className="text-right">{money(r.other)}</td>
-                  <td className="text-right font-semibold">
-                    {money(r.change)}
-                  </td>
-                </tr>
+                <DocRow
+                  key={r.id}
+                  href={hrefWith(`/admin/money/${r.id}`, period.query)}
+                  title={r.name}
+                  note={[
+                    r.received && `${money(r.received)} from customers`,
+                    r.suppliers && `${money(r.suppliers)} to suppliers`,
+                    r.expenses && `${money(r.expenses)} expenses`,
+                    r.other && `${signed(r.other)} transfers and other`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                >
+                  <span
+                    className={cn(
+                      "font-semibold whitespace-nowrap tabular-nums",
+                      r.change > 0 && "text-emerald-700",
+                    )}
+                  >
+                    {signed(r.change)}
+                  </span>
+                </DocRow>
               ))}
-            </tbody>
-            <tfoot className={totalRow}>
-              <tr>
-                <th scope="row">Total</th>
-                <td className="text-right">{money(moves.received)}</td>
-                <td className="text-right">{money(moves.suppliers)}</td>
-                <td className="text-right">{money(moves.expenses)}</td>
-                <td className="text-right">{money(moves.other)}</td>
-                <td className="text-right">{money(moves.change)}</td>
-              </tr>
-            </tfoot>
-          </TableFrame>
+            </DocRows>
+            <dl>
+              <SumRow
+                label="Change in all accounts"
+                note={
+                  moves.other
+                    ? `With ${signed(moves.other)} of your own money, loans, tax paid and equipment`
+                    : undefined
+                }
+                amount={moves.change}
+                total
+              />
+            </dl>
+          </>
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="px-3 py-6 text-center text-sm text-muted-foreground">
             No payments or expenses in this period.
           </p>
         )}
-      </div>
+      </Panel>
     </ReportFrame>
   );
 }

@@ -50,13 +50,9 @@ export async function syncInvoices(ids: string[], db: Db = prisma) {
   }
 }
 
-/** A customer's money position: unpaid invoices and advance not yet applied. */
-export async function customerBalance(customerId: string) {
-  const [open, received, applied, refunded] = await Promise.all([
-    prisma.invoice.aggregate({
-      where: { customerId, status: { in: ["SENT", "PARTIALLY_PAID"] } },
-      _sum: { total: true, credited: true, amountPaid: true },
-    }),
+/** What a customer has paid that's on no invoice and wasn't paid back. */
+export async function customerAdvance(customerId: string) {
+  const [received, applied, refunded] = await Promise.all([
     prisma.paymentReceived.aggregate({
       where: { customerId },
       _sum: { amount: true },
@@ -70,14 +66,9 @@ export async function customerBalance(customerId: string) {
       _sum: { amountTaka: true },
     }),
   ]);
-  return {
-    outstanding:
-      (open._sum.total ?? 0) -
-      (open._sum.credited ?? 0) -
-      (open._sum.amountPaid ?? 0),
-    unusedCredit:
-      (received._sum.amount ?? 0) -
-      (applied._sum.amount ?? 0) -
-      (refunded._sum.amountTaka ?? 0),
-  };
+  return (
+    (received._sum.amount ?? 0) -
+    (applied._sum.amount ?? 0) -
+    (refunded._sum.amountTaka ?? 0)
+  );
 }

@@ -12,6 +12,36 @@ import { type Db, onShelf } from "./stock-levels";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+/** Customers' payments with money on no invoice and not paid back, oldest first. */
+export async function customerAdvances(db: Db = prisma) {
+  return db.$queryRaw<{ id: string; customerId: string; left: number }[]>`
+    SELECT * FROM (
+      SELECT p.id, p."customerId", p.date,
+        (p.amount - COALESCE(a.n, 0) - COALESCE(r.n, 0))::float8 AS "left"
+      FROM payments_received p
+      LEFT JOIN (
+        SELECT "paymentId", SUM(amount) AS n
+        FROM payment_allocations GROUP BY 1
+      ) a ON a."paymentId" = p.id
+      LEFT JOIN (
+        SELECT "paymentId", SUM(amount) AS n
+        FROM refund_allocations WHERE "paymentId" IS NOT NULL GROUP BY 1
+      ) r ON r."paymentId" = p.id
+    ) x
+    WHERE "left" > 0
+    ORDER BY date, id`;
+}
+
+/** The advances as one figure; the taka is for admins only. */
+export const advanceFigure = (
+  rows: Awaited<ReturnType<typeof customerAdvances>>,
+  admin: boolean,
+) => ({
+  count: rows.length,
+  customers: new Set(rows.map((r) => r.customerId)).size,
+  taka: admin ? rows.reduce((n, r) => n + r.left, 0) : null,
+});
+
 const creditItems = {
   select: { quantity: true, amount: true },
 } as const;

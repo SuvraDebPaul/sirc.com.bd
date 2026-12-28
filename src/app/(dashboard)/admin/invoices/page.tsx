@@ -1,31 +1,30 @@
 // src/app/(dashboard)/admin/invoices/page.tsx
-// Every invoice, newest first, Zoho style: what customers owe at the top, then the list
-// with status (overdue by N days), due date, amount and balance due.
-
-import { FilePlus2, ReceiptText } from "lucide-react";
+// Invoices: what customers owe and what's late, then every invoice, newest first.
+import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { FilterMenu } from "@/components/admin/filter-menu";
+import { InvoiceFigures, InvoiceLines } from "@/components/admin/invoice-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { card, primary, successNotice } from "@/components/admin/styles";
+import { primary, successNotice } from "@/components/admin/styles";
 import {
   EmptyState,
-  PageHeader,
+  hrefWith,
+  ListCard,
+  ListToolbar,
   Pagination,
   SearchBox,
-  StatusBadge,
   StatusTabs,
-  TableFrame,
 } from "@/components/admin/ui";
-import { listInvoices } from "@/lib/admin/invoices";
+import { getInvoiceFigures, listInvoices } from "@/lib/admin/invoices";
 import {
   type InvoiceState,
-  invoiceState,
+  invoiceDueName,
+  invoiceDues,
   invoiceStatusName,
 } from "@/lib/admin/labels";
-import { formatPrice } from "@/lib/catalog/format";
-import { daysBetween, invoiceDue } from "@/lib/invoices/terms";
-import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { dhakaToday } from "@/lib/quotations/dates";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Invoices" };
@@ -48,7 +47,7 @@ const tabs: InvoiceState[] = [
 export default function InvoicesPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
       <InvoicesView {...props} />
     </Suspense>
   );
@@ -57,183 +56,92 @@ export default function InvoicesPage(props: Props) {
 async function InvoicesView({ searchParams }: Props) {
   const sp = await searchParams;
   const q = one(sp.q)?.trim() || undefined;
-  const data = await listInvoices({
-    status: one(sp.status),
-    q,
-    page: one(sp.page),
-  });
+  const [figures, data] = await Promise.all([
+    getInvoiceFigures(),
+    listInvoices({
+      status: one(sp.status),
+      due: one(sp.due),
+      q,
+      page: one(sp.page),
+    }),
+  ]);
+  const { status, due } = data;
+  const filtered = Boolean(q || status || due);
   const today = dhakaToday();
-  const { OVERDUE: _o, ...real } = data.counts;
-  const allCount = Object.values(real).reduce((a, b) => a + (b ?? 0), 0);
-  const summary: [string, number, string?][] = [
-    ["Total outstanding", data.summary.open],
-    ["Due today", data.summary.dueToday],
-    ["Due within 30 days", data.summary.due30],
-    ["Overdue", data.summary.overdue, "text-red-700"],
-  ];
+  // Overdue ones are also among the sent and partly paid
+  const { OVERDUE: _late, ...stored } = data.counts;
+  const allCount = Object.values(stored).reduce((a, b) => a + (b ?? 0), 0);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Invoices</h1>
       {sp.deleted ? <p className={successNotice}>Invoice deleted.</p> : null}
-      <PageHeader
-        section="/admin/invoices"
-        title="Invoices"
-        description="Bills to customers, with what's been paid and what's still owed."
-        actions={
-          <Link href="/admin/invoices/new" className={primary}>
-            <FilePlus2 className="size-4" aria-hidden="true" />
-            New invoice
-          </Link>
-        }
-      />
+      <InvoiceFigures f={figures} status={status} due={due} today={today} />
 
-      <section
-        aria-label="Receivables"
-        className={cn(
-          card,
-          "mb-6 grid divide-y sm:grid-cols-4 sm:divide-x sm:divide-y-0",
-        )}
-      >
-        {summary.map(([label, amount, tone]) => (
-          <div key={label} className="px-5 py-4">
-            <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-              {label}
-            </p>
-            <p
-              className={cn(
-                "mt-1 font-heading text-xl font-semibold tabular-nums",
-                amount > 0 && tone,
-              )}
+      <ListCard>
+        <ListToolbar>
+          <StatusTabs
+            base="/admin/invoices"
+            statuses={tabs}
+            names={invoiceStatusName}
+            counts={data.counts}
+            current={status}
+            q={q}
+            keep={{ due }}
+            allCount={allCount}
+          />
+          <div className="flex grow flex-wrap items-center justify-end gap-2">
+            <SearchBox
+              action="/admin/invoices"
+              q={q}
+              status={status}
+              keep={{ due }}
+              placeholder="Number, customer or product"
+            />
+            <FilterMenu
+              label="Any due date"
+              options={[undefined, ...invoiceDues].map((d) => ({
+                label: d ? invoiceDueName[d] : "Any due date",
+                href: hrefWith("/admin/invoices", { status, q, due: d }),
+                current: d === due,
+              }))}
+            />
+            <Link
+              href="/admin/invoices/new"
+              className={cn(primary, "shrink-0")}
             >
-              {formatPrice(amount)}
-            </p>
+              <Plus className="size-4" aria-hidden="true" />
+              New invoice
+            </Link>
           </div>
-        ))}
-      </section>
+        </ListToolbar>
 
-      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <StatusTabs
+        {data.rows.length ? (
+          <InvoiceLines
+            rows={data.rows}
+            today={today}
+            sender={figures.staff.name}
+          />
+        ) : (
+          <EmptyState
+            title={filtered ? "No invoices match" : "No invoices yet"}
+            text={
+              filtered
+                ? "Try another search, status or due date."
+                : "Make one from an accepted quotation, an order, a customer's page, or here."
+            }
+          />
+        )}
+
+        <Pagination
           base="/admin/invoices"
-          statuses={tabs}
-          names={invoiceStatusName}
-          counts={data.counts}
-          current={data.status}
-          q={q}
-          allCount={allCount}
+          page={data.page}
+          pages={data.pages}
+          total={data.total}
+          query={{ status, q, due }}
         />
-        <SearchBox
-          action="/admin/invoices"
-          q={q}
-          status={data.status}
-          placeholder="Number, order number, customer or product"
-        />
-      </div>
-
-      {data.rows.length ? (
-        <TableFrame>
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Invoice#</th>
-              <th scope="col">Order number</th>
-              <th scope="col">Customer</th>
-              <th scope="col">Status</th>
-              <th scope="col">Due date</th>
-              <th scope="col" className="text-right">
-                Amount
-              </th>
-              <th scope="col" className="text-right">
-                Balance due
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((r) => {
-              const state = invoiceState(r.status, r.dueDate);
-              const late = daysBetween(dayOf(r.dueDate), today);
-              const balance = invoiceDue(r);
-              return (
-                <tr key={r.id} className="relative">
-                  <td className="whitespace-nowrap text-muted-foreground">
-                    {formatDay(r.invoiceDate)}
-                  </td>
-                  <td>
-                    <Link
-                      href={`/admin/invoices/${r.id}`}
-                      className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
-                    >
-                      {r.number}
-                    </Link>
-                  </td>
-                  <td className="font-mono text-[13px] text-muted-foreground">
-                    {r.orderNumber ?? "—"}
-                  </td>
-                  <td>
-                    <span className="block font-medium">
-                      {r.company || r.name}
-                    </span>
-                    {r.company ? (
-                      <span className="block text-xs text-muted-foreground">
-                        {r.name}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td>
-                    <StatusBadge
-                      status={state}
-                      label={
-                        state === "OVERDUE"
-                          ? `Overdue by ${late} ${late === 1 ? "day" : "days"}`
-                          : invoiceStatusName[state]
-                      }
-                    />
-                  </td>
-                  <td className="whitespace-nowrap text-muted-foreground">
-                    {formatDay(r.dueDate)}
-                  </td>
-                  <td className="text-right font-medium whitespace-nowrap tabular-nums">
-                    {formatPrice(r.total)}
-                  </td>
-                  <td
-                    className={cn(
-                      "text-right whitespace-nowrap tabular-nums",
-                      balance > 0 ? "font-medium" : "text-muted-foreground",
-                    )}
-                  >
-                    {formatPrice(balance)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </TableFrame>
-      ) : (
-        <EmptyState
-          icon={ReceiptText}
-          title={q || data.status ? "No invoices match" : "No invoices yet"}
-          text={
-            q || data.status
-              ? "Try another search or status."
-              : "Make one from an accepted quotation, an order, a customer's page, or here."
-          }
-          action={
-            q || data.status ? undefined : (
-              <Link href="/admin/invoices/new" className={primary}>
-                <FilePlus2 className="size-4" aria-hidden="true" />
-                New invoice
-              </Link>
-            )
-          }
-        />
-      )}
-
-      <Pagination
-        base="/admin/invoices"
-        page={data.page}
-        pages={data.pages}
-        total={data.total}
-        query={{ status: data.status, q }}
-      />
+      </ListCard>
     </div>
   );
 }

@@ -256,6 +256,8 @@ model Customer {
   payments       PaymentReceived[]
   refunds        Refund[]
   deliveries     Delivery[]
+  warranties     WarrantyCertificate[]
+  repairJobs     RepairJob[]
   orders         Order[]
   quoteRequests  QuoteRequest[]
   quotations     Quotation[]
@@ -340,6 +342,8 @@ model Quotation {
   invoices   Invoice[]
   /// The purchase order the customer sent against it.
   customerPo CustomerPo?
+  /// Equipment in for repair that it's the price for.
+  repairJobs RepairJob[]
 
   // Money, in whole taka
   subtotal        Int

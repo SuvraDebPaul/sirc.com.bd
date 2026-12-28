@@ -1,5 +1,6 @@
 // src/lib/quotations/form.ts
 // What the quotation editor works with. Plain types and helpers, safe in client code.
+import type { PaymentTerm } from "@/lib/admin/labels";
 import type { QuoteContact } from "./contacts";
 
 export type QuotationLineInput = {
@@ -39,6 +40,8 @@ export type QuotationFormValues = {
   status: "DRAFT" | "SENT" | "PARTIALLY_PAID" | null;
   quoteRequestId: string | null;
   requestRef: string | null;
+  /** New ones for equipment in for repair: the jobs it's the price for. */
+  repairs?: { id: string; number: string }[];
   /** The customer it's for, when picked or already saved; else saving links by phone. */
   customer: { id: string; label: string } | null;
   name: string;
@@ -99,6 +102,8 @@ export type QuoteChoices = {
   delivery: string[];
   warranty: string[];
   payment: string[];
+  /** Invoices: when they're due. */
+  terms: PaymentTerm[];
 };
 
 /** A customer found by the editor's customer picker. */
@@ -163,11 +168,13 @@ export const productLineSelect = {
 
 /**
  * A small JPEG of a Cloudinary image for the PDF (which can't read WebP), padded square
- * on white. Other addresses are returned unchanged.
+ * on white. Other addresses are used as they are if the PDF can read them, else null:
+ * no photo is better than an empty box.
  */
-export function pdfThumbUrl(url: string) {
+export function pdfThumbUrl(url: string | null) {
+  if (!url) return null;
   if (!/^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(url))
-    return url;
+    return /\.(jpe?g|png)(\?.*)?$/i.test(url) ? url : null;
   return url
     .replace(
       "/image/upload/",

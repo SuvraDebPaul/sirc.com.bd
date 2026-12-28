@@ -2,124 +2,130 @@
 // Your own account: profile (picture, details, signature printed on documents), password
 // and signed-in devices. Anyone signed in on a temporary password is sent here first and
 // only sees the password form until they've chosen one.
-import {
-  IdCard,
-  KeyRound,
-  MonitorSmartphone,
-  PenLine,
-  UserRound,
-} from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { DeviceList } from "@/components/admin/device-list";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
   AvatarEditor,
   ProfileDetailsForm,
   SignatureEditor,
+  StaffAvatar,
 } from "@/components/admin/profile-forms";
+import { RecordHero } from "@/components/admin/record-hero";
+import { Notice } from "@/components/admin/report-parts";
 import {
   ChangePasswordForm,
-  SignOutOtherDevicesButton,
+  SignOutOtherDevices,
 } from "@/components/admin/staff-forms";
-import { DetailList, PageHeader, Panel } from "@/components/admin/ui";
-import { getOwnAccount } from "@/lib/admin/staff";
+import { Panel, Pill } from "@/components/admin/ui";
+import { getOwnAccount, missingFromProfile } from "@/lib/admin/staff";
 
 export const metadata: Metadata = { title: "Your account" };
 
 export default function AccountPage() {
+  // The session is read inside <Suspense> so navigation stays instant
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/account"
-        title="Your account"
-        description="Your profile and signature appear on the quotations, invoices and receipts you sign."
-      />
-      {/* The session is read inside <Suspense> so navigation stays instant */}
-      <Suspense fallback={<AdminPageSkeleton />}>
-        <AccountView />
-      </Suspense>
-    </div>
+    <Suspense fallback={<AdminPageSkeleton record />}>
+      <AccountView />
+    </Suspense>
   );
 }
 
 async function AccountView() {
-  const { me, profile, otherSessions } = await getOwnAccount();
-  const forced = me.mustChangePassword;
+  const { me, profile, devices } = await getOwnAccount();
 
-  if (forced)
+  if (me.mustChangePassword)
     return (
-      <div className="space-y-6">
-        <p className="rounded-lg border border-amber-600/30 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <span className="font-medium">Welcome, {me.name.split(" ")[0]}.</span>{" "}
-          You signed in with a temporary password. Choose your own password to
-          continue; then you can fill in your profile and signature.
+      <div className="mx-auto max-w-lg sm:pt-8">
+        <h1 className="font-heading text-2xl font-semibold tracking-tight">
+          Welcome, {me.name}
+        </h1>
+        <p className="mt-1 mb-5 text-sm text-muted-foreground">
+          You signed in with a temporary password. Choose your own to continue.
         </p>
-        <Panel
-          title="Choose your password"
-          icon={KeyRound}
-          className="max-w-2xl"
-        >
+        <Panel title="Choose your password">
           <ChangePasswordForm forced />
         </Panel>
       </div>
     );
 
-  const missing = [
-    !profile.designation && "designation",
-    !profile.phone && "mobile number",
-    !profile.signatureUrl && "signature",
-    profile.name.trim().split(/\s+/).length < 2 && "full name",
-  ].filter(Boolean) as string[];
+  const missing = missingFromProfile(profile);
+  const list =
+    missing.length > 1
+      ? `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`
+      : missing[0];
 
   return (
-    <div className="space-y-6">
-      {missing.length ? (
-        <p className="rounded-lg border border-amber-600/30 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          Your documents are missing your {missing.join(", ")}. Add{" "}
-          {missing.length === 1 ? "it" : "them"} below so quotations and
-          invoices print a complete signature block.
-        </p>
+    <div className="mx-auto max-w-[88rem]">
+      <RecordHero
+        title={profile.name}
+        tile={
+          <StaffAvatar
+            name={profile.name}
+            url={profile.avatarUrl}
+            size={56}
+            className="bg-white/12 text-white"
+          />
+        }
+        badge={
+          <Pill tone={me.role === "ADMIN" ? "violet" : "blue"}>
+            {me.role === "ADMIN" ? "Admin" : "Staff"}
+          </Pill>
+        }
+        description={profile.designation ?? "No designation yet"}
+        actions={null}
+        facts={[
+          { label: "Username", value: me.username ?? "None" },
+          { label: "Sign-in email", value: me.email ?? "None" },
+          { label: "Mobile", value: profile.phone ?? "Not added" },
+          {
+            label: "Signature",
+            value: !profile.signatureUrl
+              ? "Not added"
+              : profile.signOnDocuments
+                ? "On your documents"
+                : "Not printed",
+          },
+        ]}
+      />
+      {list ? (
+        <div className="mb-5">
+          <Notice>
+            Add your {list}, so the documents you sign print a complete
+            signature.
+          </Notice>
+        </div>
       ) : null}
-      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
-        <div className="space-y-6 lg:col-span-2">
-          <Panel title="Profile" icon={UserRound}>
-            <div className="space-y-6" key={profile.updatedAt.toISOString()}>
-              <AvatarEditor staff={profile} />
-              <div className="border-t pt-6">
-                <ProfileDetailsForm staff={profile} />
-              </div>
-            </div>
-          </Panel>
-          <Panel
-            title="Signature"
-            icon={PenLine}
-            description="Printed above your name on the quotations, invoices and money receipts you sign."
-          >
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <Panel
+          title="Profile"
+          description="Printed under the quotations, invoices and receipts you sign."
+        >
+          <div className="space-y-6">
+            <AvatarEditor staff={profile} />
+            <ProfileDetailsForm staff={profile} />
+          </div>
+        </Panel>
+        <div className="min-w-0 space-y-5">
+          <Panel title="Signature">
             <SignatureEditor staff={profile} />
           </Panel>
-          <Panel title="Change password" icon={KeyRound}>
+          <Panel title="Password">
             <ChangePasswordForm forced={false} />
           </Panel>
-        </div>
-        <div className="space-y-6 lg:sticky lg:top-24">
-          <Panel title="Signed-in devices" icon={MonitorSmartphone}>
-            <SignOutOtherDevicesButton count={otherSessions} />
+          <Panel title="Signed in on">
+            <div className="space-y-5">
+              <DeviceList devices={devices} now={Date.now()} />
+              {devices.some((d) => !d.current) ? <SignOutOtherDevices /> : null}
+            </div>
           </Panel>
-          <Panel title="Sign-in" icon={IdCard}>
-            <DetailList
-              items={[
-                { label: "Username", value: me.username ?? "None" },
-                { label: "Email", value: me.email ?? "None" },
-                {
-                  label: "Role",
-                  value: me.role === "ADMIN" ? "Admin" : "Staff",
-                },
-              ]}
-            />
-            <p className="mt-4 text-xs text-muted-foreground">
-              To change your username, sign-in email or role, ask an admin.
+          {me.role === "ADMIN" ? null : (
+            <p className="px-1 text-[13px] text-muted-foreground">
+              An admin can change your username, sign-in email and role.
             </p>
-          </Panel>
+          )}
         </div>
       </div>
     </div>

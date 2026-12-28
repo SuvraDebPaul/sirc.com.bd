@@ -10,7 +10,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  FilePlus2,
   Loader2,
   PackageSearch,
   Plus,
@@ -28,7 +27,7 @@ import {
   useState,
 } from "react";
 import { saveInvoice } from "@/lib/admin/invoice-actions";
-import { paymentTermOptions } from "@/lib/admin/labels";
+import type { PaymentTerm } from "@/lib/admin/labels";
 import {
   productForQuote,
   type QuotationSaveState,
@@ -55,10 +54,15 @@ import {
   quotationTotals,
   takaInWords,
 } from "@/lib/quotations/totals";
+import { plural } from "@/lib/todo/todo";
 import { cn } from "@/lib/utils";
 import { AttentionInput, ContactPicker } from "./contact-fields";
 import { Field, useLeaveWarning } from "./content-form-parts";
-import { area, btn, card, cardHeader, input, primary } from "./styles";
+import { FormLayout, GivenField, useFirstError } from "./form-layout";
+import { lineAction } from "./list-line";
+import { FormSection } from "./purchase-parts";
+import { area, btn, input } from "./styles";
+import { TermSelect } from "./term-select";
 import { Thumb } from "./thumb";
 
 const newKey = () =>
@@ -104,36 +108,6 @@ const toInt = (v: string) => {
   const n = Number.parseInt(v.replace(/[^\d]/g, ""), 10);
   return Number.isFinite(n) ? n : 0;
 };
-
-function Section({
-  title,
-  description,
-  children,
-  actions,
-}: {
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-  actions?: React.ReactNode;
-}) {
-  return (
-    // Not overflow-hidden: the pick lists hang over the edge of the card
-    <section className={card}>
-      <div className={cn(cardHeader, "rounded-t-2xl")}>
-        <div className="min-w-0">
-          <h2 className="font-heading text-base font-semibold">{title}</h2>
-          {description ? (
-            <p className="text-xs text-muted-foreground">{description}</p>
-          ) : null}
-        </div>
-        {actions}
-      </div>
-      <div className="p-5">{children}</div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------- product search */
 
 /* ------------------------------------------------------ customer picker */
 
@@ -453,7 +427,7 @@ function ProductResults({
 
 /**
  * The line's item name, Zoho style: type to search the catalogue and pick a product (its
- * picture, highlights, in the box, model, brand, origin and price fill in), or just type
+ * picture, highlights, what it includes, model, brand, origin and price fill in), or just type
  * a name for something not in the catalogue.
  */
 export function LineNameInput({
@@ -706,12 +680,14 @@ function PercentInput({
 /** Invoice#, order number, date, terms and due date. */
 function InvoiceHeader({
   inv,
+  terms,
   number,
   errors,
   id,
   onChange,
 }: {
   inv: InvoiceFields;
+  terms: PaymentTerm[];
   number: string | null;
   errors: Record<string, string>;
   id: (n: string) => string;
@@ -719,12 +695,7 @@ function InvoiceHeader({
 }) {
   return (
     <>
-      <div className="grid content-start gap-1.5">
-        <span className="text-sm font-medium">Invoice#</span>
-        <p className="flex h-10 items-center rounded-lg border bg-muted/40 px-3 font-mono text-sm text-muted-foreground">
-          {number ?? "Next number, on save"}
-        </p>
-      </div>
+      <GivenField label="Invoice number" value={number ?? "Given when saved"} />
       <div className="sm:col-span-2">
         <Field
           id={id("orderNumber")}
@@ -757,18 +728,13 @@ function InvoiceHeader({
         />
       </Field>
       <Field id={id("termDays")} label="Terms" error={errors.termDays}>
-        <select
+        <TermSelect
           id={id("termDays")}
-          value={String(inv.termDays)}
-          onChange={(e) => onChange({ termDays: Number(e.target.value) })}
-          className={input}
-        >
-          {paymentTermOptions.map(([d, label]) => (
-            <option key={d} value={d}>
-              {label}
-            </option>
-          ))}
-        </select>
+          terms={terms}
+          value={inv.termDays}
+          onChange={(termDays) => onChange({ termDays })}
+          invalid={Boolean(errors.termDays)}
+        />
       </Field>
       <Field
         id={id("dueDate")}
@@ -813,6 +779,7 @@ export function QuotationForm({
   const inv = v.invoice;
   const word = inv ? "invoice" : "quotation";
   const errors = state.fieldErrors ?? {};
+  const form = useFirstError(state);
   useLeaveWarning(dirty && !pending);
   // A failed save leaves the changes unsaved
   const [lastState, setLastState] = useState(state);
@@ -933,6 +900,10 @@ export function QuotationForm({
   const noOrigin = missingOrigin(v.lines).length;
   const someUntaxed = v.lines.some((l) => !l.taxable);
   const full = v.lines.length >= MAX_QUOTE_LINES;
+  const title = inv ? "Invoice total" : "Quotation total";
+  const who = v.company || v.name;
+  const minus = (n: number) =>
+    `${n < 0 ? "−\u202f" : ""}${formatPrice(Math.abs(n))}`;
   const editingSent = v.status === "SENT" || v.status === "PARTIALLY_PAID";
 
   const text = (
@@ -967,6 +938,7 @@ export function QuotationForm({
 
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -1019,6 +991,7 @@ export function QuotationForm({
           : {
               ...shared,
               quoteRequestId: v.quoteRequestId,
+              repairIds: v.repairs?.map((r) => r.id) ?? [],
               reference: v.reference,
               quoteDate: v.quoteDate,
               validUntil: v.validUntil,
@@ -1031,910 +1004,889 @@ export function QuotationForm({
         setDirty(false);
         startTransition(() => action(data));
       }}
-      className="space-y-6"
     >
-      {editingSent ? (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-50/70 px-4 py-3 text-sm text-amber-900">
-          This {word} has already been sent. Saving changes it for the customer
-          too: their link and PDF will show the new version.
-        </p>
-      ) : null}
-
-      <Section
-        title="Customer"
-        description={
-          v.requestRef
-            ? `Answering lead ${v.requestRef}.`
-            : v.customer
-              ? `Saved under ${v.customer.label}. For another customer, use Change or Clear.`
-              : "Pick a customer, or type a new one: they're matched by mobile number."
+      <FormLayout
+        label={title}
+        figure={formatPrice(totals.total)}
+        note={totals.total > 0 ? takaInWords(totals.total) : null}
+        rows={[
+          who && { label: "For", value: who },
+          {
+            label: "Items",
+            value: v.lines.filter((l) => l.name.trim()).length,
+          },
+          { label: "Subtotal", value: formatPrice(totals.subtotal) },
+          totals.discount && {
+            label: `Discount${v.discountPercent ? ` ${formatPercent(v.discountPercent)}%` : ""}`,
+            value: minus(-totals.discount),
+          },
+          {
+            label: "Delivery",
+            value: totals.deliveryFee
+              ? formatPrice(totals.deliveryFee)
+              : "Free",
+          },
+          v.vatPercent > 0 && {
+            label: `VAT ${formatPercent(v.vatPercent)}%`,
+            value: formatPrice(totals.vatAmount),
+          },
+          v.aitPercent > 0 && {
+            label: `AIT ${formatPercent(v.aitPercent)}%`,
+            value: formatPrice(totals.aitAmount),
+          },
+          totals.adjustment && {
+            label: v.adjustmentLabel || "Adjustment",
+            value: minus(totals.adjustment),
+          },
+          inv?.amountPaid && {
+            label: "Already paid",
+            value: minus(-inv.amountPaid),
+          },
+          inv?.amountPaid && {
+            label: "Left to pay",
+            value: minus(totals.total - inv.amountPaid),
+            strong: true,
+          },
+        ]}
+        extra={
+          noOrigin || (someUntaxed && (v.vatPercent || v.aitPercent)) ? (
+            <>
+              {someUntaxed && (v.vatPercent || v.aitPercent) ? (
+                <p>
+                  VAT/AIT worked out on {formatPrice(totals.taxBase)} (ticked
+                  items only).
+                </p>
+              ) : null}
+              {noOrigin ? (
+                <p className="font-medium text-amber-200">
+                  {noOrigin} item{noOrigin === 1 ? " has" : "s have"} no country
+                  of origin.
+                </p>
+              ) : null}
+            </>
+          ) : null
         }
+        save={{ label: v.id ? "Save changes" : `Save ${word}` }}
+        state={state}
+        pending={pending}
+        dirty={dirty}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <CustomerPicker
-              picked={v.customer}
-              onPick={(c) =>
-                setMany({
-                  customer: { id: c.id, label: c.label },
-                  company: c.company,
-                  name: c.name,
-                  phone: c.phone,
-                  email: c.email,
-                  address: c.address,
-                  contacts: c.contacts,
-                  attention:
-                    c.company && c.contacts[0]
-                      ? contactLabel(c.contacts[0])
-                      : "",
-                  ...(v.invoice
-                    ? {
-                        invoice: {
-                          ...v.invoice,
-                          termDays: c.paymentTermDays,
-                          dueDate: dueDateFor(
-                            v.invoice.invoiceDate,
-                            c.paymentTermDays,
-                          ),
-                        },
-                      }
-                    : {}),
-                })
-              }
-              onClear={() =>
-                setMany({
-                  customer: null,
-                  company: "",
-                  name: "",
-                  phone: "",
-                  email: "",
-                  address: "",
-                  attention: "",
-                  contacts: [],
-                })
-              }
-            />
-          </div>
-          {v.customer ? (
+        {editingSent ? (
+          <p className="rounded-[1.125rem] border border-amber-500/30 bg-amber-50 px-5 py-3.5 text-sm text-amber-900">
+            This {word} has already been sent. Saving changes it for the
+            customer too: their link and PDF will show the new version.
+          </p>
+        ) : null}
+
+        <FormSection
+          title="Customer"
+          description={
+            v.requestRef
+              ? `Answering lead ${v.requestRef}.`
+              : v.customer
+                ? `Saved under ${v.customer.label}. For another customer, use Change or Clear.`
+                : "Pick a customer, or type a new one: they're matched by mobile number."
+          }
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <ContactPicker
-                customerId={v.customer.id}
-                contacts={v.contacts}
-                name={v.name}
-                phone={v.phone}
-                email={v.email}
-                word={word}
-                onPick={(c) => addressTo(c, v.contacts)}
-                onAdded={(c) => addressTo(c, [...v.contacts, c])}
+              <CustomerPicker
+                picked={v.customer}
+                onPick={(c) =>
+                  setMany({
+                    customer: { id: c.id, label: c.label },
+                    company: c.company,
+                    name: c.name,
+                    phone: c.phone,
+                    email: c.email,
+                    address: c.address,
+                    contacts: c.contacts,
+                    attention:
+                      c.company && c.contacts[0]
+                        ? contactLabel(c.contacts[0])
+                        : "",
+                    ...(v.invoice
+                      ? {
+                          invoice: {
+                            ...v.invoice,
+                            termDays: c.paymentTermDays,
+                            dueDate: dueDateFor(
+                              v.invoice.invoiceDate,
+                              c.paymentTermDays,
+                            ),
+                          },
+                        }
+                      : {}),
+                  })
+                }
+                onClear={() =>
+                  setMany({
+                    customer: null,
+                    company: "",
+                    name: "",
+                    phone: "",
+                    email: "",
+                    address: "",
+                    attention: "",
+                    contacts: [],
+                  })
+                }
               />
             </div>
-          ) : null}
-          {text("company", "Company", {
-            maxLength: 120,
-            autoComplete: "off",
-            hint: "Leave empty for a private customer.",
-          })}
-          {text("name", "Contact name", { maxLength: 80, autoComplete: "off" })}
-          {text("phone", "Mobile number", {
-            type: "tel",
-            autoComplete: "off",
-            placeholder: "01712-345678",
-          })}
-          {text("email", "Email", {
-            type: "email",
-            maxLength: 120,
-            autoComplete: "off",
-            hint: `Needed to email the ${word}.`,
-          })}
-          <div className="sm:col-span-2">
-            <Field
-              id={id("address")}
-              label="Address"
-              error={errors.address}
-              hint="One line per row, as it should print."
-            >
-              <textarea
-                id={id("address")}
-                rows={3}
-                maxLength={300}
-                value={v.address}
-                onChange={(e) => set("address", e.target.value)}
-                className={area}
-              />
-            </Field>
-          </div>
-          {/* Invoices don't print these two */}
-          {inv ? null : (
-            <Field
-              id={id("attention")}
-              label="Kind attention"
-              error={errors.attention}
-              hint={
-                attentionOptions.length
-                  ? "Pick from the list, or type any name. Empty hides it."
-                  : "Printed above the items. Empty hides it."
-              }
-            >
-              <AttentionInput
-                id={id("attention")}
-                value={v.attention}
-                options={attentionOptions}
-                invalid={Boolean(errors.attention)}
-                onChange={(attention) => set("attention", attention)}
-              />
-            </Field>
-          )}
-        </div>
-      </Section>
-
-      <Section title={inv ? "Invoice details" : "Quotation details"}>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {inv ? (
-            <InvoiceHeader
-              inv={inv}
-              number={v.number}
-              errors={errors}
-              id={id}
-              onChange={setInvoice}
-            />
-          ) : (
-            <>
+            {v.customer ? (
+              <div className="sm:col-span-2">
+                <ContactPicker
+                  customerId={v.customer.id}
+                  contacts={v.contacts}
+                  name={v.name}
+                  phone={v.phone}
+                  email={v.email}
+                  word={word}
+                  onPick={(c) => addressTo(c, v.contacts)}
+                  onAdded={(c) => addressTo(c, [...v.contacts, c])}
+                />
+              </div>
+            ) : null}
+            {text("company", "Company", {
+              maxLength: 120,
+              autoComplete: "off",
+              hint: "Leave empty for a private customer.",
+            })}
+            {text("name", "Contact name", {
+              maxLength: 80,
+              autoComplete: "off",
+            })}
+            {text("phone", "Mobile number", {
+              type: "tel",
+              autoComplete: "off",
+              placeholder: "01712-345678",
+            })}
+            {text("email", "Email", {
+              type: "email",
+              maxLength: 120,
+              autoComplete: "off",
+              hint: `Needed to email the ${word}.`,
+            })}
+            <div className="sm:col-span-2">
               <Field
-                id={id("quoteDate")}
-                label="Quotation date"
-                error={errors.quoteDate}
+                id={id("address")}
+                label="Address"
+                error={errors.address}
+                hint="One line per row, as it should print."
               >
-                <input
-                  id={id("quoteDate")}
-                  type="date"
-                  value={v.quoteDate}
-                  onChange={(e) => set("quoteDate", e.target.value)}
-                  aria-invalid={Boolean(errors.quoteDate)}
-                  className={input}
+                <textarea
+                  id={id("address")}
+                  rows={3}
+                  maxLength={300}
+                  value={v.address}
+                  onChange={(e) => set("address", e.target.value)}
+                  className={area}
                 />
               </Field>
+            </div>
+            {/* Invoices don't print these two */}
+            {inv ? null : (
               <Field
-                id={id("validUntil")}
-                label="Valid until"
-                error={errors.validUntil}
+                id={id("attention")}
+                label="Kind attention"
+                error={errors.attention}
                 hint={
-                  v.validUntil
-                    ? `Prices hold until ${formatDay(v.validUntil)}.`
-                    : undefined
+                  attentionOptions.length
+                    ? "Pick from the list, or type any name. Empty hides it."
+                    : "Printed above the items. Empty hides it."
                 }
               >
-                <input
-                  id={id("validUntil")}
-                  type="date"
-                  value={v.validUntil}
-                  min={v.quoteDate}
-                  onChange={(e) => set("validUntil", e.target.value)}
-                  aria-invalid={Boolean(errors.validUntil)}
-                  className={input}
+                <AttentionInput
+                  id={id("attention")}
+                  value={v.attention}
+                  options={attentionOptions}
+                  invalid={Boolean(errors.attention)}
+                  onChange={(attention) => set("attention", attention)}
                 />
               </Field>
-              <div className="grid content-start gap-1.5">
-                <span className="text-sm font-medium">Quotation number</span>
-                <p className="flex h-10 items-center rounded-lg border bg-muted/40 px-3 font-mono text-sm text-muted-foreground">
-                  {v.number ?? "Given when saved"}
-                </p>
-              </div>
-              <div className="sm:col-span-3">
-                {text("reference", "Customer reference", {
-                  maxLength: 80,
-                  autoComplete: "off",
-                  list: v.requestRef ? id("reference-list") : undefined,
-                  placeholder: v.requestRef
-                    ? `e.g. their enquiry, tender or PO number (empty shows ${v.requestRef})`
-                    : "e.g. their enquiry, tender or PO number",
-                  hint: v.requestRef
-                    ? `Printed as “Customer Reference”. Pick the lead number ${v.requestRef}, or type the customer's own number. Empty prints the lead number.`
-                    : "Printed as “Customer Reference”. Empty hides it.",
-                })}
-                {v.requestRef ? (
-                  <datalist id={id("reference-list")}>
-                    <option value={v.requestRef} />
-                  </datalist>
-                ) : null}
-              </div>
-            </>
-          )}
-          <div className="sm:col-span-3">
-            <Field
-              id={id("signedBy")}
-              label="Salesperson"
-              hint={`Signs the ${word}: name, designation and contact number come from their staff account.`}
-            >
-              <select
-                id={id("signedBy")}
-                value={v.signedById ?? ""}
-                onChange={(e) => set("signedById", e.target.value || null)}
-                className={input}
-              >
-                {signers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.designation ? `${p.name} (${p.designation})` : p.name}
-                  </option>
-                ))}
-                <option value="">No name (“Sales team”)</option>
-              </select>
-            </Field>
+            )}
           </div>
-          {inv ? null : (
+        </FormSection>
+
+        <FormSection title={inv ? "Invoice details" : "Quotation details"}>
+          <div className="grid gap-4 sm:grid-cols-3">
+            {inv ? (
+              <InvoiceHeader
+                terms={v.choices.terms}
+                inv={inv}
+                number={v.number}
+                errors={errors}
+                id={id}
+                onChange={setInvoice}
+              />
+            ) : (
+              <>
+                <Field
+                  id={id("quoteDate")}
+                  label="Quotation date"
+                  error={errors.quoteDate}
+                >
+                  <input
+                    id={id("quoteDate")}
+                    type="date"
+                    value={v.quoteDate}
+                    onChange={(e) => set("quoteDate", e.target.value)}
+                    aria-invalid={Boolean(errors.quoteDate)}
+                    className={input}
+                  />
+                </Field>
+                <Field
+                  id={id("validUntil")}
+                  label="Valid until"
+                  error={errors.validUntil}
+                  hint={
+                    v.validUntil
+                      ? `Prices hold until ${formatDay(v.validUntil)}.`
+                      : undefined
+                  }
+                >
+                  <input
+                    id={id("validUntil")}
+                    type="date"
+                    value={v.validUntil}
+                    min={v.quoteDate}
+                    onChange={(e) => set("validUntil", e.target.value)}
+                    aria-invalid={Boolean(errors.validUntil)}
+                    className={input}
+                  />
+                </Field>
+                <GivenField
+                  label="Quotation number"
+                  value={v.number ?? "Given when saved"}
+                />
+                <div className="sm:col-span-3">
+                  {text("reference", "Customer reference", {
+                    maxLength: 80,
+                    autoComplete: "off",
+                    list: v.requestRef ? id("reference-list") : undefined,
+                    placeholder: v.requestRef
+                      ? `e.g. their enquiry, tender or PO number (empty shows ${v.requestRef})`
+                      : "e.g. their enquiry, tender or PO number",
+                    hint: v.requestRef
+                      ? `Printed as “Customer Reference”. Pick the lead number ${v.requestRef}, or type the customer's own number. Empty prints the lead number.`
+                      : "Printed as “Customer Reference”. Empty hides it.",
+                  })}
+                  {v.requestRef ? (
+                    <datalist id={id("reference-list")}>
+                      <option value={v.requestRef} />
+                    </datalist>
+                  ) : null}
+                </div>
+              </>
+            )}
             <div className="sm:col-span-3">
-              {text("subject", "Subject", {
-                maxLength: 200,
-                autoComplete: "off",
-                placeholder:
-                  "e.g. Quotation for geotechnical lab instruments repair & calibration",
-                hint: "Empty hides it.",
-              })}
+              <Field
+                id={id("signedBy")}
+                label="Salesperson"
+                hint={`Signs the ${word}: name, designation and contact number come from their staff account.`}
+              >
+                <select
+                  id={id("signedBy")}
+                  value={v.signedById ?? ""}
+                  onChange={(e) => set("signedById", e.target.value || null)}
+                  className={input}
+                >
+                  {signers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.designation ? `${p.name} (${p.designation})` : p.name}
+                    </option>
+                  ))}
+                  <option value="">No name (“Sales team”)</option>
+                </select>
+              </Field>
             </div>
-          )}
-        </div>
-      </Section>
+            {inv ? null : (
+              <div className="sm:col-span-3">
+                {text("subject", "Subject", {
+                  maxLength: 200,
+                  autoComplete: "off",
+                  placeholder:
+                    "e.g. Quotation for geotechnical lab instruments repair & calibration",
+                  hint: "Empty hides it.",
+                })}
+              </div>
+            )}
+          </div>
+        </FormSection>
 
-      <Section
-        title="Items"
-        description="Type in a line's item box to search the catalogue: picking a product fills in its picture, highlights, in the box, model, brand, origin and price. Everything stays editable."
-      >
-        <div className="space-y-4">
-          {errors.lines ? (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.lines}
-            </p>
-          ) : null}
+        <FormSection
+          title="Items"
+          description="Type to search the catalogue: picking a product fills in its picture, details and price. Everything stays editable."
+          actions={
+            <button
+              type="button"
+              disabled={full}
+              onClick={() => set("lines", [...v.lines, blankLine()])}
+              className={btn}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              Add item
+            </button>
+          }
+        >
+          <div className="-m-5">
+            {errors.lines ? (
+              <p
+                data-invalid
+                role="alert"
+                className="border-b border-border/60 px-5 py-3 text-sm text-destructive"
+              >
+                {errors.lines}
+              </p>
+            ) : null}
 
-          <ol className="divide-y rounded-xl border">
-            {v.lines.map((l, i) => {
-              const lineTotal = l.quantity * l.unitPrice;
-              const offList =
-                l.listPrice !== null && l.unitPrice !== l.listPrice;
-              return (
-                <li key={l.key} className="grid gap-3 p-3 sm:p-4">
-                  <div className="flex items-start gap-3">
-                    <span className="mt-2.5 w-5 shrink-0 text-center text-xs font-semibold text-muted-foreground tabular-nums">
-                      {i + 1}
-                    </span>
-                    {l.imageUrl ? (
-                      <span className="relative mt-0.5 shrink-0">
-                        <span className="grid size-14 place-items-center overflow-hidden rounded-lg border bg-white">
-                          <Thumb
-                            src={l.imageUrl}
-                            width={112}
-                            className="size-full object-contain"
-                          />
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`Remove the picture from line ${i + 1}`}
-                          title="Leave the picture off the quotation"
-                          onClick={() => setLine(l.key, { imageUrl: "" })}
-                          className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs hover:text-destructive"
-                        >
-                          <X className="size-3" aria-hidden="true" />
-                        </button>
-                      </span>
-                    ) : null}
-                    <div className="grid min-w-0 flex-1 gap-2">
-                      <LineNameInput
-                        index={i}
-                        value={l.name}
-                        linked={Boolean(l.productId)}
-                        onText={(name) => setLine(l.key, { name })}
-                        onPick={(p) => pickProduct(l.key, p)}
-                      />
-                      <details className="group rounded-lg border bg-muted/20 text-sm">
-                        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-medium text-muted-foreground select-none hover:text-foreground">
-                          <ChevronRight
-                            className="size-3.5 transition-transform group-open:rotate-90"
-                            aria-hidden="true"
-                          />
-                          Highlights, in the box, model, brand, origin
-                          <span className="ml-auto truncate font-normal">
-                            {[
-                              l.highlights &&
-                                `${lineCount(l.highlights)} highlights`,
-                              l.inTheBox &&
-                                `${lineCount(l.inTheBox)} in the box`,
-                              l.model,
-                              l.brand,
-                              l.origin,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || "Empty: nothing printed"}
+            <ol className="divide-y divide-border/60">
+              {v.lines.map((l, i) => {
+                const offList =
+                  l.listPrice !== null && l.unitPrice !== l.listPrice;
+                return (
+                  <li key={l.key} className="space-y-3 p-5">
+                    <div className="flex items-center gap-1">
+                      <h3 className="mr-auto font-heading text-sm font-semibold tabular-nums">
+                        Item {i + 1}
+                      </h3>
+                      {v.lines.length > 1 ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={`Move item ${i + 1} up`}
+                            title="Move up"
+                            disabled={i === 0}
+                            onClick={() => moveLine(i, -1)}
+                            className={cn(lineAction, "disabled:opacity-30")}
+                          >
+                            <ArrowUp className="size-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move item ${i + 1} down`}
+                            title="Move down"
+                            disabled={i === v.lines.length - 1}
+                            onClick={() => moveLine(i, 1)}
+                            className={cn(lineAction, "disabled:opacity-30")}
+                          >
+                            <ArrowDown className="size-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove item ${i + 1}`}
+                            title="Remove"
+                            onClick={() =>
+                              set(
+                                "lines",
+                                v.lines.filter((x) => x.key !== l.key),
+                              )
+                            }
+                            className={cn(
+                              lineAction,
+                              "-mr-2 hover:bg-destructive/5 hover:text-destructive",
+                            )}
+                          >
+                            <Trash2 className="size-4" aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
+                    <div className="flex gap-4 max-sm:flex-col">
+                      {l.imageUrl ? (
+                        <span className="relative shrink-0 self-start">
+                          <span className="grid size-24 place-items-center overflow-hidden rounded-xl border bg-white">
+                            <Thumb
+                              src={l.imageUrl}
+                              width={192}
+                              className="size-full object-contain"
+                            />
                           </span>
-                        </summary>
-                        <div className="grid gap-3 border-t p-3 sm:grid-cols-2">
-                          {l.productId ? (
-                            <p className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
-                              Filled from the catalogue product. Changes here
-                              apply to this quotation only.
-                              <button
-                                type="button"
-                                disabled={refreshing === l.key}
-                                onClick={() => refillFromProduct(l)}
-                                className="ml-auto inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-50"
-                              >
-                                {refreshing === l.key ? (
-                                  <Loader2
-                                    className="size-3 animate-spin"
-                                    aria-hidden="true"
-                                  />
-                                ) : null}
-                                Fill again from product
-                              </button>
-                            </p>
-                          ) : null}
-                          <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                            Highlights (one per line)
-                            <textarea
-                              value={l.highlights}
-                              maxLength={2000}
-                              rows={4}
+                          <button
+                            type="button"
+                            aria-label={`Remove the picture from item ${i + 1}`}
+                            title={`Leave the picture off the ${word}`}
+                            onClick={() => setLine(l.key, { imageUrl: "" })}
+                            className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border bg-background text-muted-foreground shadow-xs hover:text-destructive"
+                          >
+                            <X className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </span>
+                      ) : null}
+                      <div className="grid min-w-0 flex-1 gap-3">
+                        <LineNameInput
+                          index={i}
+                          value={l.name}
+                          linked={Boolean(l.productId)}
+                          onText={(name) => setLine(l.key, { name })}
+                          onPick={(p) => pickProduct(l.key, p)}
+                        />
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[5rem_5rem_minmax(0,1fr)_minmax(0,1fr)]">
+                          <label className="grid gap-1 text-[13px] text-muted-foreground">
+                            Quantity
+                            <input
+                              inputMode="numeric"
+                              value={l.quantity || ""}
                               onChange={(e) =>
-                                setLine(l.key, { highlights: e.target.value })
+                                setLine(l.key, {
+                                  quantity: Math.min(
+                                    99_999,
+                                    toInt(e.target.value),
+                                  ),
+                                })
                               }
                               className={cn(
-                                area,
-                                "min-h-0 py-1.5 text-[13px] font-normal text-foreground",
+                                input,
+                                "text-right text-foreground tabular-nums",
                               )}
                             />
                           </label>
-                          <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                            In the box (one per line)
-                            <textarea
-                              value={l.inTheBox}
-                              maxLength={1500}
-                              rows={4}
+                          <label className="grid gap-1 text-[13px] text-muted-foreground">
+                            Unit
+                            <input
+                              value={l.unit}
+                              maxLength={12}
+                              list={id("unit-list")}
+                              placeholder="pcs"
                               onChange={(e) =>
-                                setLine(l.key, { inTheBox: e.target.value })
+                                setLine(l.key, { unit: e.target.value })
+                              }
+                              className={cn(input, "text-foreground")}
+                            />
+                          </label>
+                          <label className="grid gap-1 text-[13px] text-muted-foreground">
+                            Unit price (৳)
+                            <input
+                              inputMode="numeric"
+                              value={
+                                l.unitPrice
+                                  ? l.unitPrice.toLocaleString("en-IN")
+                                  : ""
+                              }
+                              placeholder="0"
+                              onChange={(e) =>
+                                setLine(l.key, {
+                                  unitPrice: Math.min(
+                                    100_000_000,
+                                    toInt(e.target.value),
+                                  ),
+                                })
                               }
                               className={cn(
-                                area,
-                                "min-h-0 py-1.5 text-[13px] font-normal text-foreground",
+                                input,
+                                "text-right text-foreground tabular-nums",
                               )}
                             />
                           </label>
-                          <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">
-                            {(
-                              [
-                                ["model", "Model No", 100],
-                                ["brand", "Brand", 100],
-                                ["origin", "Country of origin", 60],
-                              ] as const
-                            ).map(([key, name, max]) => (
-                              <label
-                                key={key}
-                                className="grid gap-1 text-xs font-medium text-muted-foreground"
-                              >
-                                {name}
-                                <input
-                                  id={id(`${key}-${l.key}`)}
-                                  value={l[key]}
-                                  maxLength={max}
-                                  onChange={(e) =>
-                                    setLine(l.key, { [key]: e.target.value })
-                                  }
-                                  className={cn(
-                                    input,
-                                    "h-9 text-[13px] font-normal text-foreground",
-                                  )}
-                                />
-                              </label>
-                            ))}
+                          <div className="grid gap-1 text-right text-[13px] text-muted-foreground">
+                            Amount
+                            <span className="flex h-10 items-center justify-end text-base font-semibold text-foreground tabular-nums">
+                              {formatPrice(l.quantity * l.unitPrice)}
+                            </span>
                           </div>
                         </div>
-                      </details>
-                      {missingOrigin([l]).length ? (
-                        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-500/30 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                          <span>
-                            No country of origin: it will print as{" "}
-                            {DEFAULT_ORIGIN} (Bangladesh).
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const el = document.getElementById(
-                                id(`origin-${l.key}`),
-                              );
-                              const box = el?.closest("details");
-                              if (box) box.open = true;
-                              el?.focus();
-                            }}
-                            className="font-semibold underline underline-offset-2"
+                        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
+                          <label
+                            className="inline-flex items-center gap-2"
+                            title="Untick for items that carry no VAT or AIT"
                           >
-                            Enter the country
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setLine(l.key, { origin: DEFAULT_ORIGIN })
-                            }
-                            className="font-semibold underline underline-offset-2"
-                          >
-                            {DEFAULT_ORIGIN} is correct
-                          </button>
-                        </p>
-                      ) : null}
-                      <textarea
-                        aria-label={`Line ${i + 1} other details`}
-                        value={l.details}
-                        maxLength={1000}
-                        rows={Math.min(
-                          6,
-                          Math.max(1, l.details.split("\n").length),
-                        )}
-                        placeholder="Other details (optional), e.g. Problem: Error 9 + Calibration + Training"
-                        onChange={(e) =>
-                          setLine(l.key, { details: e.target.value })
-                        }
-                        className={cn(area, "min-h-0 py-1.5 text-[13px]")}
-                      />
+                            <input
+                              type="checkbox"
+                              checked={l.taxable}
+                              onChange={(e) =>
+                                setLine(l.key, { taxable: e.target.checked })
+                              }
+                              className="size-4 accent-primary"
+                            />
+                            Counts for VAT and AIT
+                          </label>
+                          {l.listPrice !== null ? (
+                            offList ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLine(l.key, {
+                                    unitPrice: l.listPrice ?? 0,
+                                  })
+                                }
+                                className="font-medium text-primary hover:underline"
+                              >
+                                Use the catalogue price,{" "}
+                                {formatPrice(l.listPrice)}
+                              </button>
+                            ) : (
+                              <span>At the catalogue price</span>
+                            )
+                          ) : l.productId ? (
+                            <span>Price on request in the catalogue</span>
+                          ) : null}
+                        </div>
+                        <details className="group rounded-xl border border-border/60 bg-[#faf8f8] text-sm">
+                          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-[13px] font-medium outline-none select-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60">
+                            <ChevronRight
+                              className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+                              aria-hidden="true"
+                            />
+                            <span className="shrink-0">Printed details</span>
+                            <span className="ml-auto truncate font-normal text-muted-foreground">
+                              {[
+                                l.brand,
+                                l.model,
+                                l.origin,
+                                l.highlights &&
+                                  plural(lineCount(l.highlights), "highlight"),
+                                l.inTheBox &&
+                                  `${lineCount(l.inTheBox)} included`,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ") || "Nothing yet"}
+                            </span>
+                          </summary>
+                          <div className="grid gap-3 border-t border-border/60 p-3 sm:grid-cols-2">
+                            {l.productId ? (
+                              <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-muted-foreground sm:col-span-2">
+                                From the catalogue. Changes here apply to this{" "}
+                                {word} only.
+                                <button
+                                  type="button"
+                                  disabled={refreshing === l.key}
+                                  onClick={() => refillFromProduct(l)}
+                                  className="inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-50"
+                                >
+                                  {refreshing === l.key ? (
+                                    <Loader2
+                                      className="size-3 animate-spin"
+                                      aria-hidden="true"
+                                    />
+                                  ) : null}
+                                  Fill again from product
+                                </button>
+                              </p>
+                            ) : null}
+                            <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">
+                              {(
+                                [
+                                  ["brand", "Brand", 100],
+                                  ["model", "Model", 100],
+                                  ["origin", "Country of origin", 60],
+                                ] as const
+                              ).map(([key, name, max]) => (
+                                <label
+                                  key={key}
+                                  className="grid gap-1 text-[13px] text-muted-foreground"
+                                >
+                                  {name}
+                                  <input
+                                    id={id(`${key}-${l.key}`)}
+                                    value={l[key]}
+                                    maxLength={max}
+                                    onChange={(e) =>
+                                      setLine(l.key, { [key]: e.target.value })
+                                    }
+                                    className={cn(input, "text-foreground")}
+                                  />
+                                </label>
+                              ))}
+                            </div>
+                            <label className="grid gap-1 text-[13px] text-muted-foreground">
+                              Highlights, one per line
+                              <textarea
+                                value={l.highlights}
+                                maxLength={2000}
+                                rows={4}
+                                onChange={(e) =>
+                                  setLine(l.key, { highlights: e.target.value })
+                                }
+                                className={cn(area, "text-foreground")}
+                              />
+                            </label>
+                            <label className="grid gap-1 text-[13px] text-muted-foreground">
+                              Includes, one per line
+                              <textarea
+                                value={l.inTheBox}
+                                maxLength={1500}
+                                rows={4}
+                                onChange={(e) =>
+                                  setLine(l.key, { inTheBox: e.target.value })
+                                }
+                                className={cn(area, "text-foreground")}
+                              />
+                            </label>
+                          </div>
+                        </details>
+                        {missingOrigin([l]).length ? (
+                          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-amber-500/30 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+                            <span>
+                              No country of origin: it will print as{" "}
+                              {DEFAULT_ORIGIN} (Bangladesh).
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const el = document.getElementById(
+                                  id(`origin-${l.key}`),
+                                );
+                                const box = el?.closest("details");
+                                if (box) box.open = true;
+                                el?.focus();
+                              }}
+                              className="font-semibold underline underline-offset-2"
+                            >
+                              Enter the country
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLine(l.key, { origin: DEFAULT_ORIGIN })
+                              }
+                              className="font-semibold underline underline-offset-2"
+                            >
+                              {DEFAULT_ORIGIN} is correct
+                            </button>
+                          </p>
+                        ) : null}
+                        <textarea
+                          aria-label={`Item ${i + 1} other details`}
+                          value={l.details}
+                          maxLength={1000}
+                          rows={Math.min(
+                            6,
+                            Math.max(1, l.details.split("\n").length),
+                          )}
+                          placeholder="Other details (optional), e.g. Problem: Error 9 + Calibration + Training"
+                          onChange={(e) =>
+                            setLine(l.key, { details: e.target.value })
+                          }
+                          className={area}
+                        />
+                      </div>
                     </div>
-                    <div className="flex shrink-0 flex-col gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Move line ${i + 1} up`}
-                        disabled={i === 0}
-                        onClick={() => moveLine(i, -1)}
-                        className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30"
-                      >
-                        <ArrowUp className="size-3.5" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Move line ${i + 1} down`}
-                        disabled={i === v.lines.length - 1}
-                        onClick={() => moveLine(i, 1)}
-                        className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30"
-                      >
-                        <ArrowDown className="size-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-end gap-3 pl-8">
-                    <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                      Qty
-                      <input
-                        inputMode="numeric"
-                        value={l.quantity || ""}
-                        onChange={(e) =>
-                          setLine(l.key, {
-                            quantity: Math.min(99_999, toInt(e.target.value)),
-                          })
-                        }
-                        className={cn(input, "w-20 text-right tabular-nums")}
-                      />
-                    </label>
-                    <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                      Unit
-                      <input
-                        value={l.unit}
-                        maxLength={12}
-                        list={id("unit-list")}
-                        placeholder="pcs"
-                        onChange={(e) =>
-                          setLine(l.key, { unit: e.target.value })
-                        }
-                        className={cn(input, "w-20")}
-                      />
-                    </label>
-                    <label className="grid gap-1 text-xs font-medium text-muted-foreground">
-                      Unit price (৳)
-                      <input
-                        inputMode="numeric"
-                        value={
-                          l.unitPrice ? l.unitPrice.toLocaleString("en-IN") : ""
-                        }
-                        placeholder="0"
-                        onChange={(e) =>
-                          setLine(l.key, {
-                            unitPrice: Math.min(
-                              100_000_000,
-                              toInt(e.target.value),
-                            ),
-                          })
-                        }
-                        className={cn(input, "w-36 text-right tabular-nums")}
-                      />
-                    </label>
-                    <label
-                      className="mb-2.5 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-                      title="Untick for lines that carry no VAT or AIT"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={l.taxable}
-                        onChange={(e) =>
-                          setLine(l.key, { taxable: e.target.checked })
-                        }
-                        className="size-4 accent-primary"
-                      />
-                      VAT/AIT
-                    </label>
-                    {l.listPrice !== null ? (
-                      <button
-                        type="button"
-                        disabled={!offList}
-                        onClick={() =>
-                          setLine(l.key, { unitPrice: l.listPrice ?? 0 })
-                        }
-                        title={offList ? "Use the catalogue price" : undefined}
-                        className={cn(
-                          "mb-2.5 text-xs",
-                          offList
-                            ? "text-primary hover:underline"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        List {formatPrice(l.listPrice)}
-                      </button>
-                    ) : l.productId ? (
-                      <span className="mb-2.5 text-xs text-muted-foreground">
-                        Price on request in the catalogue
-                      </span>
-                    ) : null}
-                    <span className="ml-auto mb-2 text-right">
-                      <span className="block text-xs text-muted-foreground">
-                        Amount
-                      </span>
-                      <span className="font-semibold tabular-nums">
-                        {formatPrice(lineTotal)}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Remove line ${i + 1}`}
-                      disabled={v.lines.length === 1}
-                      onClick={() =>
-                        set(
-                          "lines",
-                          v.lines.filter((x) => x.key !== l.key),
-                        )
-                      }
-                      className="mb-1 grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/5 hover:text-destructive disabled:opacity-30"
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-          <button
-            type="button"
-            disabled={full}
-            onClick={() => set("lines", [...v.lines, blankLine()])}
-            className={btn}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            Add line
-          </button>
-          <datalist id={id("unit-list")}>
-            {unitSuggestions.map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
-
-          {/* Charges and totals */}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="grid content-start gap-4 sm:grid-cols-2">
-              <Field
-                id={id("discount")}
-                label={
-                  v.discountPercent !== null ? "Discount (%)" : "Discount (৳)"
-                }
-                error={errors.discount ?? errors.discountPercent}
-              >
-                <div className="flex">
-                  {v.discountPercent !== null ? (
-                    <PercentInput
-                      id={id("discount")}
-                      value={v.discountPercent}
-                      onChange={(n) => set("discountPercent", n)}
-                      className="rounded-r-none"
-                    />
-                  ) : (
-                    <input
-                      id={id("discount")}
-                      inputMode="numeric"
-                      value={
-                        v.discount ? v.discount.toLocaleString("en-IN") : ""
-                      }
-                      placeholder="0"
-                      onChange={(e) => set("discount", toInt(e.target.value))}
-                      aria-invalid={Boolean(errors.discount)}
-                      className={cn(
-                        input,
-                        "rounded-r-none text-right tabular-nums",
-                      )}
-                    />
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      set(
-                        "discountPercent",
-                        v.discountPercent !== null ? null : 0,
-                      );
-                      set("discount", 0);
-                    }}
-                    title="Switch between a percentage and an amount"
-                    className="h-10 shrink-0 rounded-r-lg border border-l-0 bg-muted/40 px-3 text-sm font-medium hover:bg-muted"
-                  >
-                    {v.discountPercent !== null ? "%" : "৳"}
-                  </button>
-                </div>
-              </Field>
-              <Field
-                id={id("deliveryFee")}
-                label="Delivery (৳)"
-                error={errors.deliveryFee}
-              >
-                <input
-                  id={id("deliveryFee")}
-                  inputMode="numeric"
-                  value={
-                    v.deliveryFee ? v.deliveryFee.toLocaleString("en-IN") : ""
-                  }
-                  placeholder="0 = free"
-                  onChange={(e) => set("deliveryFee", toInt(e.target.value))}
-                  className={cn(input, "text-right tabular-nums")}
-                />
-              </Field>
-              <Field
-                id={id("vat")}
-                label="VAT (%)"
-                error={errors.vatPercent}
-                hint="Empty or 0 hides the line (prices include VAT)."
-              >
-                <PercentInput
-                  id={id("vat")}
-                  value={v.vatPercent}
-                  onChange={(n) => set("vatPercent", n)}
-                />
-              </Field>
-              <Field
-                id={id("ait")}
-                label="AIT (%)"
-                error={errors.aitPercent}
-                hint="Empty or 0 hides the line."
-              >
-                <PercentInput
-                  id={id("ait")}
-                  value={v.aitPercent}
-                  onChange={(n) => set("aitPercent", n)}
-                />
-              </Field>
-              {text("adjustmentLabel", "Adjustment label", {
-                maxLength: 40,
-                autoComplete: "off",
-                placeholder: "Adjustment",
-                hint: "e.g. Rounding off.",
+                  </li>
+                );
               })}
-              <Field
-                id={id("adjustment")}
-                label="Adjustment (৳)"
-                error={errors.adjustment}
-                hint="Plus or minus, e.g. -43 to round down. 0 hides it."
+            </ol>
+            <div className="border-t border-border/60 px-5 py-3">
+              <button
+                type="button"
+                disabled={full}
+                onClick={() => set("lines", [...v.lines, blankLine()])}
+                className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
               >
-                <input
-                  id={id("adjustment")}
-                  inputMode="text"
-                  value={adjustText}
-                  placeholder="0"
-                  onChange={(e) => {
-                    const t = e.target.value
-                      .replace(/[^\d-]/g, "")
-                      .replace(/(?!^)-/g, "");
-                    setAdjustText(t);
-                    const n = Number.parseInt(t, 10);
+                Add another item
+              </button>
+            </div>
+            <datalist id={id("unit-list")}>
+              {unitSuggestions.map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Discount, delivery and tax"
+          description="The totals follow as you type."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id={id("discount")}
+              label={
+                v.discountPercent !== null ? "Discount (%)" : "Discount (৳)"
+              }
+              error={errors.discount ?? errors.discountPercent}
+            >
+              <div className="flex">
+                {v.discountPercent !== null ? (
+                  <PercentInput
+                    id={id("discount")}
+                    value={v.discountPercent}
+                    onChange={(n) => set("discountPercent", n)}
+                    className="rounded-r-none"
+                  />
+                ) : (
+                  <input
+                    id={id("discount")}
+                    inputMode="numeric"
+                    value={v.discount ? v.discount.toLocaleString("en-IN") : ""}
+                    placeholder="0"
+                    onChange={(e) => set("discount", toInt(e.target.value))}
+                    aria-invalid={Boolean(errors.discount)}
+                    className={cn(
+                      input,
+                      "rounded-r-none text-right tabular-nums",
+                    )}
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
                     set(
-                      "adjustment",
-                      Number.isFinite(n)
-                        ? Math.max(-10_000_000, Math.min(10_000_000, n))
-                        : 0,
+                      "discountPercent",
+                      v.discountPercent !== null ? null : 0,
                     );
+                    set("discount", 0);
                   }}
-                  aria-invalid={Boolean(errors.adjustment)}
-                  className={cn(input, "text-right tabular-nums")}
+                  title="Switch between a percentage and an amount"
+                  className="h-10 shrink-0 rounded-r-lg border border-l-0 bg-muted/40 px-3 text-sm font-medium hover:bg-muted"
+                >
+                  {v.discountPercent !== null ? "%" : "৳"}
+                </button>
+              </div>
+            </Field>
+            <Field
+              id={id("deliveryFee")}
+              label="Delivery (৳)"
+              error={errors.deliveryFee}
+            >
+              <input
+                id={id("deliveryFee")}
+                inputMode="numeric"
+                value={
+                  v.deliveryFee ? v.deliveryFee.toLocaleString("en-IN") : ""
+                }
+                placeholder="0 = free"
+                onChange={(e) => set("deliveryFee", toInt(e.target.value))}
+                className={cn(input, "text-right tabular-nums")}
+              />
+            </Field>
+            <Field
+              id={id("vat")}
+              label="VAT (%)"
+              error={errors.vatPercent}
+              hint="Empty or 0 hides the line (prices include VAT)."
+            >
+              <PercentInput
+                id={id("vat")}
+                value={v.vatPercent}
+                onChange={(n) => set("vatPercent", n)}
+              />
+            </Field>
+            <Field
+              id={id("ait")}
+              label="AIT (%)"
+              error={errors.aitPercent}
+              hint="Empty or 0 hides the line."
+            >
+              <PercentInput
+                id={id("ait")}
+                value={v.aitPercent}
+                onChange={(n) => set("aitPercent", n)}
+              />
+            </Field>
+            {text("adjustmentLabel", "Adjustment label", {
+              maxLength: 40,
+              autoComplete: "off",
+              placeholder: "Adjustment",
+              hint: "e.g. Rounding off.",
+            })}
+            <Field
+              id={id("adjustment")}
+              label="Adjustment (৳)"
+              error={errors.adjustment}
+              hint="Plus or minus, e.g. -43 to round down. 0 hides it."
+            >
+              <input
+                id={id("adjustment")}
+                inputMode="text"
+                value={adjustText}
+                placeholder="0"
+                onChange={(e) => {
+                  const t = e.target.value
+                    .replace(/[^\d-]/g, "")
+                    .replace(/(?!^)-/g, "");
+                  setAdjustText(t);
+                  const n = Number.parseInt(t, 10);
+                  set(
+                    "adjustment",
+                    Number.isFinite(n)
+                      ? Math.max(-10_000_000, Math.min(10_000_000, n))
+                      : 0,
+                  );
+                }}
+                aria-invalid={Boolean(errors.adjustment)}
+                className={cn(input, "text-right tabular-nums")}
+              />
+            </Field>
+          </div>
+        </FormSection>
+
+        <FormSection
+          title={inv ? "Notes and terms" : "Delivery, payment, notes and terms"}
+          description={`Printed under the prices. Anything left empty is left off the ${word}.`}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            {inv ? null : (
+              <>
+                <ChoiceInput
+                  id={id("deliveryTime")}
+                  label="Delivery time"
+                  value={v.deliveryTime}
+                  choices={v.choices.delivery}
+                  maxLength={120}
+                  error={errors.deliveryTime}
+                  onChange={(t) => set("deliveryTime", t)}
+                />
+                <ChoiceInput
+                  id={id("warranty")}
+                  label="Warranty"
+                  value={v.warranty}
+                  choices={v.choices.warranty}
+                  maxLength={120}
+                  error={errors.warranty}
+                  onChange={(t) => set("warranty", t)}
+                />
+                <ChoiceInput
+                  id={id("paymentTerms")}
+                  label="Payment"
+                  value={v.paymentTerms}
+                  choices={v.choices.payment}
+                  maxLength={160}
+                  error={errors.paymentTerms}
+                  onChange={(t) => set("paymentTerms", t)}
+                />
+              </>
+            )}
+            <div className="sm:col-span-2">
+              <Field
+                id={id("notes")}
+                label="Notes"
+                error={errors.notes}
+                hint={
+                  inv
+                    ? "Printed under the totals, e.g. a thank-you or bank details."
+                    : "A short note under the totals, e.g. what the price covers."
+                }
+              >
+                <textarea
+                  id={id("notes")}
+                  rows={2}
+                  maxLength={1500}
+                  value={v.notes}
+                  onChange={(e) => set("notes", e.target.value)}
+                  className={area}
                 />
               </Field>
             </div>
-            <dl className="space-y-1.5 rounded-xl border bg-muted/25 p-4 text-sm">
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Subtotal</dt>
-                <dd className="tabular-nums">{formatPrice(totals.subtotal)}</dd>
-              </div>
-              {totals.discount ? (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">
-                    Discount
-                    {v.discountPercent
-                      ? ` ${formatPercent(v.discountPercent)}%`
-                      : ""}
-                  </dt>
-                  <dd className="tabular-nums">
-                    −{formatPrice(totals.discount)}
-                  </dd>
-                </div>
-              ) : null}
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Delivery</dt>
-                <dd className="tabular-nums">
-                  {totals.deliveryFee
-                    ? formatPrice(totals.deliveryFee)
-                    : "Free"}
-                </dd>
-              </div>
-              {v.vatPercent ? (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">
-                    VAT {formatPercent(v.vatPercent)}%
-                  </dt>
-                  <dd className="tabular-nums">
-                    {formatPrice(totals.vatAmount)}
-                  </dd>
-                </div>
-              ) : null}
-              {v.aitPercent ? (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">
-                    AIT {formatPercent(v.aitPercent)}%
-                  </dt>
-                  <dd className="tabular-nums">
-                    {formatPrice(totals.aitAmount)}
-                  </dd>
-                </div>
-              ) : null}
-              {totals.adjustment ? (
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">
-                    {v.adjustmentLabel || "Adjustment"}
-                  </dt>
-                  <dd className="tabular-nums">
-                    {totals.adjustment < 0 ? "−" : ""}
-                    {formatPrice(Math.abs(totals.adjustment))}
-                  </dd>
-                </div>
-              ) : null}
-              {someUntaxed && (v.vatPercent || v.aitPercent) ? (
-                <p className="text-xs text-muted-foreground">
-                  VAT/AIT worked out on {formatPrice(totals.taxBase)} (ticked
-                  lines only).
-                </p>
-              ) : null}
-              <div className="flex justify-between gap-4 border-t pt-2 text-base font-semibold">
-                <dt>Total</dt>
-                <dd className="tabular-nums">{formatPrice(totals.total)}</dd>
-              </div>
-              <p className="pt-1 text-xs text-muted-foreground">
-                {takaInWords(totals.total)}
-              </p>
-            </dl>
-          </div>
-        </div>
-      </Section>
-
-      <Section
-        title={inv ? "Notes and terms" : "Delivery, payment, notes and terms"}
-        description={`Printed under the prices. Anything left empty is left off the ${word}.`}
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          {inv ? null : (
-            <>
-              <ChoiceInput
-                id={id("deliveryTime")}
-                label="Delivery time"
-                value={v.deliveryTime}
-                choices={v.choices.delivery}
-                maxLength={120}
-                error={errors.deliveryTime}
-                onChange={(t) => set("deliveryTime", t)}
-              />
-              <ChoiceInput
-                id={id("warranty")}
-                label="Warranty"
-                value={v.warranty}
-                choices={v.choices.warranty}
-                maxLength={120}
-                error={errors.warranty}
-                onChange={(t) => set("warranty", t)}
-              />
-              <ChoiceInput
-                id={id("paymentTerms")}
-                label="Payment"
-                value={v.paymentTerms}
-                choices={v.choices.payment}
-                maxLength={160}
-                error={errors.paymentTerms}
-                onChange={(t) => set("paymentTerms", t)}
-              />
-            </>
-          )}
-          <div className="sm:col-span-2">
-            <Field
-              id={id("notes")}
-              label="Notes"
-              error={errors.notes}
-              hint={
-                inv
-                  ? "Printed under the totals, e.g. a thank-you or bank details."
-                  : "A short note under the totals, e.g. what the price covers."
-              }
-            >
-              <textarea
-                id={id("notes")}
-                rows={2}
-                maxLength={1500}
-                value={v.notes}
-                onChange={(e) => set("notes", e.target.value)}
-                className={area}
-              />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field
-              id={id("terms")}
-              label="Terms & conditions"
-              error={errors.terms}
-              hint="A short line ending with “:” prints as a heading. Starts from the standard terms in Settings."
-            >
-              <textarea
+            <div className="sm:col-span-2">
+              <Field
                 id={id("terms")}
-                rows={12}
-                maxLength={5000}
-                value={v.terms}
-                onChange={(e) => set("terms", e.target.value)}
-                className={area}
-              />
-            </Field>
+                label="Terms & conditions"
+                error={errors.terms}
+                hint="A short line ending with “:” prints as a heading. Starts from the standard terms in Settings."
+              >
+                <textarea
+                  id={id("terms")}
+                  rows={8}
+                  maxLength={5000}
+                  value={v.terms}
+                  onChange={(e) => set("terms", e.target.value)}
+                  className={area}
+                />
+              </Field>
+            </div>
           </div>
-        </div>
-      </Section>
-
-      {/* Floating save bar */}
-      <div className="sticky bottom-4 z-20">
-        <div
-          className={cn(
-            "flex flex-wrap items-center gap-3 rounded-2xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur sm:px-5",
-            dirty && "border-amber-500/40",
-          )}
-        >
-          <div className="mr-auto min-w-0 text-sm">
-            {state.error && !pending ? (
-              <p role="alert" className="text-destructive">
-                {state.error}
-              </p>
-            ) : (
-              <p className="text-muted-foreground">
-                <span className="font-semibold text-foreground tabular-nums">
-                  {formatPrice(totals.total)}
-                </span>{" "}
-                · {v.lines.length} {v.lines.length === 1 ? "line" : "lines"}
-                {dirty ? " · unsaved changes" : ""}
-                {noOrigin ? (
-                  <span className="block text-amber-700">
-                    {noOrigin} item{noOrigin === 1 ? " has" : "s have"} no
-                    country of origin
-                  </span>
-                ) : null}
-              </p>
-            )}
-          </div>
-          <button type="submit" disabled={pending} className={primary}>
-            {pending ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : v.id ? (
-              <Check className="size-4" aria-hidden="true" />
-            ) : (
-              <FilePlus2 className="size-4" aria-hidden="true" />
-            )}
-            {pending ? "Saving…" : v.id ? "Save changes" : `Save ${word}`}
-          </button>
-        </div>
-      </div>
+        </FormSection>
+      </FormLayout>
     </form>
   );
 }

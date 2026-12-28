@@ -1,0 +1,73 @@
+// prisma/schema/warranty.prisma
+// Warranty certificates. Each is for one product (all its serial numbers, or one of them) and
+// always has a serial number. The wording and customer are copied, so a certificate that was
+// handed over doesn't change when Settings or the customer do.
+
+enum WarrantyKind {
+  /// Goods sold, made from their delivery challan
+  PRODUCT
+  /// Repair work on equipment, 6 months at most
+  REPAIR
+}
+
+model WarrantyCertificate {
+  id     String       @id @default(uuid(7))
+  /// WC-0000001 (counter "warranty") or RW-0000001 (counter "repairWarranty").
+  number String       @unique
+  kind   WarrantyKind
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// PRODUCT: the challan it goes with.
+  deliveryId String?
+  delivery   Delivery? @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+  productId  String?
+  product    Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  /// REPAIR: the repair job it was made for.
+  repairJobId String?
+  repairJob   RepairJob? @relation(fields: [repairJobId], references: [id], onDelete: SetNull)
+
+  // Issued to
+  name    String
+  company String?
+  phone   String
+  address String?
+
+  productName String
+  brand       String?
+  model       String?
+  /// One per line, never empty.
+  serials     String
+
+  issueDate DateTime @db.Date
+  startDate DateTime @db.Date
+  months    Int
+  /// The last day it's valid.
+  endDate   DateTime @db.Date
+
+  // REPAIR
+  serviceDate   DateTime? @db.Date
+  /// Job sheet or service report number.
+  jobRef        String?
+  workDone      String?
+  partsReplaced String?
+
+  terms String
+
+  signedById  String?
+  signedBy    Staff?  @relation("WarrantySigner", fields: [signedById], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   Staff?  @relation("WarrantyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  voidedAt  DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([customerId])
+  @@index([deliveryId])
+  @@index([productId])
+  @@index([repairJobId])
+  @@index([endDate])
+  @@map("warranty_certificates")
+}

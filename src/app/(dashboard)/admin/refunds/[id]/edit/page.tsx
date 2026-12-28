@@ -15,7 +15,7 @@ type Props = { params: Promise<{ id: string }> };
 export default function EditRefundPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <EditRefundView {...props} />
     </Suspense>
   );
@@ -26,11 +26,11 @@ async function EditRefundView({ params }: Props) {
   const initial = await refundValues({ id });
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: `/admin/refunds/${id}`, label: initial.number }}
         title={`Edit ${initial.number}`}
-        description={`${initial.kind === "CUSTOMER" ? "To" : "From"} ${initial.party.name}.`}
+        description={`${initial.kind === "CUSTOMER" ? "To" : "From"} ${initial.party.name}`}
       />
       <RefundForm initial={initial} />
     </div>

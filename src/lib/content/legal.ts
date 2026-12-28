@@ -19,7 +19,7 @@ export type LegalDoc = {
 };
 
 export async function getLegalDoc(slug: LegalSlug): Promise<LegalDoc | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("legal", `legal:${slug}`);
 

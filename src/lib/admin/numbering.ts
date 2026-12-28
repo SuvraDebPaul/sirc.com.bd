@@ -2,6 +2,7 @@
 // Running document numbers (QT-0011025, later INV-…, DC-…). Each call takes the next
 // number atomically, so two staff saving at once never get the same one.
 import "server-only";
+import { isUniqueClash } from "@/lib/forms/request-info";
 import { prisma } from "@/lib/prisma";
 import type { Db } from "./stock-levels";
 
@@ -16,7 +17,10 @@ export type CounterKey =
   | "creditNote"
   | "supplierCredit"
   | "refund"
-  | "supplierRefund";
+  | "supplierRefund"
+  | "warranty"
+  | "repairWarranty"
+  | "repairJob";
 
 /** Used when a counter row is missing (a fresh database). */
 const DEFAULTS: Record<CounterKey, { prefix: string; next: number }> = {
@@ -31,6 +35,9 @@ const DEFAULTS: Record<CounterKey, { prefix: string; next: number }> = {
   supplierCredit: { prefix: "SC-", next: 1 },
   refund: { prefix: "RF-", next: 1 },
   supplierRefund: { prefix: "SR-", next: 1 },
+  warranty: { prefix: "WC-", next: 1 },
+  repairWarranty: { prefix: "RW-", next: 1 },
+  repairJob: { prefix: "RJ-", next: 1 },
 };
 
 export const formatDocumentNumber = (
@@ -47,6 +54,21 @@ export async function nextDocumentNumber(key: CounterKey, db: Db = prisma) {
     update: { next: { increment: 1 } },
   });
   return formatDocumentNumber(row.prefix, row.next - 1, row.digits);
+}
+
+/**
+ * Runs a save that takes its number inside its own transaction (so a refused save leaves no
+ * gap). When that number turns out to be used already, steps over it and tries again.
+ */
+export async function withNumber<T>(key: CounterKey, run: () => Promise<T>) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run();
+    } catch (e) {
+      if (!isUniqueClash(e) || attempt >= 4) throw e;
+      await nextDocumentNumber(key);
+    }
+  }
 }
 
 /** What the next document will be numbered, without taking it (for Settings). */

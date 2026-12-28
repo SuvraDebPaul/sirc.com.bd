@@ -16,7 +16,7 @@ type Props = { params: Promise<{ id: string }> };
 export default function EditPurchasePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <EditPurchaseView {...props} />
     </Suspense>
   );
@@ -30,7 +30,7 @@ async function EditPurchaseView({ params }: Props) {
   ]);
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{
           href: `/admin/purchases/${id}`,
@@ -38,7 +38,7 @@ async function EditPurchaseView({ params }: Props) {
         }}
         title={`Edit ${initial.number}`}
         description={
-          initial.supplier ? `From ${initial.supplier.name}.` : undefined
+          initial.supplier ? `From ${initial.supplier.name}` : undefined
         }
       />
       <PurchaseForm initial={initial} signers={signers} />

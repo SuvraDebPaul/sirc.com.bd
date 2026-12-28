@@ -1,15 +1,16 @@
 // src/app/(dashboard)/admin/refunds/new/page.tsx
 // Record a refund for ?customer= or ?supplier=; without one, who has an advance to pay back.
 
-import { Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { PickRow } from "@/components/admin/doc-rows";
+import { LineGroup } from "@/components/admin/list-line";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { RefundForm } from "@/components/admin/refund-form";
 import { btn } from "@/components/admin/styles";
-import { EmptyState, PageHeader, TableFrame } from "@/components/admin/ui";
+import { EmptyState, ListCard, PageHeader } from "@/components/admin/ui";
 import { refundable, refundValues } from "@/lib/admin/refunds";
 import { formatMoney } from "@/lib/purchases/money";
 
@@ -24,7 +25,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewRefundPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewRefundView {...props} />
     </Suspense>
   );
@@ -41,13 +42,13 @@ async function NewRefundView({ searchParams }: Props) {
     ? { href: `/admin/customers/${customer}`, label: initial.party.name }
     : { href: `/admin/suppliers/${supplier}`, label: initial.party.name };
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={back}
         title={customer ? "Refund a customer" : "Refund from a supplier"}
         description={
           customer
-            ? `Money you pay back to ${initial.party.name}.`
+            ? `Money you pay back to ${initial.party.name}`
             : `Money ${initial.party.name} paid back to you.`
         }
       />
@@ -55,7 +56,6 @@ async function NewRefundView({ searchParams }: Props) {
         <RefundForm initial={initial} />
       ) : (
         <EmptyState
-          icon={Undo2}
           title="Nothing to pay back"
           text={
             customer
@@ -75,48 +75,39 @@ async function NewRefundView({ searchParams }: Props) {
 
 async function PickView() {
   const rows = await refundable();
+  const group = (kind: "CUSTOMER" | "SUPPLIER", title: string) => {
+    const list = rows.filter((r) => r.kind === kind);
+    return list.length ? (
+      <LineGroup title={title} count={list.length}>
+        {list.map((r) => (
+          <PickRow
+            key={`${r.id} ${r.currency}`}
+            href={`/admin/refunds/new?${kind === "CUSTOMER" ? "customer" : "supplier"}=${r.id}`}
+            name={r.name}
+            note={
+              kind === "CUSTOMER" ? "You pay them back" : "They pay you back"
+            }
+            amount={formatMoney(r.amount, r.currency)}
+            step="Refund"
+          />
+        ))}
+      </LineGroup>
+    ) : null;
+  };
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: "/admin/refunds", label: "Refunds" }}
         title="Record a refund"
         description="Customers and suppliers with money that isn't used on an invoice or purchase."
       />
       {rows.length ? (
-        <TableFrame>
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Refund</th>
-              <th scope="col" className="text-right">
-                Can be paid back
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.id} ${r.currency}`} className="relative">
-                <td>
-                  <Link
-                    href={`/admin/refunds/new?${r.kind === "CUSTOMER" ? "customer" : "supplier"}=${r.id}`}
-                    className="font-medium after:absolute after:inset-0 hover:text-primary hover:underline"
-                  >
-                    {r.name}
-                  </Link>
-                </td>
-                <td className="text-muted-foreground">
-                  {r.kind === "CUSTOMER" ? "You pay them" : "They pay you"}
-                </td>
-                <td className="text-right font-medium whitespace-nowrap tabular-nums">
-                  {formatMoney(r.amount, r.currency)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </TableFrame>
+        <ListCard>
+          {group("CUSTOMER", "Customers")}
+          {group("SUPPLIER", "Suppliers")}
+        </ListCard>
       ) : (
         <EmptyState
-          icon={Undo2}
           title="Nobody has unused money"
           text="If goods came back or a price was wrong on a paid invoice, make a credit note first: the money then shows here."
           action={

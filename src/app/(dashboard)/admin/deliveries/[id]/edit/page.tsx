@@ -19,7 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function EditDeliveryPage(props: Props) {
   // Session and params are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <EditDeliveryView {...props} />
     </Suspense>
   );
@@ -39,11 +39,15 @@ async function EditDeliveryView({ params }: Props) {
     select: { status: true },
   });
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: `/admin/deliveries/${id}`, label: initial.number }}
         title={`Edit ${initial.number}`}
-        description={`Sales order ${initial.orderNumber}`}
+        description={
+          initial.orderNumber
+            ? `For sales order ${initial.orderNumber}.`
+            : "For equipment going back after repair."
+        }
       />
       <DeliveryForm
         initial={initial}

@@ -6,12 +6,14 @@ import {
   ChartColumn,
   ClipboardCheck,
   Contact,
+  DatabaseBackup,
   Factory,
   FileMinus2,
   FileSignature,
   FileText,
   FolderTree,
   GalleryHorizontal,
+  Hammer,
   HandCoins,
   HardHat,
   Images,
@@ -26,6 +28,7 @@ import {
   ReceiptText,
   ScrollText,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   ShoppingCart,
   Tags,
@@ -52,6 +55,10 @@ export type NavCounts = {
   billsDue: number;
   /** Challans dispatched but not yet confirmed delivered. */
   inTransit: number;
+  /** Equipment received for repair and not looked at yet. */
+  repairsToCheck: number;
+  /** 1 when the nightly backup was missed (admins only). */
+  backupLate: number;
 };
 
 export type NavItem = {
@@ -116,6 +123,13 @@ export const adminNavGroups: NavGroup[] = [
         icon: Truck,
         badge: { count: "inTransit", hint: "on the way" },
       },
+      {
+        href: "/admin/repairs",
+        label: "Repairs",
+        icon: Hammer,
+        badge: { count: "repairsToCheck", hint: "to check" },
+      },
+      { href: "/admin/warranties", label: "Warranties", icon: ShieldCheck },
       {
         href: "/admin/invoices",
         label: "Invoices",
@@ -205,6 +219,12 @@ export const adminNavGroups: NavGroup[] = [
       { href: "/admin/staff", label: "Staff", icon: Users },
       { href: "/admin/legal", label: "Policies", icon: ScrollText },
       { href: "/admin/settings", label: "Settings", icon: Settings },
+      {
+        href: "/admin/backups",
+        label: "Backups",
+        icon: DatabaseBackup,
+        badge: { count: "backupLate", hint: "overdue" },
+      },
     ],
   },
 ];
@@ -216,6 +236,8 @@ export const newDocuments: { label: string; href: string; section: string }[] =
     ["Lead", "leads"],
     ["Invoice", "invoices"],
     ["Delivery challan", "deliveries"],
+    ["Repair job", "repairs"],
+    ["Repair warranty", "warranties"],
     ["Payment received", "payments"],
     ["Purchase", "purchases"],
     ["Expense", "expenses"],

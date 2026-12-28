@@ -22,16 +22,16 @@ export const primary =
 export const danger =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-destructive px-5 text-sm font-medium text-white shadow-[0_1px_2px_rgb(0_0_0/0.12),inset_0_1px_0_rgb(255_255_255/0.14)] outline-none transition-[background-color,transform] hover:bg-destructive/90 focus-visible:ring-4 focus-visible:ring-destructive/25 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
 
-/** White content card. */
-export const card = "rounded-2xl border bg-background shadow-xs";
+/** White content card (globals.css). */
+export const card = "admin-card";
 
-/** Card of the new design: no line around it, a soft shadow lifts it off the page. */
-export const panel =
-  "rounded-[1.125rem] bg-background shadow-[0_1px_2px_rgb(45_15_12/0.06),0_10px_28px_-14px_rgb(45_15_12/0.14)] ring-1 ring-[rgb(45_15_12/0.05)]";
+/** Dark red card for a page's main figure. Goes with `admin-dark`, which sets its colours. */
+export const heroCard =
+  "admin-dark rounded-[1.125rem] bg-[radial-gradient(28rem_18rem_at_100%_0%,oklch(0.5_0.17_27),transparent),linear-gradient(135deg,oklch(0.3_0.085_24),oklch(0.21_0.03_22))] shadow-[0_18px_36px_-18px_rgb(80_15_10/0.6)]";
 
 /** Card heading strip (title on the left, actions on the right). */
 export const cardHeader =
-  "flex items-center justify-between gap-3 border-b bg-muted/20 px-5 py-3.5";
+  "flex items-center justify-between gap-3 border-b border-border/60 px-5 py-3.5";
 
 /** Green confirmation line at the top of a page ("Product deleted."). */
 export const successNotice =

@@ -1,0 +1,93 @@
+// prisma/schema/repair.prisma
+// Customers' equipment in for repair: one job per piece. Whether a price was sent, accepted
+// or declined is read from the linked quotation (src/lib/repairs/repairs.ts), never copied.
+
+enum RepairStatus {
+  /// Here, nobody has looked at it yet
+  RECEIVED
+  /// Problem found; the price is to be agreed
+  CHECKED
+  /// Go-ahead given without a quotation (an accepted quotation counts by itself)
+  REPAIRING
+  /// Finished one way or the other, waiting to go back
+  READY
+  RETURNED
+}
+
+enum RepairOutcome {
+  REPAIRED
+  /// Price declined, or beyond repair
+  NOT_REPAIRED
+}
+
+model RepairJob {
+  id      String       @id @default(uuid(7))
+  /// RJ-0000001 (counter "repairJob").
+  number  String       @unique
+  status  RepairStatus @default(RECEIVED)
+  /// The same for everything handed over together: one receipt lists it all.
+  visitId String
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  name       String
+  company    String?
+  phone      String
+  address    String?
+
+  productName String
+  brand       String?
+  model       String?
+  /// Without one there can be no warranty certificate.
+  serial      String?
+
+  // On receiving
+  receivedOn  DateTime  @db.Date
+  /// Who handed it over, when that isn't the contact person.
+  broughtBy   String?
+  /// The day it was promised for.
+  promisedOn  DateTime? @db.Date
+  /// What the customer says is wrong.
+  problem     String
+  /// What came with it, one per line.
+  accessories String?
+  /// Scratches, broken parts… as it arrived.
+  condition   String?
+
+  // Checking
+  engineerId  String?
+  engineer    Staff?     @relation("RepairEngineer", fields: [engineerId], references: [id], onDelete: SetNull)
+  findings    String?
+  /// No charge, e.g. under our warranty: no quotation needed.
+  free        Boolean    @default(false)
+  quotationId String?
+  quotation   Quotation? @relation(fields: [quotationId], references: [id], onDelete: SetNull)
+
+  // Finishing
+  outcome       RepairOutcome?
+  /// What was done, or why it wasn't repaired.
+  workDone      String?
+  partsReplaced String?
+  finishedOn    DateTime?      @db.Date
+
+  // Giving it back
+  returnedOn     DateTime?     @db.Date
+  returnedTo     String?
+  /// The challan line it goes back on; empty again when that challan is cancelled.
+  deliveryItemId String?
+  deliveryItem   DeliveryItem? @relation(fields: [deliveryItemId], references: [id], onDelete: SetNull)
+
+  certificates WarrantyCertificate[]
+
+  createdById String?
+  createdBy   Staff?   @relation("RepairCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, receivedOn])
+  @@index([visitId])
+  @@index([customerId])
+  @@index([quotationId])
+  @@index([deliveryItemId])
+  @@map("repair_jobs")
+}

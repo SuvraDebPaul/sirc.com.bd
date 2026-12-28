@@ -19,7 +19,7 @@ type Props = {
 
 export default function IndustriesAdminPage(props: Props) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         section="/admin/industries"
         title="Industries"
@@ -31,7 +31,7 @@ export default function IndustriesAdminPage(props: Props) {
           </Link>
         }
       />
-      <Suspense fallback={<AdminPageSkeleton />}>
+      <Suspense fallback={<AdminPageSkeleton list />}>
         <IndustriesView {...props} />
       </Suspense>
     </div>

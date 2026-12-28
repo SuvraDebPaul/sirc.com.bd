@@ -21,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewSupplierPaymentPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewSupplierPaymentView {...props} />
     </Suspense>
   );
@@ -34,7 +34,7 @@ async function NewSupplierPaymentView({ searchParams }: Props) {
   const initial = await supplierPaymentValues({ supplier, purchase });
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={
           purchase
@@ -46,7 +46,7 @@ async function NewSupplierPaymentView({ searchParams }: Props) {
         title="Pay a supplier"
         description={
           initial.supplier
-            ? `To ${initial.supplier.label}. Check the amount and how it's applied, then save.`
+            ? "Check the amount and how it's applied, then save."
             : "Pick the supplier, enter what you paid, and apply it to their purchases."
         }
       />

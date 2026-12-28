@@ -182,10 +182,7 @@ export function CategoryManager({
           const expanded = open.has(top.id);
           const TopIcon = categoryIcon(top.slug, top.icon);
           return (
-            <li
-              key={top.id}
-              className="rounded-2xl border bg-background shadow-xs"
-            >
+            <li key={top.id} className="admin-card">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:flex-nowrap">
                 <button
                   type="button"
@@ -387,8 +384,8 @@ export function BrandManager({
         </button>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border bg-background shadow-xs">
-        <table className="w-full min-w-[34rem] text-left text-sm [&_td]:px-4 [&_td]:py-2.5 [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-xs [&_th]:font-medium [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase [&_thead]:border-b [&_thead]:bg-muted/40 [&_tbody_tr]:border-b [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-muted/30">
+      <div className="overflow-x-auto admin-card">
+        <table className="w-full min-w-[34rem] text-left text-sm [&_td]:px-4 [&_td]:py-2.5 [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted-foreground [&_thead]:border-b [&_thead]:border-border/60 [&_tbody_tr]:border-b [&_tbody_tr]:border-border/60 [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-[#faf8f8]">
           <thead>
             <tr>
               <th scope="col">Brand</th>

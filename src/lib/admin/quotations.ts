@@ -2,6 +2,7 @@
 // Reads for the quotation pages. Every function checks the session itself.
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { io } from "next/cache";
 import { formatPhone } from "@/lib/admin/format";
 import { requireStaff } from "@/lib/auth/session";
 import { poSelect } from "@/lib/customer-po/po";
@@ -20,10 +21,98 @@ import {
   type QuotationLineInput,
   type QuoteChoices,
 } from "@/lib/quotations/form";
+import { DEFAULT_ORIGIN } from "@/lib/quotations/text";
+import { equipmentName } from "@/lib/repairs/repairs";
 import { getSalesSettings, type SalesSettings } from "@/lib/settings";
-import type { Prisma, QuotationStatus } from "../../../generated/prisma/client";
-import { quotationEditable, quotationStatuses } from "./labels";
+import { SOON } from "@/lib/todo/todo";
+import type { Prisma } from "../../../generated/prisma/client";
+import {
+  type QuotationStage,
+  quotationEditable,
+  quotationStage,
+  quotationStages,
+} from "./labels";
 import { PAGE_SIZE } from "./queries";
+import { repairLineSelect, repairsToQuote } from "./repairs";
+import { DEFAULT_REMINDER_DAYS } from "./todo";
+
+/** The quotations at a stage: the same split as quotationStage(). */
+function atStage(stage: QuotationStage): Prisma.QuotationWhereInput {
+  if (stage === "ORDERED") return { orderId: { not: null } };
+  const today = new Date(`${dhakaToday()}T00:00:00Z`);
+  if (stage === "EXPIRED")
+    return { orderId: null, status: "SENT", validUntil: { lt: today } };
+  return {
+    orderId: null,
+    status: stage,
+    ...(stage === "SENT" ? { validUntil: { gte: today } } : {}),
+  };
+}
+
+/** Days of quotations the success rate looks back on. */
+export const QUOTATION_RESULT_DAYS = 90;
+
+/** The figures above the list. What the quotations add up to is for admins only. */
+export async function getQuotationFigures() {
+  const staff = await requireStaff();
+  await io();
+  const today = dhakaToday();
+  const date = (day: string) => new Date(`${day}T00:00:00Z`);
+  const [settings, open, thisMonth, results] = await Promise.all([
+    prisma.siteSettings.findUnique({
+      where: { id: 1 },
+      select: { reminderDays: true },
+    }),
+    prisma.quotation.findMany({
+      where: {
+        orderId: null,
+        status: { in: ["DRAFT", "SENT", "ACCEPTED"] },
+      },
+      select: { status: true, validUntil: true, orderId: true, total: true },
+    }),
+    prisma.quotation.count({
+      where: { quoteDate: { gte: date(`${today.slice(0, 7)}-01`) } },
+    }),
+    prisma.quotation.groupBy({
+      by: ["status"],
+      where: {
+        status: { in: ["ACCEPTED", "INVOICED", "DECLINED"] },
+        quoteDate: { gte: date(addDays(today, -QUOTATION_RESULT_DAYS)) },
+      },
+      _count: true,
+    }),
+  ]);
+  const at = (stage: QuotationStage) => {
+    const list = open.filter((q) => quotationStage(q) === stage);
+    return {
+      count: list.length,
+      /** Null for staff. */
+      taka:
+        staff.role === "ADMIN" ? list.reduce((n, q) => n + q.total, 0) : null,
+    };
+  };
+  const lost = results.find((r) => r.status === "DECLINED")?._count ?? 0;
+  const won = results.reduce((n, r) => n + r._count, 0) - lost;
+  return {
+    staff,
+    /** Days without an answer before one needs chasing (Settings). */
+    days: settings?.reminderDays ?? DEFAULT_REMINDER_DAYS,
+    draft: at("DRAFT").count,
+    waiting: at("SENT"),
+    accepted: at("ACCEPTED"),
+    /** Waiting ones whose last valid day is near. */
+    expiring: open.filter(
+      (q) =>
+        quotationStage(q) === "SENT" &&
+        dayOf(q.validUntil) <= addDays(today, SOON),
+    ).length,
+    thisMonth,
+    won,
+    lost,
+    /** Of those answered, in percent. */
+    rate: won + lost ? (won / (won + lost)) * 100 : null,
+  };
+}
 
 export async function listQuotations(params: {
   status?: string;
@@ -31,7 +120,7 @@ export async function listQuotations(params: {
   page?: string;
 }) {
   await requireStaff();
-  const status = quotationStatuses.find((s) => s === params.status);
+  const status = quotationStages.find((s) => s === params.status);
   const page = Math.max(
     1,
     Math.min(1000, Number.parseInt(params.page ?? "1", 10) || 1),
@@ -39,7 +128,7 @@ export async function listQuotations(params: {
   const term = params.q?.trim().slice(0, 100);
   const phone = term ? normalisePhone(term) : null;
   const where: Prisma.QuotationWhereInput = {
-    ...(status ? { status } : {}),
+    ...(status ? atStage(status) : {}),
     ...(term
       ? {
           OR: [
@@ -60,7 +149,7 @@ export async function listQuotations(params: {
       : {}),
   };
 
-  const [rows, total, counts] = await Promise.all([
+  const [rows, total, counts, ordered, expired] = await Promise.all([
     prisma.quotation.findMany({
       where,
       orderBy: [{ quoteDate: "desc" }, { createdAt: "desc" }],
@@ -76,30 +165,53 @@ export async function listQuotations(params: {
         total: true,
         quoteDate: true,
         validUntil: true,
-        createdAt: true,
+        sentAt: true,
+        viewedAt: true,
+        acceptedAt: true,
         orderId: true,
+        invoices: {
+          where: { status: { not: "VOID" } },
+          orderBy: { createdAt: "asc" },
+          take: 1,
+          select: { id: true },
+        },
         createdBy: { select: { name: true } },
         items: {
           orderBy: { position: "asc" },
-          take: 1,
-          select: { name: true },
+          take: 2,
+          select: { name: true, quantity: true },
         },
         _count: { select: { items: true } },
       },
     }),
     prisma.quotation.count({ where }),
-    prisma.quotation.groupBy({ by: ["status"], _count: true }),
+    prisma.quotation.groupBy({
+      by: ["status"],
+      where: { orderId: null },
+      _count: true,
+    }),
+    prisma.quotation.count({ where: atStage("ORDERED") }),
+    prisma.quotation.count({ where: atStage("EXPIRED") }),
   ]);
+  const saved = await prisma.reminder.findMany({
+    where: { kind: "QUOTATION", subjectId: { in: rows.map((r) => r.id) } },
+    select: { subjectId: true, remindAt: true, note: true },
+  });
+  const reminders = new Map(saved.map((r) => [r.subjectId, r]));
+  const count: Partial<Record<QuotationStage, number>> = {
+    ...Object.fromEntries(counts.map((c) => [c.status, c._count])),
+    ORDERED: ordered,
+    EXPIRED: expired,
+  };
+  count.SENT = (count.SENT ?? 0) - expired;
 
   return {
-    rows,
+    rows: rows.map((r) => ({ ...r, reminder: reminders.get(r.id) ?? null })),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     status,
-    counts: Object.fromEntries(
-      counts.map((c) => [c.status, c._count]),
-    ) as Partial<Record<QuotationStatus, number>>,
+    counts: count,
   };
 }
 
@@ -118,6 +230,7 @@ export async function getQuotation(id: string) {
       customerPo: poSelect,
       createdBy: { select: { name: true } },
       signedBy: { select: { name: true } },
+      repairJobs: { orderBy: { number: "asc" }, select: repairLineSelect },
       invoices: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -165,12 +278,14 @@ export const choicesFrom = (sales: SalesSettings): QuoteChoices => ({
   delivery: sales.quoteChoices.delivery.options,
   warranty: sales.quoteChoices.warranty.options,
   payment: sales.quoteChoices.payment.options,
+  terms: sales.paymentTerms,
 });
 
-/** A new quotation's starting values: from a quote request, a customer, or blank. */
+/** A new quotation's starting values: from a quote request, repair, customer, or blank. */
 export async function newQuotationValues(from: {
   lead?: string;
   customer?: string;
+  repair?: string;
 }): Promise<QuotationFormValues> {
   const staff = await requireStaff();
   const sales = await getSalesSettings();
@@ -277,6 +392,42 @@ export async function newQuotationValues(from: {
     }
   }
 
+  const repairs = from.repair ? await repairsToQuote(from.repair) : [];
+  if (repairs.length) {
+    const [r] = repairs;
+    return {
+      ...base,
+      repairs: repairs.map(({ id, number }) => ({ id, number })),
+      name: r.name,
+      company: r.company ?? "",
+      phone: formatPhone(r.phone),
+      email: r.customer?.email ?? "",
+      address: r.address ?? "",
+      attention: r.company ? r.name : "",
+      customer: r.customer
+        ? { id: r.customer.id, label: r.customer.company || r.customer.name }
+        : null,
+      subject:
+        repairs.length > 1
+          ? `Repair of ${repairs.length} items`
+          : `Repair of ${equipmentName(r)}`.slice(0, 200),
+      lines: repairs.map((j) => ({
+        ...emptyLine(),
+        name: `Repair of ${j.productName}`.slice(0, 200),
+        brand: j.brand ?? "",
+        model: j.model ?? "",
+        origin: DEFAULT_ORIGIN,
+        details: [
+          j.serial && `Serial No: ${j.serial}`,
+          `Repair job: ${j.number}`,
+          j.findings,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      })),
+    };
+  }
+
   if (from.customer && UUID.test(from.customer)) {
     const c = await prisma.customer.findUnique({
       where: { id: from.customer },
@@ -318,7 +469,9 @@ export async function quotationValues(
       },
       quoteRequest: { select: { reference: true } },
       customer: { select: { ...contactSelect, id: true } },
-      _count: { select: { invoices: true } },
+      _count: {
+        select: { invoices: { where: { status: { not: "VOID" } } } },
+      },
     },
   });
   if (!q) return null;

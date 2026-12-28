@@ -8,7 +8,7 @@ import { BarChart3, Table2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { formatPrice } from "@/lib/catalog/format";
 import { cn } from "@/lib/utils";
-import { panel } from "./styles";
+import { card } from "./styles";
 
 export type ProfitMonth = { label: string; sales: number; profit: number };
 
@@ -72,7 +72,7 @@ export function ProfitChart({
     <section
       aria-labelledby="profit-chart-title"
       className={cn(
-        panel,
+        card,
         "flex h-full flex-col [--series-1:#257de0] [--series-2:#f47230] dark:[--series-1:#338ced] dark:[--series-2:#e76624]",
       )}
     >

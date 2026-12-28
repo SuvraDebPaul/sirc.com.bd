@@ -36,6 +36,8 @@ export async function quickFind(asked: string): Promise<Found[]> {
     products,
     suppliers,
     purchases,
+    warranties,
+    repairs,
   ] = await Promise.all([
     prisma.customer.findMany({
       where: { OR: byPerson },
@@ -88,6 +90,16 @@ export async function quickFind(asked: string): Promise<Found[]> {
         supplier: { select: { name: true } },
       },
     }),
+    prisma.warrantyCertificate.findMany({
+      where: { OR: [{ number: like }, { serials: like }] },
+      ...latest,
+      select: { id: true, number: true, productName: true },
+    }),
+    prisma.repairJob.findMany({
+      where: { OR: [{ number: like }, { serial: like }, ...byPerson] },
+      ...latest,
+      select: { id: true, number: true, productName: true },
+    }),
   ]);
   const doc = (
     section: string,
@@ -128,6 +140,12 @@ export async function quickFind(asked: string): Promise<Found[]> {
         p.supplier && { id: p.id, name: p.supplier.name },
         p.number,
       ),
+    ),
+    ...warranties.map((w) =>
+      doc("/admin/warranties", { id: w.id, name: w.productName }, w.number),
+    ),
+    ...repairs.map((r) =>
+      doc("/admin/repairs", { id: r.id, name: r.productName }, r.number),
     ),
   ];
 }

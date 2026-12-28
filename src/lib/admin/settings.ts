@@ -45,6 +45,9 @@ export type SettingsValues = {
   supplierCreditCounter: Counter;
   refundCounter: Counter;
   supplierRefundCounter: Counter;
+  warrantyCounter: Counter;
+  repairWarrantyCounter: Counter;
+  repairJobCounter: Counter;
   quoteCounter: {
     prefix: string;
     next: number;
@@ -83,6 +86,9 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
       supplierCreditCounter: await peekDocumentCounter("supplierCredit"),
       refundCounter: await peekDocumentCounter("refund"),
       supplierRefundCounter: await peekDocumentCounter("supplierRefund"),
+      warrantyCounter: await peekDocumentCounter("warranty"),
+      repairWarrantyCounter: await peekDocumentCounter("repairWarranty"),
+      repairJobCounter: await peekDocumentCounter("repairJob"),
       moneyAccounts: await listMoneyAccounts(),
       mailReady: mailConfigured(),
       cronReady: Boolean(process.env.CRON_SECRET),
@@ -117,6 +123,9 @@ export async function getSettingsForEdit(): Promise<SettingsValues> {
     supplierCreditCounter: await peekDocumentCounter("supplierCredit"),
     refundCounter: await peekDocumentCounter("refund"),
     supplierRefundCounter: await peekDocumentCounter("supplierRefund"),
+    warrantyCounter: await peekDocumentCounter("warranty"),
+    repairWarrantyCounter: await peekDocumentCounter("repairWarranty"),
+    repairJobCounter: await peekDocumentCounter("repairJob"),
     moneyAccounts: await listMoneyAccounts(),
     mailReady: mailConfigured(),
     cronReady: Boolean(process.env.CRON_SECRET),

@@ -12,7 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { dayOf, formatDay } from "@/lib/quotations/dates";
 import type { QuotationDoc } from "@/lib/quotations/document";
 import type { PrintDoc } from "@/lib/quotations/pdf";
-import { getSiteSettings } from "@/lib/settings";
+import { getSiteSettings, paymentTermsFrom } from "@/lib/settings";
 import type { InvoiceStatus } from "../../../generated/prisma/enums";
 import { invoiceDue } from "./terms";
 
@@ -35,7 +35,8 @@ export type InvoiceDoc = Omit<
   /** "YYYY-MM-DD" */
   invoiceDate: string;
   dueDate: string;
-  termDays: number;
+  /** "Net 30" */
+  termName: string;
   /** Printed "Order Number": the quotation number or the customer's PO. */
   orderNumber: string | null;
   quotation: { id: string; number: string } | null;
@@ -116,7 +117,12 @@ export async function loadInvoiceDoc(
     getSiteSettings(),
     prisma.siteSettings.findUnique({
       where: { id: 1 },
-      select: { padTopMm: true, padBottomMm: true, letterheadUrl: true },
+      select: {
+        padTopMm: true,
+        padBottomMm: true,
+        letterheadUrl: true,
+        paymentTermOptions: true,
+      },
     }),
   ]);
   if (!inv) return null;
@@ -128,7 +134,10 @@ export async function loadInvoiceDoc(
     status: inv.status,
     invoiceDate: dayOf(inv.invoiceDate),
     dueDate: dayOf(inv.dueDate),
-    termDays: inv.paymentTermDays,
+    termName: paymentTermName(
+      inv.paymentTermDays,
+      paymentTermsFrom(pad?.paymentTermOptions),
+    ),
     orderNumber: inv.orderNumber,
     quotation: inv.quotation,
     order: inv.order,
@@ -219,7 +228,7 @@ export const invoicePrintDoc = (inv: InvoiceDoc): PrintDoc => ({
   forLabel: "Bill To",
   dates: [
     ["Invoice Date :", formatDay(inv.invoiceDate)],
-    ["Terms :", paymentTermName(inv.termDays)],
+    ["Terms :", inv.termName],
     ["Due Date :", formatDay(inv.dueDate)],
     ...(inv.orderNumber
       ? [["Order Number :", inv.orderNumber] as [string, string]]

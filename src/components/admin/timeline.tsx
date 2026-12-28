@@ -25,6 +25,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   UserCog,
+  Wrench,
 } from "lucide-react";
 import { formatAgo, formatDateTime } from "@/lib/admin/format";
 
@@ -56,6 +57,8 @@ const kinds: Record<
   order: { icon: ShoppingBag, verb: null },
   payment: { icon: Banknote, verb: null },
   vat: { icon: Landmark, verb: null },
+  warranty: { icon: ShieldCheck, verb: null },
+  repair: { icon: Wrench, verb: null },
   credit: { icon: FileMinus2, verb: null },
   note: { icon: MessageSquareText, verb: "added a note" },
   status: { icon: ArrowRightLeft, verb: "changed status" },

@@ -7,6 +7,8 @@ import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { primary, successNotice } from "@/components/admin/styles";
 import {
   EmptyState,
+  ListCard,
+  ListToolbar,
   PageHeader,
   Pill,
   SearchBox,
@@ -24,7 +26,7 @@ type Props = {
 
 export default function PostsPage(props: Props) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         section="/admin/posts"
         title="Blog"
@@ -36,7 +38,7 @@ export default function PostsPage(props: Props) {
           </Link>
         }
       />
-      <Suspense fallback={<AdminPageSkeleton />}>
+      <Suspense fallback={<AdminPageSkeleton list />}>
         <PostsView {...props} />
       </Suspense>
     </div>
@@ -56,74 +58,76 @@ async function PostsView({ searchParams }: Props) {
       {sp.deleted === "1" ? (
         <p className={successNotice}>Article deleted.</p>
       ) : null}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <StatusTabs
-          base="/admin/posts"
-          statuses={POST_STATUSES}
-          names={postStatusName}
-          counts={counts}
-          current={status}
-          q={q}
-        />
-        <SearchBox
-          action="/admin/posts"
-          q={q}
-          status={status}
-          placeholder="Search title, category or tag"
-        />
-      </div>
-      {rows.length === 0 ? (
-        <EmptyState
-          title={q ? `No articles match “${q}”` : "No articles yet"}
-          text={q ? undefined : "Write the first one with New article."}
-        />
-      ) : (
-        <TableFrame>
-          <thead>
-            <tr>
-              <th scope="col">Article</th>
-              <th scope="col">Status</th>
-              <th scope="col">Date shown</th>
-              <th scope="col" className="text-right">
-                Last saved
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((p) => (
-              <tr key={p.id} className="relative">
-                <td>
-                  <Link
-                    href={`/admin/posts/${p.id}`}
-                    className="font-medium after:absolute after:inset-0 hover:text-primary"
-                  >
-                    {p.title}
-                  </Link>
-                  <span className="block text-xs text-muted-foreground">
-                    {p.category} · {p.readMinutes} min read · /blog/{p.slug}
-                  </span>
-                </td>
-                <td>
-                  <Pill tone={p.status === "PUBLISHED" ? "green" : "amber"}>
-                    {postStatusName[p.status]}
-                  </Pill>
-                </td>
-                <td className="whitespace-nowrap tabular-nums">
-                  {p.publishedAt
-                    ? p.publishedAt.toLocaleDateString("en-GB", {
-                        dateStyle: "medium",
-                        timeZone: "Asia/Dhaka",
-                      })
-                    : "—"}
-                </td>
-                <td className="text-right whitespace-nowrap tabular-nums text-muted-foreground">
-                  {formatDateTime(p.updatedAt)}
-                </td>
+      <ListCard>
+        <ListToolbar>
+          <StatusTabs
+            base="/admin/posts"
+            statuses={POST_STATUSES}
+            names={postStatusName}
+            counts={counts}
+            current={status}
+            q={q}
+          />
+          <SearchBox
+            action="/admin/posts"
+            q={q}
+            status={status}
+            placeholder="Search title, category or tag"
+          />
+        </ListToolbar>
+        {rows.length === 0 ? (
+          <EmptyState
+            title={q ? `No articles match “${q}”` : "No articles yet"}
+            text={q ? undefined : "Write the first one with New article."}
+          />
+        ) : (
+          <TableFrame>
+            <thead>
+              <tr>
+                <th scope="col">Article</th>
+                <th scope="col">Status</th>
+                <th scope="col">Date shown</th>
+                <th scope="col" className="text-right">
+                  Last saved
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </TableFrame>
-      )}
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.id} className="relative">
+                  <td>
+                    <Link
+                      href={`/admin/posts/${p.id}`}
+                      className="font-medium after:absolute after:inset-0 hover:text-primary"
+                    >
+                      {p.title}
+                    </Link>
+                    <span className="block text-xs text-muted-foreground">
+                      {p.category} · {p.readMinutes} min read · /blog/{p.slug}
+                    </span>
+                  </td>
+                  <td>
+                    <Pill tone={p.status === "PUBLISHED" ? "green" : "amber"}>
+                      {postStatusName[p.status]}
+                    </Pill>
+                  </td>
+                  <td className="whitespace-nowrap tabular-nums">
+                    {p.publishedAt
+                      ? p.publishedAt.toLocaleDateString("en-GB", {
+                          dateStyle: "medium",
+                          timeZone: "Asia/Dhaka",
+                        })
+                      : "—"}
+                  </td>
+                  <td className="text-right whitespace-nowrap tabular-nums text-muted-foreground">
+                    {formatDateTime(p.updatedAt)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableFrame>
+        )}
+      </ListCard>
     </>
   );
 }

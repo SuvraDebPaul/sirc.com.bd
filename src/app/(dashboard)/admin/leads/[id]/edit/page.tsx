@@ -16,7 +16,7 @@ type Props = { params: Promise<{ id: string }> };
 export default function EditLeadPage(props: Props) {
   // Session and params are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <EditLeadView {...props} />
     </Suspense>
   );
@@ -30,7 +30,7 @@ async function EditLeadView({ params }: Props) {
   ]);
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         section="/admin/leads/x"
         back={{
@@ -38,6 +38,7 @@ async function EditLeadView({ params }: Props) {
           label: initial.reference ?? "Lead",
         }}
         title={`Edit ${initial.reference}`}
+        description={`From ${initial.company || initial.name}`}
       />
       <LeadForm initial={initial} options={options} />
     </div>

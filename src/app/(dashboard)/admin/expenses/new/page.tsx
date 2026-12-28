@@ -20,7 +20,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewExpensePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewExpenseView {...props} />
     </Suspense>
   );
@@ -33,7 +33,7 @@ async function NewExpenseView({ searchParams }: Props) {
   const initial = await expenseValues({ purchase, order });
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={
           purchase
@@ -43,7 +43,7 @@ async function NewExpenseView({ searchParams }: Props) {
               : { href: "/admin/expenses", label: "Expenses" }
         }
         title={purchase ? "Add an import cost" : "Record expense"}
-        description={initial.link ? `For ${initial.link.label}.` : undefined}
+        description={initial.link ? `For ${initial.link.label}` : undefined}
       />
       <ExpenseForm initial={initial} />
     </div>

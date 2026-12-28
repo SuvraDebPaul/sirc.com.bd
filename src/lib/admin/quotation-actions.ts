@@ -46,6 +46,8 @@ import { leadStatusName, quotationEditable } from "./labels";
 import { nextDocumentNumber } from "./numbering";
 import { type PoData, poNumberTaken, readPoForm } from "./po-input";
 import { productTextWhere } from "./product-search";
+import { linkRepairsToQuotation } from "./repairs";
+import { inTurn, refuse } from "./turns";
 
 export type QuotationSaveState = DocSaveState;
 
@@ -53,6 +55,7 @@ const idSchema = z.string().uuid();
 const saveSchema = docBaseSchema.extend({
   id: z.string().uuid().nullable(),
   quoteRequestId: z.string().uuid().nullable(),
+  repairIds: z.array(z.string().uuid()).max(20).default([]),
   reference: optionalText(80),
   quoteDate: dayField("Pick the quotation date"),
   validUntil: dayField("Pick the last valid day"),
@@ -60,6 +63,9 @@ const saveSchema = docBaseSchema.extend({
   warranty: optionalText(120),
   paymentTerms: optionalText(160),
 });
+
+/** A void invoice doesn't stand in the way of changing the quotation. */
+const liveInvoices = { where: { status: { not: "VOID" } } } as const;
 
 const newToken = () => randomBytes(18).toString("base64url");
 
@@ -247,7 +253,7 @@ export async function saveQuotation(
         status: true,
         total: true,
         orderId: true,
-        _count: { select: { invoices: true } },
+        _count: { select: { invoices: liveInvoices } },
       },
     });
     if (!current) return { error: "This quotation no longer exists." };
@@ -258,17 +264,25 @@ export async function saveQuotation(
       };
     // Changed to match their PO: what they accepted before no longer stands
     const reopened = current.status === "ACCEPTED";
-    await prisma.$transaction([
-      prisma.quotationItem.deleteMany({ where: { quotationId: v.id } }),
-      prisma.quotation.update({
-        where: { id: v.id },
-        data: {
-          ...data,
-          ...(reopened ? { status: "SENT", acceptedAt: null } : {}),
-          items: { create: items },
-        },
-      }),
-    ]);
+    const id = v.id;
+    const done = await inTurn(async (tx) => {
+      // Not if it was accepted, declined or ordered while this was being edited
+      const { count } = await tx.quotation.updateMany({
+        where: { id, status: current.status, orderId: null },
+        data: reopened ? { status: "SENT", acceptedAt: null } : data,
+      });
+      if (!count)
+        refuse(
+          "This quotation was just accepted, closed or ordered. Reload the page to see it.",
+        );
+      await tx.quotationItem.deleteMany({ where: { quotationId: id } });
+      await tx.quotation.update({
+        where: { id },
+        data: { ...data, items: { create: items } },
+      });
+      return {};
+    });
+    if ("refused" in done) return done.refused;
     await logActivity(
       "QUOTATION",
       v.id,
@@ -320,6 +334,7 @@ export async function saveQuotation(
         "quotation",
         `Quotation ${created.number} prepared`,
       );
+      await linkRepairsToQuotation(v.repairIds, created);
       if (quoteRequestId)
         await logActivity(
           "LEAD",
@@ -452,15 +467,21 @@ export async function setQuotationOutcome(
   if (!q) return { error: "This quotation no longer exists." };
   if (q.orderId) return { error: "This quotation is already an order." };
   if (q.status === outcome) return { ok: true };
+  if (q.status === "INVOICED")
+    return {
+      error: "This quotation has an invoice. Void or delete the invoice first.",
+    };
 
   const now = new Date();
-  await prisma.quotation.update({
-    where: { id },
+  const { count } = await prisma.quotation.updateMany({
+    where: { id, status: q.status, orderId: null },
     data:
       outcome === "ACCEPTED"
         ? { status: "ACCEPTED", acceptedAt: now, declinedAt: null }
         : { status: "DECLINED", declinedAt: now },
   });
+  if (!count)
+    return { error: "Someone else just changed this quotation. Reload it." };
   const word = outcome === "ACCEPTED" ? "accepted" : "declined";
   await logActivity(
     "QUOTATION",
@@ -595,9 +616,9 @@ export async function convertQuotationToOrder(
             },
           },
         });
-        // Only if nobody converted it in the meantime
+        // Only if nobody ordered or changed it in the meantime
         const { count } = await tx.quotation.updateMany({
-          where: { id: q.id, orderId: null },
+          where: { id: q.id, orderId: null, updatedAt: q.updatedAt },
           data: {
             orderId: created.id,
             status: q.status === "INVOICED" ? "INVOICED" : "ACCEPTED",
@@ -620,7 +641,10 @@ export async function convertQuotationToOrder(
       });
     } catch (e) {
       if ((e as Error).message === "already-converted")
-        return { error: "Someone else just turned this into an order." };
+        return {
+          error:
+            "Someone else just ordered or changed this quotation. Reload the page to see it.",
+        };
       if (!isUniqueClash(e)) throw e;
     }
   }
@@ -744,6 +768,15 @@ export async function duplicateQuotation(
         "created",
         `Copied from ${q.number}`,
       );
+      // The new version is the repair's price now, unless the old one was agreed
+      if (q.status === "SENT" || q.status === "DECLINED")
+        await prisma.repairJob.updateMany({
+          where: {
+            quotationId: q.id,
+            OR: [{ status: { not: "RETURNED" } }, { outcome: "REPAIRED" }],
+          },
+          data: { quotationId: copy.id },
+        });
       redirect(`/admin/quotations/${copy.id}/edit`);
     } catch (e) {
       if (!isUniqueClash(e)) throw e;

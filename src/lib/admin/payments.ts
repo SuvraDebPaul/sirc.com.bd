@@ -1,14 +1,18 @@
 // src/lib/admin/payments.ts
 // Reads for the Payments Received pages. Every function checks the session itself.
 import "server-only";
+import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
 import { normalisePhone } from "@/lib/forms/fields";
+import { invoiceDue } from "@/lib/invoices/terms";
 import type { PaymentFormValues } from "@/lib/payments/form";
 import { prisma } from "@/lib/prisma";
 import { dayOf, dhakaToday } from "@/lib/quotations/dates";
 import { getSalesSettings } from "@/lib/settings";
 import type { Prisma } from "../../../generated/prisma/client";
 import { unusedOf } from "../payments/unused";
+import { advanceFigure, customerAdvances } from "./credit-source";
+import { paymentDates, paymentTimes } from "./labels";
 import { activeMoneyAccounts } from "./money-accounts";
 import { peekDocumentCounter } from "./numbering";
 import { customerPoChoices, openInvoicesFor } from "./payment-actions";
@@ -16,10 +20,73 @@ import { PAGE_SIZE } from "./queries";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
+const openInvoices = {
+  where: { status: { in: ["SENT", "PARTIALLY_PAID"] } },
+} satisfies Prisma.Customer$invoicesArgs;
+
+/** The figures above the payments list. What they add up to is for admins only. */
+export async function getPaymentFigures() {
+  const staff = await requireStaff();
+  await io();
+  const admin = staff.role === "ADMIN";
+  const today = dhakaToday();
+  const [month, last, advances, open] = await Promise.all([
+    prisma.paymentReceived.findMany({
+      where: { date: paymentDates("month") },
+      select: { id: true, amount: true },
+    }),
+    prisma.paymentReceived.aggregate({
+      where: { date: paymentDates("last") },
+      _sum: { amount: true },
+      _count: true,
+    }),
+    customerAdvances(),
+    prisma.invoice.findMany({
+      ...openInvoices,
+      select: {
+        status: true,
+        dueDate: true,
+        total: true,
+        credited: true,
+        amountPaid: true,
+      },
+    }),
+  ]);
+  const free = new Set(advances.map((a) => a.id));
+  return {
+    staff,
+    month: {
+      count: month.length,
+      /** Null for staff. */
+      taka: admin ? month.reduce((n, p) => n + p.amount, 0) : null,
+    },
+    monthAdvances: month.filter((p) => free.has(p.id)).length,
+    last: {
+      count: last._count,
+      taka: admin ? (last._sum.amount ?? 0) : null,
+    },
+    advances: advanceFigure(advances, admin),
+    open: {
+      count: open.length,
+      taka: admin ? open.reduce((n, i) => n + invoiceDue(i), 0) : null,
+    },
+    overdue: open.filter((i) => dayOf(i.dueDate) < today).length,
+  };
+}
+
+/** Invoices this customer still has to pay: an advance can go on them. */
+export async function openInvoiceCount(customerId: string) {
+  await requireStaff();
+  return prisma.invoice.count({ where: { ...openInvoices.where, customerId } });
+}
+
 export async function listPayments(params: {
   q?: string;
   page?: string;
   mode?: string;
+  when?: string;
+  /** "advance": only those with money left. */
+  left?: string;
 }) {
   await requireStaff();
   const page = Math.max(
@@ -30,8 +97,14 @@ export async function listPayments(params: {
   const phone = term ? normalisePhone(term) : null;
   const mode = params.mode?.trim().slice(0, 40) || undefined;
   const byPo = { number: { contains: term, mode: "insensitive" as const } };
+  const when = paymentTimes.find((t) => t === params.when);
+  const left = params.left === "advance";
   const where: Prisma.PaymentReceivedWhereInput = {
     ...(mode ? { mode } : {}),
+    ...(when ? { date: paymentDates(when) } : {}),
+    ...(left
+      ? { id: { in: (await customerAdvances()).map((a) => a.id) } }
+      : {}),
     ...(term
       ? {
           OR: [
@@ -64,9 +137,7 @@ export async function listPayments(params: {
         }
       : {}),
   };
-  const today = dhakaToday();
-  const monthStart = new Date(`${today.slice(0, 8)}01T00:00:00Z`);
-  const [rows, total, modes, thisMonth, allTime] = await Promise.all([
+  const [rows, total, modes] = await Promise.all([
     prisma.paymentReceived.findMany({
       where,
       orderBy: [{ date: "desc" }, { number: "desc" }],
@@ -79,7 +150,16 @@ export async function listPayments(params: {
         amount: true,
         mode: true,
         reference: true,
-        customer: { select: { id: true, name: true, company: true } },
+        customer: {
+          select: {
+            id: true,
+            name: true,
+            company: true,
+            phone: true,
+            _count: { select: { invoices: openInvoices } },
+          },
+        },
+        po: { select: { number: true } },
         allocations: {
           select: { amount: true, invoice: { select: { number: true } } },
         },
@@ -92,38 +172,20 @@ export async function listPayments(params: {
       _count: true,
       orderBy: { mode: "asc" },
     }),
-    prisma.paymentReceived.aggregate({
-      where: { date: { gte: monthStart } },
-      _sum: { amount: true },
-      _count: true,
-    }),
-    prisma.paymentReceived.aggregate({ _sum: { amount: true } }),
-  ]);
-  const [appliedAll, refundedAll] = await Promise.all([
-    prisma.paymentAllocation.aggregate({ _sum: { amount: true } }),
-    prisma.refund.aggregate({
-      where: { kind: "CUSTOMER" },
-      _sum: { amountTaka: true },
-    }),
   ]);
   return {
     rows: rows.map(({ refunds, ...r }) => ({
       ...r,
       unused: unusedOf({ ...r, refunds }),
+      refunded: refunds.length > 0,
     })),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     mode,
+    when,
+    left,
     modes: modes.map((m) => ({ mode: m.mode, count: m._count })),
-    summary: {
-      thisMonth: thisMonth._sum.amount ?? 0,
-      thisMonthCount: thisMonth._count,
-      unused:
-        (allTime._sum.amount ?? 0) -
-        (appliedAll._sum.amount ?? 0) -
-        (refundedAll._sum.amountTaka ?? 0),
-    },
   };
 }
 

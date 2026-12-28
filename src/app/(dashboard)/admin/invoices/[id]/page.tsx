@@ -1,25 +1,14 @@
 // src/app/(dashboard)/admin/invoices/[id]/page.tsx
-// One invoice, Zoho style: what to do next, the document with a status ribbon, payments
-// applied, ways to send it, and its history.
-
-import {
-  AlarmClock,
-  ArrowRight,
-  Banknote,
-  FileMinus2,
-  History,
-  Link2,
-  PencilLine,
-  Send,
-  UserRound,
-  Wallet,
-} from "lucide-react";
+// One invoice: what's still owed, the document with a status ribbon, payments applied, ways
+// to send it, and its history.
+import { Banknote, FileMinus2, PencilLine, Phone, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CreditList } from "@/components/admin/credit-list";
 import { DealFlowPanel } from "@/components/admin/deal-flow";
+import { DocRow, DocRows } from "@/components/admin/doc-rows";
 import {
   InvoiceMore,
   InvoiceShareTools,
@@ -27,13 +16,17 @@ import {
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { poDetail } from "@/components/admin/po-panel";
 import { NoteForm } from "@/components/admin/record-forms";
-import { btn, primary, successNotice } from "@/components/admin/styles";
+import {
+  Facts,
+  heroButton,
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/record-hero";
+import { btn, card, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import { ReminderBox } from "@/components/admin/todo-forms";
 import {
-  DetailList,
   OriginWarning,
-  PageHeader,
   Panel,
   PdfButtons,
   StatusBadge,
@@ -41,11 +34,7 @@ import {
 import { VatPanel } from "@/components/admin/vat-panel";
 import { DocumentSheet } from "@/components/quotations/quotation-sheet";
 import { formatAgo, formatDateTime, whatsappTo } from "@/lib/admin/format";
-import {
-  invoiceState,
-  invoiceStatusName,
-  paymentTermName,
-} from "@/lib/admin/labels";
+import { invoiceState, invoiceStatusName } from "@/lib/admin/labels";
 import { getActivities } from "@/lib/admin/queries";
 import { reminderFor } from "@/lib/admin/todo";
 import { vatFormFor } from "@/lib/admin/vat";
@@ -57,7 +46,7 @@ import { invoiceUrl } from "@/lib/mail/alerts";
 import { mailConfigured } from "@/lib/mail/send";
 import { prisma } from "@/lib/prisma";
 import { dhakaToday, formatDay } from "@/lib/quotations/dates";
-import { cn } from "@/lib/utils";
+import { plural } from "@/lib/todo/todo";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -71,7 +60,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function InvoicePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <InvoiceView {...props} />
     </Suspense>
   );
@@ -129,146 +118,122 @@ async function InvoiceView({ params, searchParams }: Props) {
               ? { label: "Draft", tone: "gray" as const }
               : { label: "Sent", tone: "blue" as const };
 
-  const next =
-    state === "DRAFT"
-      ? {
-          title: "Send this invoice",
-          text: "It's a draft: send it by email or WhatsApp, or mark it as sent once you've handed it over.",
-          action: null,
-        }
-      : state === "OVERDUE"
-        ? {
-            title: `Payment is overdue by ${lateBy} ${lateBy === 1 ? "day" : "days"}`,
-            text: `${formatPrice(doc.balance)} was due on ${formatDay(doc.dueDate)}. Record the payment when it comes in, or send a reminder.`,
-            action: "pay",
-          }
-        : state === "SENT" || state === "PARTIALLY_PAID"
-          ? {
-              title: "Record the payment when it's received",
-              text: `${formatPrice(doc.balance)} due ${formatDay(doc.dueDate)}.`,
-              action: "pay",
-            }
-          : null;
+  const payable = open && doc.status !== "DRAFT";
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       {sp.saved ? <p className={successNotice}>Invoice saved.</p> : null}
       {sp.paid ? <p className={successNotice}>Payment recorded.</p> : null}
-      <PageHeader
+      <RecordHero
         back={{ href: "/admin/invoices", label: "Invoices" }}
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="font-mono">{doc.number}</span>
-            <StatusBadge
-              status={state}
-              label={
-                state === "OVERDUE"
-                  ? `Overdue by ${lateBy} ${lateBy === 1 ? "day" : "days"}`
-                  : creditedAll && state === "PAID"
-                    ? "Credited"
-                    : invoiceStatusName[state]
-              }
-            />
-          </span>
+        title={doc.to.company || doc.to.name}
+        badge={
+          <StatusBadge
+            status={state}
+            label={
+              state === "OVERDUE"
+                ? `Overdue by ${plural(lateBy, "day")}`
+                : creditedAll && state === "PAID"
+                  ? "Credited"
+                  : invoiceStatusName[state]
+            }
+          />
         }
-        description={`${doc.to.company || doc.to.name} · ${formatPrice(doc.total)} · due ${formatDay(doc.dueDate)}`}
+        description={[
+          doc.number,
+          doc.to.company && doc.to.name,
+          doc.orderNumber && `For ${doc.orderNumber}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <>
-            {open && doc.status !== "DRAFT" ? (
-              <Link href={payHref} className={primary}>
-                <Banknote className="size-4" aria-hidden="true" />
-                Record payment
-              </Link>
-            ) : null}
+            <a href={`tel:${doc.to.phone}`} className={heroButton}>
+              <Phone className="size-4" aria-hidden="true" />
+              Call
+            </a>
+            <PdfButtons
+              href={`/admin/invoices/${doc.id}/pdf`}
+              what="Invoice"
+              className={heroButton}
+            />
             {editable ? (
-              <Link href={`/admin/invoices/${doc.id}/edit`} className={btn}>
+              <Link
+                href={`/admin/invoices/${doc.id}/edit`}
+                className={heroButton}
+              >
                 <PencilLine className="size-4" aria-hidden="true" />
                 Edit
               </Link>
             ) : null}
-            <PdfButtons href={`/admin/invoices/${doc.id}/pdf`} />
+            {doc.status === "DRAFT" ? (
+              <a href="#send" className={heroPrimary}>
+                <Send className="size-4" aria-hidden="true" />
+                Send
+              </a>
+            ) : payable ? (
+              <Link href={payHref} className={heroPrimary}>
+                <Banknote className="size-4" aria-hidden="true" />
+                Record payment
+              </Link>
+            ) : null}
           </>
         }
+        facts={[
+          { label: "Balance due", value: formatPrice(doc.balance) },
+          { label: "Invoice total", value: formatPrice(doc.total) },
+          { label: "Invoice date", value: formatDay(doc.invoiceDate) },
+          { label: "Due date", value: formatDay(doc.dueDate) },
+        ]}
       />
 
-      <DealFlowPanel anchor={{ invoice: doc.id }} className="mb-6" />
+      <DealFlowPanel
+        anchor={{ invoice: doc.id }}
+        className="mb-5"
+        skip={[`/admin/invoices/${doc.id}`, payHref]}
+      />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          {next ? (
-            <div
-              className={cn(
-                "flex flex-wrap items-center gap-4 rounded-2xl border px-5 py-4",
-                state === "OVERDUE"
-                  ? "border-red-600/20 bg-red-50/70"
-                  : "border-primary/15 bg-primary/5",
-              )}
-            >
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                  What&apos;s next?
-                </p>
-                <p className="mt-0.5 font-semibold">{next.title}</p>
-                <p className="text-sm text-muted-foreground">{next.text}</p>
-              </div>
-              {next.action === "pay" ? (
-                <Link href={payHref} className={primary}>
-                  Record payment
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-              ) : null}
-            </div>
-          ) : null}
-
-          <DocumentSheet q={invoicePrintDoc(doc)} ribbon={ribbon} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-5">
+          <div className={card}>
+            <DocumentSheet
+              q={invoicePrintDoc(doc)}
+              ribbon={ribbon}
+              className="rounded-[inherit] border-0 shadow-none"
+            />
+          </div>
 
           <Panel
             title="Payments received"
-            icon={Wallet}
+            bodyClassName={doc.payments.length ? "p-2" : undefined}
             description={
               doc.payments.length
                 ? `${formatPrice(doc.amountPaid)} paid, ${formatPrice(doc.balance)} due.`
-                : "No payments yet."
-            }
-            actions={
-              open && doc.status !== "DRAFT" ? (
-                <Link href={payHref} className={btn}>
-                  <Banknote className="size-4" aria-hidden="true" />
-                  Record payment
-                </Link>
-              ) : undefined
+                : undefined
             }
           >
             {doc.payments.length ? (
-              <ul className="divide-y">
+              <DocRows>
                 {doc.payments.map((p) => (
-                  <li
+                  <DocRow
                     key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm"
+                    href={`/admin/payments/${p.id}`}
+                    title={p.number}
+                    note={[formatDay(p.date), p.mode, p.reference]
+                      .filter(Boolean)
+                      .join(" · ")}
                   >
-                    <div>
-                      <Link
-                        href={`/admin/payments/${p.id}`}
-                        className="font-mono text-[13px] font-semibold text-primary hover:underline"
-                      >
-                        {p.number}
-                      </Link>
-                      <span className="ml-2 text-muted-foreground">
-                        {formatDay(p.date)} · {p.mode}
-                        {p.reference ? ` · ${p.reference}` : ""}
-                      </span>
-                    </div>
-                    <span className="font-medium tabular-nums">
+                    <span className="font-semibold tabular-nums">
                       {formatPrice(p.amount)}
                     </span>
-                  </li>
+                  </DocRow>
                 ))}
-              </ul>
+              </DocRows>
             ) : (
               <p className="text-sm text-muted-foreground">
                 {doc.status === "DRAFT"
-                  ? "Send the invoice first; then record payments against it."
-                  : "Payments recorded against this invoice show here."}
+                  ? "Send the invoice first, then record payments against it."
+                  : "No payments yet."}
               </p>
             )}
           </Panel>
@@ -276,7 +241,6 @@ async function InvoiceView({ params, searchParams }: Props) {
           {doc.creditNotes.length ? (
             <Panel
               title="Credit notes"
-              icon={FileMinus2}
               description={`${formatPrice(doc.credited)} taken off this invoice.`}
             >
               <CreditList
@@ -290,21 +254,21 @@ async function InvoiceView({ params, searchParams }: Props) {
             </Panel>
           ) : null}
 
-          <Panel title="Notes and history" icon={History}>
+          <Panel title="Notes and history">
             <NoteForm subject="INVOICE" id={doc.id} />
-            <div className="mt-6 border-t pt-6">
+            <div className="mt-6 border-t border-border/60 pt-6">
               <Timeline entries={activities} />
             </div>
           </Panel>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-5">
           {doc.status !== "VOID" ? (
             <Panel
+              id="send"
               title={
                 doc.status === "DRAFT" ? "Send to the customer" : "Send again"
               }
-              icon={Send}
               description={
                 doc.status === "DRAFT"
                   ? "It's a draft: the customer hasn't seen it yet."
@@ -332,7 +296,7 @@ async function InvoiceView({ params, searchParams }: Props) {
           ) : null}
 
           {doc.status === "SENT" || doc.status === "PARTIALLY_PAID" ? (
-            <Panel title="Reminder" icon={AlarmClock}>
+            <Panel title="Reminder">
               <ReminderBox
                 kind="INVOICE"
                 id={doc.id}
@@ -346,8 +310,8 @@ async function InvoiceView({ params, searchParams }: Props) {
             <VatPanel form={vatForm} kind="INVOICE" id={doc.id} />
           ) : null}
 
-          <Panel title="Details" icon={UserRound}>
-            <DetailList
+          <Panel title="Details">
+            <Facts
               items={[
                 {
                   label: "Customer",
@@ -360,12 +324,14 @@ async function InvoiceView({ params, searchParams }: Props) {
                     </Link>
                   ),
                 },
+                { label: "Phone", value: doc.to.phone },
+                { label: "Email", value: doc.to.email },
                 {
                   label: "Quotation",
                   value: doc.quotation ? (
                     <Link
                       href={`/admin/quotations/${doc.quotation.id}`}
-                      className="font-mono text-[13px] hover:text-primary hover:underline"
+                      className="tabular-nums hover:text-primary hover:underline"
                     >
                       {doc.quotation.number}
                     </Link>
@@ -373,17 +339,17 @@ async function InvoiceView({ params, searchParams }: Props) {
                 },
                 poDetail(doc.po),
                 {
-                  label: "Order",
+                  label: "Sales order",
                   value: doc.order ? (
                     <Link
                       href={`/admin/orders/${doc.order.id}`}
-                      className="font-mono text-[13px] hover:text-primary hover:underline"
+                      className="tabular-nums hover:text-primary hover:underline"
                     >
                       {doc.order.number}
                     </Link>
                   ) : null,
                 },
-                { label: "Terms", value: paymentTermName(doc.termDays) },
+                { label: "Terms", value: doc.termName },
                 { label: "Salesperson", value: doc.signer?.name },
                 { label: "Prepared by", value: meta.createdBy?.name },
                 { label: "Created", value: formatDateTime(meta.createdAt) },
@@ -395,9 +361,8 @@ async function InvoiceView({ params, searchParams }: Props) {
                         href={link}
                         target="_blank"
                         rel="noopener"
-                        className="inline-flex items-center gap-1.5 break-all text-primary hover:underline"
+                        className="text-primary hover:underline"
                       >
-                        <Link2 className="size-4 shrink-0" aria-hidden="true" />
                         Open the customer's PDF
                       </a>
                     ),
@@ -407,7 +372,7 @@ async function InvoiceView({ params, searchParams }: Props) {
           </Panel>
 
           {canCredit ? (
-            <Panel title="Goods returned or price wrong?" icon={FileMinus2}>
+            <Panel title="Goods returned or price wrong?">
               <Link href={creditHref} className={btn}>
                 <FileMinus2 className="size-4" aria-hidden="true" />
                 Make a credit note

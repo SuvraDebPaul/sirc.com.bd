@@ -1,6 +1,5 @@
 // src/components/admin/vat-panel.tsx
 // The VAT form of an invoice (Mushak 6.3) or credit note (Mushak 6.7), or how to issue it.
-import { Landmark } from "lucide-react";
 import Link from "next/link";
 import { formatDateTime } from "@/lib/admin/format";
 import type { vatFormFor } from "@/lib/admin/vat";
@@ -18,11 +17,12 @@ export function VatPanel({
 }) {
   const name = kind === "INVOICE" ? "Mushak 6.3" : "Mushak 6.7";
   return (
-    <Panel title={`VAT form (${name})`} icon={Landmark}>
+    <Panel title={`VAT form (${name})`}>
       {form ? (
         <div className="space-y-3 text-sm">
           <p>
-            Number <span className="font-mono">{form.number}</span>
+            Number{" "}
+            <span className="font-semibold tabular-nums">{form.number}</span>
             <span className="block text-xs text-muted-foreground">
               Issued {formatDateTime(form.issuedAt)}
             </span>

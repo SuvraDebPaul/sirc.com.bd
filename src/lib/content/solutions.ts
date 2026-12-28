@@ -59,7 +59,7 @@ const toSummary = (
 
 /** Published solution areas in menu order. */
 export async function getPublishedSolutions(): Promise<SolutionSummary[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("solutions", "posts");
 
@@ -75,7 +75,7 @@ export async function getPublishedSolutions(): Promise<SolutionSummary[]> {
 export async function getPublishedSolution(
   slug: string,
 ): Promise<SolutionDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("solutions", `solution:${slug}`, "posts");
 

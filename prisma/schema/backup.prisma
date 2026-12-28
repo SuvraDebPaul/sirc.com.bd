@@ -1,0 +1,32 @@
+// prisma/schema/backup.prisma
+// Copies of the whole database, made every night and kept as private files (src/lib/backup).
+// This table and the sign-in sessions are the only ones left out of a copy.
+
+enum BackupStatus {
+  RUNNING
+  DONE
+  FAILED
+}
+
+model Backup {
+  id        String       @id @default(uuid(7))
+  /// By the nightly job rather than by someone.
+  automatic Boolean      @default(false)
+  /// The admin's name, for one made by hand.
+  madeBy    String?
+  status    BackupStatus @default(RUNNING)
+  /// Where the file is kept (Cloudinary public id).
+  file      String?
+  /// In bytes, compressed.
+  size      Int          @default(0)
+  /// Records in it.
+  records   Int          @default(0)
+  /// SHA-256 of the file.
+  checksum  String?
+  /// Why it failed.
+  problem   String?
+  createdAt DateTime     @default(now())
+
+  @@index([createdAt])
+  @@map("backups")
+}

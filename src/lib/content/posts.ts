@@ -62,7 +62,7 @@ const toSummary = (p: {
 
 /** Published posts, newest first (no bodies). */
 export async function getPublishedPosts(): Promise<PostSummary[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("posts");
 
@@ -77,7 +77,7 @@ export async function getPublishedPosts(): Promise<PostSummary[]> {
 export async function getPublishedPost(
   slug: string,
 ): Promise<PostDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("posts", `post:${slug}`);
 

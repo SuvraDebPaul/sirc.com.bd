@@ -21,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewInvoicePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewInvoiceView {...props} />
     </Suspense>
   );
@@ -48,7 +48,7 @@ async function NewInvoiceView({ searchParams }: Props) {
         : { href: "/admin/invoices", label: "Invoices" };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={back}
         title="New invoice"

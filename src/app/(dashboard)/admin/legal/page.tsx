@@ -33,18 +33,19 @@ async function LegalList() {
         <li key={p.slug}>
           <Link
             href={`/admin/legal/${p.slug}`}
-            className="group flex h-full flex-col rounded-2xl border bg-background p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
+            className="group flex h-full flex-col admin-card p-5 transition-colors hover:bg-[#fcfafa]"
           >
             <span className="flex items-start justify-between gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                <ScrollText className="size-5" aria-hidden="true" />
-              </span>
+              <ScrollText
+                className="size-5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
               {p.updatedAt ? (
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-600/20 ring-inset">
+                <span className="rounded-full bg-emerald-600/10 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
                   Published
                 </span>
               ) : (
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-600/20 ring-inset">
+                <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-800">
                   Not written yet
                 </span>
               )}
@@ -59,7 +60,7 @@ async function LegalList() {
             ) : (
               <span className="flex-1" />
             )}
-            <span className="mt-5 flex items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+            <span className="mt-5 flex items-center justify-between gap-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
               <span>
                 /{p.slug}
                 {p.updatedAt

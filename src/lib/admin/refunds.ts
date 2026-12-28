@@ -1,6 +1,7 @@
 // src/lib/admin/refunds.ts
 // Reads for the refund pages. Every function checks the session itself.
 import "server-only";
+import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
 import { unusedOf } from "@/lib/payments/unused";
 import { prisma } from "@/lib/prisma";
@@ -11,7 +12,7 @@ import { getSalesSettings } from "@/lib/settings";
 import type { Prisma } from "../../../generated/prisma/client";
 import type { PartyKind } from "../../../generated/prisma/enums";
 import { partyKinds } from "./credit-notes";
-import { advancesOf } from "./credit-source";
+import { advanceFigure, advancesOf, customerAdvances } from "./credit-source";
 import { activeMoneyAccounts } from "./money-accounts";
 import { peekDocumentCounter } from "./numbering";
 import { PAGE_SIZE } from "./queries";
@@ -19,6 +20,40 @@ import { PAGE_SIZE } from "./queries";
 const UUID = /^[0-9a-f-]{36}$/i;
 const nameOf = (c: { name: string; company: string | null }) =>
   c.company || c.name;
+
+/** The figures above the refunds list. What they add up to is for admins only. */
+export async function getRefundFigures() {
+  const staff = await requireStaff();
+  await io();
+  const admin = staff.role === "ADMIN";
+  const today = dhakaToday();
+  const [year, advances] = await Promise.all([
+    prisma.refund.findMany({
+      where: {
+        date: { gte: new Date(`${today.slice(0, 4)}-01-01T00:00:00Z`) },
+      },
+      select: { kind: true, date: true, amountTaka: true },
+    }),
+    customerAdvances(),
+  ]);
+  const figure = (kind: PartyKind) => {
+    const list = year.filter((r) => r.kind === kind);
+    return {
+      count: list.length,
+      /** Null for staff. */
+      taka: admin ? list.reduce((n, r) => n + r.amountTaka, 0) : null,
+    };
+  };
+  return {
+    staff,
+    customers: figure("CUSTOMER"),
+    suppliers: figure("SUPPLIER"),
+    thisMonth: year.filter(
+      (r) => dayOf(r.date).slice(0, 7) === today.slice(0, 7),
+    ).length,
+    advances: advanceFigure(advances, admin),
+  };
+}
 
 export async function listRefunds(params: {
   q?: string;
@@ -61,18 +96,32 @@ export async function listRefunds(params: {
         amount: true,
         mode: true,
         reference: true,
-        customer: { select: { name: true, company: true } },
-        supplier: { select: { name: true } },
+        customer: { select: { name: true, company: true, phone: true } },
+        supplier: { select: { name: true, phone: true } },
+        allocations: {
+          select: {
+            payment: { select: { number: true } },
+            supplierPayment: { select: { number: true } },
+          },
+        },
       },
     }),
     prisma.refund.count({ where }),
     prisma.refund.groupBy({ by: ["kind"], _count: true }),
   ]);
   return {
-    rows: rows.map(({ customer, supplier, ...r }) => ({
+    rows: rows.map(({ customer, supplier, allocations, ...r }) => ({
       ...r,
       amount: Number(r.amount),
       party: customer ? nameOf(customer) : (supplier?.name ?? ""),
+      /** The person, when the party is a company. */
+      contact: customer?.company ? customer.name : null,
+      phone: customer?.phone ?? supplier?.phone ?? null,
+      /** The payments it came out of. */
+      from: allocations.flatMap((a) => {
+        const p = a.payment ?? a.supplierPayment;
+        return p ? [p.number] : [];
+      }),
     })),
     total,
     page,
@@ -90,8 +139,10 @@ export async function getRefund(id: string) {
   const r = await prisma.refund.findUnique({
     where: { id },
     include: {
-      customer: { select: { id: true, name: true, company: true } },
-      supplier: { select: { id: true, name: true } },
+      customer: {
+        select: { id: true, name: true, company: true, phone: true },
+      },
+      supplier: { select: { id: true, name: true, phone: true } },
       account: { select: { name: true } },
       recordedBy: { select: { name: true } },
       allocations: {
@@ -106,8 +157,13 @@ export async function getRefund(id: string) {
   });
   if (!r) return null;
   const party = r.customer
-    ? { id: r.customer.id, name: nameOf(r.customer) }
-    : r.supplier;
+    ? {
+        id: r.customer.id,
+        name: nameOf(r.customer),
+        contact: r.customer.company ? r.customer.name : null,
+        phone: r.customer.phone,
+      }
+    : r.supplier && { ...r.supplier, contact: null };
   if (!party) return null;
   return {
     ...r,

@@ -100,12 +100,15 @@ export function DeliveryStatusTools({
   status,
   receiver,
   warnings = [],
+  certificates = 0,
 }: {
   id: string;
   number: string;
   status: "DRAFT" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
   /** What doesn't match the stock, asked about before the goods leave. */
   warnings?: string[];
+  /** Valid warranty certificates made for it. */
+  certificates?: number;
   /** Suggested "received by": the contact person. */
   receiver: string;
 }) {
@@ -171,6 +174,9 @@ export function DeliveryStatusTools({
                     Cancel <span className="font-mono">{number}</span>? It stays
                     on record with its number, and its items go back to “left to
                     deliver” on the order.
+                    {certificates
+                      ? " Its warranty certificates become void."
+                      : ""}
                   </>
                 ),
                 confirmLabel: "Cancel challan",

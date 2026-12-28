@@ -1,6 +1,8 @@
 // src/lib/admin/labels.ts
 // Names, colours and allowed moves for order and lead statuses in the back office.
 // Plain module (no server-only) so client forms can use the same lists.
+import { formatPrice } from "@/lib/catalog/format";
+import type { MoveKind } from "@/lib/money/moves";
 import type {
   ContactPreference,
   DeliveryStatus,
@@ -15,7 +17,7 @@ import type {
   QuotationStatus,
   StockStatus,
 } from "../../../generated/prisma/enums";
-import { isExpired } from "../quotations/dates";
+import { dhakaToday, isExpired } from "../quotations/dates";
 
 export const orderStatuses: OrderStatus[] = [
   "PENDING",
@@ -32,6 +34,16 @@ export const orderStatusName: Record<OrderStatus, string> = {
   SHIPPED: "Shipped",
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
+};
+
+/** How far an order is billed: a filter on the orders list. */
+export const orderBillings = ["none", "due", "paid"] as const;
+export type OrderBilling = (typeof orderBillings)[number];
+
+export const orderBillingName: Record<OrderBilling, string> = {
+  none: "Not invoiced",
+  due: "Payment due",
+  paid: "Paid",
 };
 
 /** Where an order can go next. Delivered is final; a cancelled order can be reopened. */
@@ -129,6 +141,31 @@ export const quotationStatusName: Record<QuotationState, string> = {
   EXPIRED: "Expired",
 };
 
+/** Where a quotation stands on the list; one turned into a sales order reads "Ordered". */
+export type QuotationStage = QuotationState | "ORDERED";
+
+export const quotationStages: QuotationStage[] = [
+  "DRAFT",
+  "SENT",
+  "EXPIRED",
+  "ACCEPTED",
+  "INVOICED",
+  "ORDERED",
+  "DECLINED",
+];
+
+export const quotationStage = (q: {
+  status: QuotationStatus;
+  validUntil: Date | string;
+  orderId: string | null;
+}): QuotationStage =>
+  q.orderId ? "ORDERED" : quotationState(q.status, q.validUntil);
+
+export const quotationStageName: Record<QuotationStage, string> = {
+  ...quotationStatusName,
+  ORDERED: "Ordered",
+};
+
 /* ------------------------------------------------------------- invoices */
 
 export const invoiceStatuses: InvoiceStatus[] = [
@@ -158,6 +195,74 @@ export const invoiceStatusName: Record<InvoiceState, string> = {
   VOID: "Void",
   OVERDUE: "Overdue",
 };
+
+/** Money falling due soon: a filter on the invoices list, in days from today. */
+export const invoiceDues = ["0", "7", "30"] as const;
+export type InvoiceDue = (typeof invoiceDues)[number];
+
+export const invoiceDueName: Record<InvoiceDue, string> = {
+  "0": "Due today",
+  "7": "Due in 7 days",
+  "30": "Due in 30 days",
+};
+
+/* ------------------------------------------------------------ customers */
+
+/** Where a customer stands: money first, then whether they've bought. */
+export function customerState(c: {
+  overdue: number;
+  due: number;
+  advance: number;
+  orderCount: number;
+}): { label: string; tone: Tone } {
+  if (c.overdue > 0)
+    return { label: `${formatPrice(c.overdue)} overdue`, tone: "red" };
+  if (c.due > 0) return { label: `${formatPrice(c.due)} to pay`, tone: "blue" };
+  if (c.advance > 0)
+    return { label: `${formatPrice(c.advance)} advance`, tone: "amber" };
+  if (!c.orderCount) return { label: "No order yet", tone: "gray" };
+  return {
+    label: c.orderCount > 1 ? "Repeat customer" : "Ordered once",
+    tone: "green",
+  };
+}
+
+/* ------------------------------------------------------------- payments */
+
+/** When a payment came in: a filter on the payments list. */
+export const paymentTimes = ["month", "last", "year"] as const;
+export type PaymentTime = (typeof paymentTimes)[number];
+
+export const paymentTimeName: Record<PaymentTime, string> = {
+  month: "This month",
+  last: "Last month",
+  year: "This year",
+};
+
+/** The dates it covers, as a database filter. */
+export function paymentDates(when: PaymentTime): { gte: Date; lt?: Date } {
+  const [y, m] = dhakaToday().split("-").map(Number);
+  if (when === "year") return { gte: new Date(Date.UTC(y, 0, 1)) };
+  const month = new Date(Date.UTC(y, m - 1, 1));
+  return when === "month"
+    ? { gte: month }
+    : { gte: new Date(Date.UTC(y, m - 2, 1)), lt: month };
+}
+
+/** What became of the money: still an advance, on invoices, or paid back. */
+export function paymentState(p: {
+  unused: number;
+  allocations: unknown[];
+  refunded: boolean;
+}): { label: string; tone: Tone } {
+  if (p.unused > 0)
+    return { label: `${formatPrice(p.unused)} advance`, tone: "amber" };
+  if (!p.refunded) return { label: "On invoices", tone: "green" };
+  return {
+    label: p.allocations.length ? "Used and refunded" : "Refunded",
+    tone: "gray",
+  };
+}
 
 /* ----------------------------------------------------------- deliveries */
 
@@ -198,21 +303,46 @@ export const purchaseIsPayable = (p: {
 }) =>
   p.status === "RECEIVED" || (p.status === "ORDERED" && Boolean(p.billNumber));
 
-/** Payment terms: days to pay, or -1 / -2 for the end of this / next month. */
-export const paymentTermOptions: [number, string][] = [
-  [0, "Due on receipt"],
-  [7, "Net 7"],
-  [15, "Net 15"],
-  [30, "Net 30"],
-  [45, "Net 45"],
-  [60, "Net 60"],
-  [90, "Net 90"],
-  [-1, "Due end of the month"],
-  [-2, "Due end of next month"],
+/** What an expense was for: a running cost, an import cost of a purchase, or one deal. */
+export const expenseKinds = ["business", "import", "deal"] as const;
+export type ExpenseKind = (typeof expenseKinds)[number];
+
+export const expenseKindName: Record<ExpenseKind, string> = {
+  business: "Running costs",
+  import: "Import costs",
+  deal: "Sales orders",
+};
+
+export const expenseState = (e: {
+  purchase: unknown;
+  order: unknown;
+}): { label: string; tone: Tone } =>
+  e.purchase
+    ? { label: "Import cost", tone: "violet" }
+    : e.order
+      ? { label: "Sales order cost", tone: "blue" }
+      : { label: "Running cost", tone: "gray" };
+
+/** Payment terms to pick from: days to pay, or -1 / -2 for the end of this / next month. */
+export type PaymentTerm = { days: number; label: string };
+
+/** Used until the list in Settings is changed. */
+export const defaultPaymentTerms: PaymentTerm[] = [
+  { days: 0, label: "Due on receipt" },
+  { days: 7, label: "Net 7" },
+  { days: 15, label: "Net 15" },
+  { days: 30, label: "Net 30" },
+  { days: 45, label: "Net 45" },
+  { days: 60, label: "Net 60" },
+  { days: 90, label: "Net 90" },
+  { days: -1, label: "Due end of the month" },
+  { days: -2, label: "Due end of next month" },
 ];
 
-export const paymentTermName = (days: number) =>
-  paymentTermOptions.find(([d]) => d === days)?.[1] ?? `Net ${days}`;
+/** As it prints: from the list in Settings, or "Net 10" for other numbers of days. */
+export const paymentTermName = (days: number, terms: PaymentTerm[]) =>
+  [...terms, ...defaultPaymentTerms].find((t) => t.days === days)?.label ??
+  `Net ${days}`;
 
 export const statusTone: Record<
   | OrderStatus
@@ -253,12 +383,26 @@ export const statusTone: Record<
 };
 
 export const toneClass: Record<Tone, string> = {
-  blue: "bg-sky-50 text-sky-700 ring-sky-600/20",
-  amber: "bg-amber-50 text-amber-800 ring-amber-600/25",
-  violet: "bg-violet-50 text-violet-700 ring-violet-600/20",
-  green: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
-  red: "bg-red-50 text-red-700 ring-red-600/20",
-  gray: "bg-muted text-muted-foreground ring-border",
+  blue: "bg-sky-600/10 text-sky-800",
+  amber: "bg-amber-500/15 text-amber-800",
+  violet: "bg-violet-600/10 text-violet-800",
+  green: "bg-emerald-600/10 text-emerald-800",
+  red: "bg-red-600/10 text-red-700",
+  gray: "bg-foreground/[0.06] text-muted-foreground",
+};
+
+/** The colour of a transfer or other money on its list. */
+export const moveTone: Record<MoveKind, Tone> = {
+  TRANSFER: "blue",
+  OWNER_IN: "green",
+  OWNER_OUT: "amber",
+  LOAN_IN: "violet",
+  LOAN_OUT: "violet",
+  TAX_PAID: "amber",
+  OTHER_IN: "green",
+  ASSET_BOUGHT: "amber",
+  ASSET_SOLD: "green",
+  ASSET_WORN: "gray",
 };
 
 /* -------------------------------------------------------------- products */
@@ -294,3 +438,14 @@ export const quotationEditable = (q: {
   !q.orderId &&
   !q._count.invoices &&
   (q.status === "DRAFT" || q.status === "SENT" || q.status === "ACCEPTED");
+
+/** An order is what a quotation is for, so "Ordered" is green here. */
+export const quotationStageTone: Record<QuotationStage, Tone> = {
+  DRAFT: statusTone.DRAFT,
+  SENT: statusTone.SENT,
+  EXPIRED: statusTone.EXPIRED,
+  ACCEPTED: statusTone.ACCEPTED,
+  INVOICED: statusTone.INVOICED,
+  DECLINED: statusTone.DECLINED,
+  ORDERED: "green",
+};

@@ -1,19 +1,145 @@
 // src/lib/admin/customers.ts
 // Reads for the customer pages. Every function checks the session itself.
 import "server-only";
+import { io } from "next/cache";
+import { cache } from "react";
 import { requireStaff } from "@/lib/auth/session";
 import { poSelect } from "@/lib/customer-po/po";
 import { normalisePhone } from "@/lib/forms/fields";
+import { invoiceDue } from "@/lib/invoices/terms";
 import { unusedOf } from "@/lib/payments/unused";
 import { prisma } from "@/lib/prisma";
+import { addDays, dayOf, dhakaToday } from "@/lib/quotations/dates";
 import type { Prisma } from "../../../generated/prisma/client";
-import { customerBalance } from "./billing";
-import { startOfTomorrowDhaka } from "./dhaka";
+import { customerAdvance } from "./billing";
+import { customerAdvances } from "./credit-source";
+import { dhakaDayStart, startOfTomorrowDhaka } from "./dhaka";
 import { PAGE_SIZE } from "./queries";
+import { repairLineSelect } from "./repairs";
 
 /** List filters: everyone, follow-ups due (today or overdue), follow-ups later on. */
 export const customerViews = ["due", "scheduled"] as const;
 export type CustomerView = (typeof customerViews)[number];
+
+/** What else the list can be narrowed to. */
+export const customerShows = ["owing", "advance", "new", "quiet"] as const;
+export type CustomerShow = (typeof customerShows)[number];
+
+export const customerShowName: Record<CustomerShow, string> = {
+  owing: "Owes money",
+  advance: "Has an advance",
+  new: "No order yet",
+  quiet: "Gone quiet",
+};
+
+/** A buyer who hasn't ordered or asked for anything this long has gone quiet. */
+export const QUIET_DAYS = 90;
+
+const realOrders = {
+  where: { status: { not: "CANCELLED" } },
+} satisfies Prisma.Customer$ordersArgs;
+
+const quiet = (): Prisma.CustomerWhereInput => ({
+  orders: { some: realOrders.where },
+  lastSeenAt: { lt: dhakaDayStart(addDays(dhakaToday(), -QUIET_DAYS)) },
+});
+
+const openInvoice = {
+  status: { in: ["SENT", "PARTIALLY_PAID"] },
+} satisfies Prisma.InvoiceWhereInput;
+
+/** Open invoices added up: what's to pay, and how much of it is past its date. */
+function owed(
+  invoices: {
+    status: Parameters<typeof invoiceDue>[0]["status"];
+    dueDate: Date;
+    total: number;
+    credited: number;
+    amountPaid: number;
+  }[],
+) {
+  const today = dhakaToday();
+  const late = invoices.filter((i) => dayOf(i.dueDate) < today);
+  const sum = (list: typeof invoices) =>
+    list.reduce((n, i) => n + invoiceDue(i), 0);
+  return {
+    due: sum(invoices),
+    overdue: sum(late),
+    overdueInvoices: late.length,
+  };
+}
+
+const owedSelect = {
+  status: true,
+  dueDate: true,
+  total: true,
+  credited: true,
+  amountPaid: true,
+} as const;
+
+/** Per customer, what they owe and what they have with us. Read once per page. */
+const customerMoney = cache(async () => {
+  const [invoices, payments] = await Promise.all([
+    prisma.invoice.findMany({
+      where: openInvoice,
+      select: { ...owedSelect, customerId: true },
+    }),
+    customerAdvances(),
+  ]);
+  const byCustomer = new Map<string, typeof invoices>();
+  for (const i of invoices) {
+    if (!i.customerId) continue;
+    byCustomer.set(i.customerId, [...(byCustomer.get(i.customerId) ?? []), i]);
+  }
+  const owing = new Map([...byCustomer].map(([id, list]) => [id, owed(list)]));
+  const advances = new Map<string, number>();
+  for (const p of payments)
+    advances.set(p.customerId, (advances.get(p.customerId) ?? 0) + p.left);
+  return { owing, advances };
+});
+
+/** The figures above the customers list. What they add up to is for admins only. */
+export async function getCustomerFigures() {
+  const staff = await requireStaff();
+  await io();
+  const today = dhakaToday();
+  const [all, fresh, ordered, due, late, silent, { owing }] = await Promise.all(
+    [
+      prisma.customer.count(),
+      prisma.customer.count({
+        where: { createdAt: { gte: dhakaDayStart(`${today.slice(0, 7)}-01`) } },
+      }),
+      prisma.customer.count({
+        where: { orders: { some: realOrders.where } },
+      }),
+      prisma.customer.count({
+        where: { followUpAt: { lt: startOfTomorrowDhaka() } },
+      }),
+      prisma.customer.count({
+        where: { followUpAt: { lt: dhakaDayStart(today) } },
+      }),
+      prisma.customer.count({ where: quiet() }),
+      customerMoney(),
+    ],
+  );
+  const debts = [...owing.values()].filter((o) => o.due > 0);
+  return {
+    staff,
+    all,
+    fresh,
+    ordered,
+    due,
+    late,
+    quiet: silent,
+    owing: {
+      count: debts.length,
+      /** Null for staff. */
+      taka:
+        staff.role === "ADMIN" ? debts.reduce((n, o) => n + o.due, 0) : null,
+    },
+    overdue: debts.filter((o) => o.overdue > 0).length,
+  };
+}
 
 /** Company, name, email, Company ID, mobile, or any contact person's name, email or mobile. */
 export function customerTextSearch(q: string): Prisma.CustomerWhereInput {
@@ -52,6 +178,7 @@ export function customerTextSearch(q: string): Prisma.CustomerWhereInput {
 
 export async function listCustomers(params: {
   view?: string;
+  show?: string;
   q?: string;
   page?: string;
 }) {
@@ -66,8 +193,25 @@ export async function listCustomers(params: {
     due: { followUpAt: { lt: tomorrow } },
     scheduled: { followUpAt: { gte: tomorrow } },
   };
+  const show = customerShows.find((s) => s === params.show);
+  const { owing, advances } = await customerMoney();
+  const byShow = (s: CustomerShow): Prisma.CustomerWhereInput => {
+    switch (s) {
+      case "owing":
+        return {
+          id: { in: [...owing].flatMap(([id, o]) => (o.due > 0 ? [id] : [])) },
+        };
+      case "advance":
+        return { id: { in: [...advances.keys()] } };
+      case "new":
+        return { orders: { none: realOrders.where } };
+      case "quiet":
+        return quiet();
+    }
+  };
   const where: Prisma.CustomerWhereInput = {
     ...(view ? byView[view] : {}),
+    ...(show ? byShow(show) : {}),
     ...(params.q?.trim() ? customerTextSearch(params.q) : {}),
   };
 
@@ -88,9 +232,25 @@ export async function listCustomers(params: {
         followUpAt: true,
         followUpNote: true,
         lastSeenAt: true,
-        _count: {
-          select: { orders: true, quoteRequests: true, quotations: true },
+        orders: {
+          ...realOrders,
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            items: { take: 2, select: { productName: true, quantity: true } },
+            _count: { select: { items: true } },
+          },
         },
+        quoteRequests: {
+          where: { items: { some: {} } },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: {
+            items: { take: 2, select: { productName: true, quantity: true } },
+            _count: { select: { items: true } },
+          },
+        },
+        _count: { select: { orders: realOrders, quotations: true } },
       },
     }),
     prisma.customer.count({ where }),
@@ -113,13 +273,36 @@ export async function listCustomers(params: {
   const spentBy = new Map(spent.map((s) => [s.customerId, s._sum.total ?? 0]));
 
   return {
-    rows: rows.map((r) => ({ ...r, spent: spentBy.get(r.id) ?? 0 })),
+    rows: rows.map(({ orders, quoteRequests, _count, ...r }) => {
+      const latest = orders[0] ?? quoteRequests[0];
+      const more = latest ? latest._count.items - latest.items.length : 0;
+      return {
+        ...r,
+        ...(owing.get(r.id) ?? { due: 0, overdue: 0, overdueInvoices: 0 }),
+        advance: advances.get(r.id) ?? 0,
+        spent: spentBy.get(r.id) ?? 0,
+        orderCount: _count.orders,
+        quotationCount: _count.quotations,
+        /** The day to get back to them, "YYYY-MM-DD". */
+        followUp: r.followUpAt ? dhakaToday(r.followUpAt) : null,
+        /** What they ordered last, or asked about when they never ordered. */
+        last: latest?.items.length
+          ? {
+              ordered: orders.length > 0,
+              what:
+                latest.items
+                  .map((i) => `${i.quantity} × ${i.productName}`)
+                  .join(", ") + (more > 0 ? ` and ${more} more` : ""),
+            }
+          : null,
+      };
+    }),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     view,
+    show,
     counts: { all, due, scheduled },
-    tomorrow,
   };
 }
 
@@ -191,10 +374,22 @@ export function poProgress(po: PoRow) {
 }
 
 export async function getCustomer(id: string) {
-  const me = await requireStaff();
+  const staff = await requireStaff();
   const customer = await prisma.customer.findUnique({
     where: { id },
     include: {
+      _count: {
+        select: {
+          orders: true,
+          quoteRequests: true,
+          quotations: true,
+          invoices: true,
+          deliveries: true,
+          payments: true,
+          warranties: true,
+          repairJobs: true,
+        },
+      },
       contacts: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -266,6 +461,22 @@ export async function getCustomer(id: string) {
           },
         },
       },
+      repairJobs: {
+        orderBy: [{ receivedOn: "desc" }, { number: "desc" }],
+        take: 25,
+        select: repairLineSelect,
+      },
+      warranties: {
+        orderBy: { createdAt: "desc" },
+        take: 25,
+        select: {
+          id: true,
+          number: true,
+          productName: true,
+          endDate: true,
+          voidedAt: true,
+        },
+      },
       quotations: {
         orderBy: { createdAt: "desc" },
         take: 25,
@@ -318,19 +529,28 @@ export async function getCustomer(id: string) {
     },
   });
   if (!customer) return null;
-  const [delivered, balance] = await Promise.all([
+  const [delivered, advance, open, orderCount] = await Promise.all([
     prisma.order.aggregate({
       where: { customerId: id, status: "DELIVERED" },
       _sum: { total: true },
       _count: true,
     }),
-    customerBalance(id),
+    customerAdvance(id),
+    prisma.invoice.findMany({
+      where: { ...openInvoice, customerId: id },
+      select: owedSelect,
+    }),
+    prisma.order.count({ where: { ...realOrders.where, customerId: id } }),
   ]);
   return {
     ...customer,
+    staff,
     purchaseOrders: customer.purchaseOrders.map(poProgress),
-    balance,
-    canDelete: me.role === "ADMIN",
+    ...owed(open),
+    advance,
+    /** Not the cancelled ones. */
+    orderCount,
+    canDelete: staff.role === "ADMIN",
     delivered: {
       total: delivered._sum.total ?? 0,
       count: delivered._count,

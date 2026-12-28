@@ -12,14 +12,7 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { startTransition, useActionState, useId, useState } from "react";
 import {
   type CustomerFormState,
   completeFollowUp,
@@ -30,12 +23,14 @@ import {
   updateCustomer,
 } from "@/lib/admin/customer-actions";
 import { formatPhone } from "@/lib/admin/format";
-import { paymentTermOptions } from "@/lib/admin/labels";
+import type { PaymentTerm } from "@/lib/admin/labels";
 import { type QuoteContact, salutations } from "@/lib/quotations/contacts";
 import { cn } from "@/lib/utils";
 import { DeleteDialog, Field } from "./content-form-parts";
 import { Dialog } from "./dialog";
+import { useFirstError } from "./form-layout";
 import { area, btn, input, primary } from "./styles";
+import { TermSelect } from "./term-select";
 
 export type CustomerDetails = {
   type: "BUSINESS" | "INDIVIDUAL";
@@ -54,15 +49,15 @@ export type CustomerDetails = {
   remarks: string | null;
 };
 
-/** Same choices as on invoices: days, or -1 / -2 for the end of this / next month. */
-const termOptions = paymentTermOptions;
-
 function DetailFields({
   values,
+  terms = [],
   errors,
   quick,
 }: {
   values?: CustomerDetails;
+  /** Payment terms to pick from (not in the quick dialog). */
+  terms?: PaymentTerm[];
   errors: Record<string, string>;
   /** The "Add customer" dialog: the basics only. */
   quick?: boolean;
@@ -71,6 +66,7 @@ function DetailFields({
   const id = (n: string) => `${uid}-${n}`;
   const [type, setType] = useState(values?.type ?? "BUSINESS");
   const business = type === "BUSINESS";
+  const [termDays, setTermDays] = useState(values?.paymentTermDays ?? 0);
   const text = (
     name: keyof CustomerDetails,
     label: string,
@@ -214,24 +210,14 @@ function DetailFields({
             error={errors.paymentTermDays}
             hint="Sets the due date on invoices."
           >
-            <select
+            <TermSelect
               id={id("paymentTermDays")}
               name="paymentTermDays"
-              defaultValue={String(values?.paymentTermDays ?? 0)}
-              className={input}
-            >
-              {termOptions.map(([d, label]) => (
-                <option key={d} value={d}>
-                  {label}
-                </option>
-              ))}
-              {values &&
-              !termOptions.some(([d]) => d === values.paymentTermDays) ? (
-                <option value={values.paymentTermDays}>
-                  Net {values.paymentTermDays}
-                </option>
-              ) : null}
-            </select>
+              terms={terms}
+              value={termDays}
+              onChange={setTermDays}
+              invalid={Boolean(errors.paymentTermDays)}
+            />
           </Field>
           <div className="sm:col-span-2">
             {box("remarks", "Remarks (internal)", 2000, "Never printed.")}
@@ -242,46 +228,88 @@ function DetailFields({
   );
 }
 
-export function CustomerDetailsForm({
-  id,
-  values,
-}: {
+export function EditCustomerButton(props: {
   id: string;
+  terms: PaymentTerm[];
   values: CustomerDetails;
 }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={btn}>
+        <Pencil className="size-3.5" aria-hidden="true" />
+        Edit
+      </button>
+      {open ? (
+        <EditCustomerDialog {...props} onClose={() => setOpen(false)} />
+      ) : null}
+    </>
+  );
+}
+
+function EditCustomerDialog({
+  id,
+  terms,
+  values,
+  onClose,
+}: {
+  id: string;
+  terms: PaymentTerm[];
+  values: CustomerDetails;
+  onClose: () => void;
+}) {
   const [state, action, pending] = useActionState<CustomerFormState, FormData>(
-    updateCustomer,
+    async (prev, data) => {
+      const res = await updateCustomer(prev, data);
+      if (res.ok) onClose();
+      return res;
+    },
     {},
   );
-  const [dirty, setDirty] = useState(false);
-  const [last, setLast] = useState(state);
-  if (state !== last) {
-    setLast(state);
-    if (state.ok) setDirty(false);
-  }
+  const form = useFirstError(state);
   return (
-    <form action={action} onChange={() => setDirty(true)} className="space-y-4">
-      <input type="hidden" name="id" value={id} />
-      <DetailFields values={values} errors={state.fieldErrors ?? {}} />
-      <div className="flex items-center justify-end gap-3">
+    <Dialog
+      title="Edit customer"
+      description="Printed on quotations and invoices. The mobile number links website orders and leads to this customer."
+      onClose={onClose}
+      className="w-[min(44rem,calc(100vw-2rem))]"
+    >
+      <form
+        ref={form}
+        // Not action={…}: that would empty the boxes when something needs fixing
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => action(data));
+        }}
+        className="space-y-5"
+      >
+        <input type="hidden" name="id" value={id} />
+        <DetailFields
+          values={values}
+          terms={terms}
+          errors={state.fieldErrors ?? {}}
+        />
         {state.error ? (
-          <p role="alert" className="mr-auto text-sm text-destructive">
+          <p role="alert" className="text-sm text-destructive">
             {state.error}
           </p>
-        ) : state.ok && !dirty ? (
-          <output className="mr-auto inline-flex items-center gap-1.5 text-sm text-emerald-700">
-            <Check className="size-4" aria-hidden="true" />
-            Saved
-          </output>
         ) : null}
-        <button type="submit" disabled={pending || !dirty} className={btn}>
-          {pending ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : null}
-          Save details
-        </button>
-      </div>
-    </form>
+        <div className="flex justify-end gap-3 border-t pt-4">
+          <button type="button" onClick={onClose} className={btn}>
+            Cancel
+          </button>
+          <button type="submit" disabled={pending} className={primary}>
+            {pending ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Check className="size-4" aria-hidden="true" />
+            )}
+            Save details
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -311,23 +339,23 @@ export function ContactPersons({
   return (
     <div className="space-y-3">
       {contacts.length ? (
-        <ul className="-my-2 divide-y">
+        <ul className="-mt-2.5 divide-y divide-border/60">
           {contacts.map((c) => (
-            <li key={c.id} className="flex items-start gap-3 py-2.5">
+            <li key={c.id} className="flex items-start gap-1 py-2.5">
               <div className="min-w-0 flex-1 text-sm">
-                <p className="font-medium">
+                <p className="font-semibold">
                   {[c.salutation, c.name].filter(Boolean).join(" ")}
                 </p>
                 {c.designation || c.department ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-[13px] text-muted-foreground">
                     {[c.designation, c.department].filter(Boolean).join(", ")}
                   </p>
                 ) : null}
-                <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs">
+                <p className="mt-0.5 flex flex-wrap gap-x-3 text-[13px]">
                   {c.phone ? (
                     <a
                       href={`tel:${c.phone}`}
-                      className="text-primary hover:underline"
+                      className="tabular-nums hover:text-primary hover:underline"
                     >
                       {formatPhone(c.phone)}
                     </a>
@@ -335,7 +363,7 @@ export function ContactPersons({
                   {c.email ? (
                     <a
                       href={`mailto:${c.email}`}
-                      className="break-all text-primary hover:underline"
+                      className="break-all hover:text-primary hover:underline"
                     >
                       {c.email}
                     </a>
@@ -567,17 +595,14 @@ export function FollowUpPanel({
       <div className="space-y-4">
         <div
           className={cn(
-            "flex items-start gap-3 rounded-xl border px-4 py-3",
+            "rounded-xl border px-4 py-3 text-sm",
             overdue
               ? "border-red-600/20 bg-red-50/70 text-red-900"
               : "border-amber-500/30 bg-amber-50/60 text-amber-900",
           )}
         >
-          <BellRing className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 text-sm">
-            <p className="font-semibold">{dueLabel}</p>
-            {note ? <p className="mt-0.5 whitespace-pre-wrap">{note}</p> : null}
-          </div>
+          <p className="font-semibold">{dueLabel}</p>
+          {note ? <p className="mt-0.5 whitespace-pre-wrap">{note}</p> : null}
         </div>
         <form action={done} className="space-y-2">
           <input type="hidden" name="id" value={id} />
@@ -588,7 +613,7 @@ export function FollowUpPanel({
             id={`${uid}-outcome`}
             name="outcome"
             maxLength={500}
-            placeholder="What happened? (optional, goes on the timeline)"
+            placeholder="What happened? (optional)"
             className={input}
           />
           {doneState.error ? (
@@ -622,7 +647,7 @@ export function FollowUpPanel({
   return (
     <form action={save} className="space-y-3">
       <input type="hidden" name="id" value={id} />
-      <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+      <div className="grid gap-3">
         <Field id={`${uid}-date`} label="Follow up on" error={errors.date}>
           <input
             id={`${uid}-date`}
@@ -678,7 +703,11 @@ export function NewCustomerButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={primary}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={cn(primary, "shrink-0")}
+      >
         <Plus className="size-4" aria-hidden="true" />
         Add customer
       </button>
@@ -692,20 +721,23 @@ function NewCustomerDialog({ onClose }: { onClose: () => void }) {
     createCustomer,
     {},
   );
-  const formRef = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state.fieldErrors)
-      formRef.current
-        ?.querySelector<HTMLElement>("[aria-invalid=true]")
-        ?.focus();
-  }, [state]);
+  const form = useFirstError(state);
   return (
     <Dialog
       title="Add customer"
       description="For someone who called or visited. If the number is already on file, you'll go to that customer instead."
       onClose={onClose}
     >
-      <form ref={formRef} action={action} className="space-y-5">
+      <form
+        ref={form}
+        // Not action={…}: that would empty the boxes when something needs fixing
+        onSubmit={(e) => {
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => action(data));
+        }}
+        className="space-y-5"
+      >
         <DetailFields errors={state.fieldErrors ?? {}} quick />
         {state.error ? (
           <p role="alert" className="text-sm text-destructive">

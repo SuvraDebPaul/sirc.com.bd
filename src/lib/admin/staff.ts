@@ -2,7 +2,7 @@
 // Back-office reads for staff accounts. Admin only, except the signed-in person's own account.
 import "server-only";
 import { io } from "next/cache";
-import { requireAdmin, requireStaff } from "@/lib/auth/session";
+import { listDevices, requireAdmin, requireStaff } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 
 /** Everything the profile editor shows (see components/admin/profile-forms). */
@@ -81,18 +81,29 @@ export type StaffMember = NonNullable<
 export async function getOwnAccount() {
   const me = await requireStaff({ passwordChange: true });
   await io();
-  const [otherSessions, profile] = await Promise.all([
-    prisma.staffSession.count({
-      where: { staffId: me.id, expiresAt: { gt: new Date() } },
-    }),
+  const [devices, profile] = await Promise.all([
+    listDevices(me.id),
     prisma.staff.findUniqueOrThrow({
       where: { id: me.id },
       select: { ...profileSelect, updatedAt: true },
     }),
   ]);
-  // The count includes this browser
-  return { me, profile, otherSessions: Math.max(0, otherSessions - 1) };
+  return { me, profile, devices };
 }
+
+/** What still has to be filled in for a complete signature on documents. */
+export const missingFromProfile = (s: {
+  name: string;
+  designation: string | null;
+  phone: string | null;
+  signatureUrl: string | null;
+}) =>
+  [
+    s.name.trim().split(/\s+/).length < 2 && "full name",
+    !s.designation && "designation",
+    !s.phone && "mobile number",
+    !s.signatureUrl && "signature",
+  ].filter((m): m is string => Boolean(m));
 
 /** "Chrome on Windows" from a user-agent string; good enough to recognise a device. */
 export function describeDevice(userAgent: string | null) {

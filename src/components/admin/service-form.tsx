@@ -131,7 +131,7 @@ export function ServiceForm({
     >
       {service ? <input type="hidden" name="id" value={service.id} /> : null}
 
-      <div className="min-w-0 space-y-5 rounded-2xl border bg-background p-5 shadow-xs sm:p-6">
+      <div className="min-w-0 space-y-5 admin-card p-5 sm:p-6">
         <Field id={id("title")} label="Name" error={errors.title}>
           <input
             id={id("title")}
@@ -288,7 +288,7 @@ export function ServiceForm({
           viewHref={service ? `/services/${service.slug}` : undefined}
         />
 
-        <section className="space-y-4 rounded-2xl border bg-background p-5 shadow-xs">
+        <section className="space-y-4 admin-card p-5">
           <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
             Links
           </h2>

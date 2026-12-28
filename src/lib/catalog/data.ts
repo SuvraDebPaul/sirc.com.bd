@@ -1,10 +1,14 @@
 // src/lib/catalog/data.ts
 // Every storefront read goes through these functions.
 //
-// Each one is `'use cache'` with cacheLife("max"): the result is computed once (at build,
-// or on the first visit for pages not prerendered) and then served from the cache, so a
-// visitor never touches Postgres. When products change, the admin calls
-// updateTag("catalog") (or a narrower tag) and only the affected pages re-render.
+// Each one is `'use cache: remote'` with cacheLife("max"): the result is computed once and
+// then kept in the host's shared cache, so a visitor never touches Postgres. Plain
+// `'use cache'` only lives in one server's memory: on Vercel, drawing a page that isn't
+// saved yet would read the catalogue from the database again. When products change, the
+// admin calls updateTag("catalog") (or a narrower tag) and only the affected pages re-render.
+//
+// The database plan has a monthly transfer limit, so reads stay small: to show a few
+// products out of many, rank slim rows first (rankSelect) and fetch only the chosen ones.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -56,6 +60,13 @@ type CardRow = {
   images: { url: string }[];
 };
 
+/**
+ * Photo links may hold signs like "™" (names copied from makers' sites). Written as %-codes:
+ * a preloaded photo's link travels in a page header, which only takes plain characters.
+ */
+export const webUrl = (url: string) =>
+  url.replace(/[^\x20-\x7e]+/g, (signs) => encodeURIComponent(signs));
+
 const toCard = (p: CardRow): ProductCard => ({
   slug: p.slug,
   name: p.name,
@@ -66,7 +77,7 @@ const toCard = (p: CardRow): ProductCard => ({
   price: p.price,
   compareAtPrice: p.compareAtPrice,
   stockStatus: p.stockStatus,
-  image: p.images[0]?.url ?? null,
+  image: p.images[0] ? webUrl(p.images[0].url) : null,
 });
 
 const stockRank: Record<StockStatus, number> = {
@@ -75,20 +86,63 @@ const stockRank: Record<StockStatus, number> = {
   OUT_OF_STOCK: 2,
 };
 
+/** Just enough to put products in order without loading what a card shows. */
+const rankSelect = {
+  id: true,
+  name: true,
+  priceMode: true,
+  stockStatus: true,
+  isFeatured: true,
+  categoryId: true,
+  brandId: true,
+} as const;
+
+type Ranked = Pick<
+  CardRow,
+  "name" | "priceMode" | "stockStatus" | "isFeatured"
+>;
+type RankRow = Ranked & {
+  id: string;
+  categoryId: string;
+  brandId: string | null;
+};
+
 /** Default "Recommended" order: featured, then in stock, then priced, then A–Z. */
-const recommended = (a: CardRow, b: CardRow) =>
+const recommended = (a: Ranked, b: Ranked) =>
   Number(b.isFeatured) - Number(a.isFeatured) ||
   stockRank[a.stockStatus] - stockRank[b.stockStatus] ||
   Number(b.priceMode === "FIXED") - Number(a.priceMode === "FIXED") ||
   a.name.localeCompare(b.name);
 
-const listCards = async (where: object, take?: number) => {
+const listCards = async (where: object) => {
   const rows = (await prisma.product.findMany({
     where: { ...ACTIVE, ...where },
     select: cardSelect,
   })) as CardRow[];
-  const sorted = rows.sort(recommended).map(toCard);
-  return take ? sorted.slice(0, take) : sorted;
+  return rows.sort(recommended).map(toCard);
+};
+
+/** Slim rows in the recommended order. */
+const rankRows = async (where: object): Promise<RankRow[]> => {
+  const rows: RankRow[] = await prisma.product.findMany({
+    where: { ...ACTIVE, ...where },
+    select: rankSelect,
+  });
+  return rows.sort(recommended);
+};
+
+/** Cards for the chosen products, in the order given. */
+const cardsFor = async (chosen: RankRow[]): Promise<ProductCard[]> => {
+  if (!chosen.length) return [];
+  const rows = (await prisma.product.findMany({
+    where: { id: { in: chosen.map((p) => p.id) } },
+    select: { ...cardSelect, id: true },
+  })) as (CardRow & { id: string })[];
+  const byId = new Map(rows.map((p) => [p.id, p]));
+  return chosen.flatMap((c) => {
+    const row = byId.get(c.id);
+    return row ? [toCard(row)] : [];
+  });
 };
 
 /** Specs are stored as JSON; keep only well-formed {label, value} rows. */
@@ -154,25 +208,52 @@ export async function getTilePhotos(): Promise<{
   category: Record<string, string>;
   brand: Record<string, string>;
 }> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog");
 
-  const rows = (await prisma.product.findMany({
-    where: { ...ACTIVE, images: { some: {} } },
-    select: { ...cardSelect, categoryId: true, brandId: true },
-  })) as (CardRow & { categoryId: string; brandId: string | null })[];
-  const category: Record<string, string> = {};
-  const brand: Record<string, string> = {};
+  const [rows, categories] = await Promise.all([
+    rankRows({ images: { some: {} } }),
+    prisma.category.findMany({ select: { id: true, name: true } }),
+  ]);
+  const nameOf = new Map(categories.map((c) => [c.id, c.name]));
+
+  // The best-fitting product for each category and brand (rows are in recommended order
+  // and the sort keeps it for equal fits)
+  const forCategory = new Map<string, string>();
+  const forBrand = new Map<string, string>();
   const ranked = rows
-    .map((p) => ({ p, fit: standsFor(p.name, p.category.name) }))
-    .sort((a, b) => b.fit - a.fit || recommended(a.p, b.p));
+    .map((p) => ({
+      p,
+      fit: standsFor(p.name, nameOf.get(p.categoryId) ?? ""),
+    }))
+    .sort((a, b) => b.fit - a.fit);
   for (const { p } of ranked) {
-    const url = p.images[0]?.url;
-    if (!url) continue;
-    category[p.categoryId] ??= url;
-    if (p.brandId) brand[p.brandId] ??= url;
+    if (!forCategory.has(p.categoryId)) forCategory.set(p.categoryId, p.id);
+    if (p.brandId && !forBrand.has(p.brandId)) forBrand.set(p.brandId, p.id);
   }
+
+  // Then only those products' photos
+  const photos = await prisma.productImage.findMany({
+    where: {
+      productId: { in: [...forCategory.values(), ...forBrand.values()] },
+    },
+    select: { productId: true, url: true },
+    orderBy: { sortOrder: "asc" },
+  });
+  const photoOf = new Map<string, string>();
+  for (const { productId, url } of photos)
+    if (!photoOf.has(productId)) photoOf.set(productId, webUrl(url));
+
+  const urls = (chosen: Map<string, string>) =>
+    Object.fromEntries(
+      [...chosen].flatMap(([key, id]) => {
+        const url = photoOf.get(id);
+        return url ? [[key, url]] : [];
+      }),
+    );
+  const category: Record<string, string> = urls(forCategory);
+  const brand: Record<string, string> = urls(forBrand);
   return { category, brand };
 }
 
@@ -180,7 +261,7 @@ export async function getTilePhotos(): Promise<{
 
 /** Top-level categories with their sub-categories and live product counts. */
 export async function getCategoryTree(): Promise<CategoryNode[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "categories");
 
@@ -260,7 +341,7 @@ export async function getCategoryProducts(
   slug: string,
   subSlug?: string,
 ): Promise<ProductCard[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", `category:${slug}`);
 
@@ -273,7 +354,7 @@ export async function getCategoryProducts(
 /* ---------------------------------------------------------------- brands */
 
 export async function getBrands(): Promise<BrandSummary[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "brands");
 
@@ -308,7 +389,7 @@ export async function getBrand(slug: string) {
 }
 
 export async function getBrandProducts(slug: string): Promise<ProductCard[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", `brand:${slug}`);
 
@@ -318,7 +399,7 @@ export async function getBrandProducts(slug: string): Promise<ProductCard[]> {
 /* -------------------------------------------------------------- products */
 
 export async function getProduct(slug: string): Promise<ProductDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", `product:${slug}`);
 
@@ -367,11 +448,36 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
     documents: toDocuments(p.documents),
     warrantyMonths: p.warrantyMonths,
     countryOfOrigin: p.countryOfOrigin,
-    images: p.images.map((img) => ({ url: img.url, alt: img.alt ?? p.name })),
+    images: p.images.map((img) => ({
+      url: webUrl(img.url),
+      alt: img.alt ?? p.name,
+    })),
     trail: parent
       ? [parent, { name: p.category.name, slug: p.category.slug }]
       : [{ name: p.category.name, slug: p.category.slug }],
   };
+}
+
+/** Everything filed directly in one category; shared by all of its product pages. */
+async function getShelf(slug: string, topSlug: string): Promise<ProductCard[]> {
+  "use cache: remote";
+  cacheLife("max");
+  cacheTag("catalog", `category:${topSlug}`);
+
+  return listCards({ category: { slug } });
+}
+
+/** The first few products of a top category's sub-categories. */
+async function getTopPicks(
+  topSlug: string,
+  take: number,
+): Promise<ProductCard[]> {
+  "use cache: remote";
+  cacheLife("max");
+  cacheTag("catalog", `category:${topSlug}`);
+
+  const rows = await rankRows({ category: { parent: { slug: topSlug } } });
+  return cardsFor(rows.slice(0, take));
 }
 
 /** Same sub-category first (same brand preferred), topped up from the parent category. */
@@ -379,15 +485,12 @@ export async function getRelatedProducts(
   product: Pick<ProductCard, "slug" | "category" | "topSlug" | "brand">,
   take = 4,
 ): Promise<ProductCard[]> {
-  "use cache";
-  cacheLife("max");
-  cacheTag("catalog", `category:${product.topSlug}`);
+  const others = (list: ProductCard[]) =>
+    list.filter((p) => p.slug !== product.slug);
 
-  const notSelf = { NOT: { slug: product.slug } };
-  const sameSub = await listCards({
-    ...notSelf,
-    category: { slug: product.category.slug },
-  });
+  const sameSub = others(
+    await getShelf(product.category.slug, product.topSlug),
+  );
   const brand = product.brand?.slug;
   sameSub.sort(
     (a, b) => Number(b.brand?.slug === brand) - Number(a.brand?.slug === brand),
@@ -395,12 +498,29 @@ export async function getRelatedProducts(
   if (sameSub.length >= take || product.topSlug === product.category.slug) {
     return sameSub.slice(0, take);
   }
-  const more = await listCards(
-    { ...notSelf, category: { parent: { slug: product.topSlug } } },
+  // One extra, in case the product itself is among them
+  const more = others(await getTopPicks(product.topSlug, take * 2 + 1)).slice(
+    0,
     take * 2,
   );
   const seen = new Set(sameSub.map((p) => p.slug));
   return [...sameSub, ...more.filter((p) => !seen.has(p.slug))].slice(0, take);
+}
+
+/** The first product with a photo in each sub-category (or in the category itself). */
+async function getShowcase(slug: string): Promise<ProductCard[]> {
+  "use cache: remote";
+  cacheLife("max");
+  cacheTag("catalog");
+
+  const rows = await rankRows({
+    OR: [{ category: { slug } }, { category: { parent: { slug } } }],
+    images: { some: {} },
+  });
+  const seen = new Set<string>();
+  return cardsFor(
+    rows.filter((p) => !seen.has(p.categoryId) && seen.add(p.categoryId)),
+  );
 }
 
 /**
@@ -412,27 +532,19 @@ export async function getInstrumentsFor(
   categories: string[],
   take = 4,
 ): Promise<ProductCard[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog");
 
-  const photo = { images: { some: {} } };
   const named = linked.length
-    ? await listCards({ slug: { in: linked }, ...photo })
+    ? await listCards({ slug: { in: linked }, images: { some: {} } })
     : [];
   const picked = linked
     .flatMap((slug) => named.find((p) => p.slug === slug) ?? [])
     .slice(0, take);
   if (picked.length === take || !categories.length) return picked;
 
-  const lists = await Promise.all(
-    categories.map((slug) =>
-      listCards({
-        OR: [{ category: { slug } }, { category: { parent: { slug } } }],
-        ...photo,
-      }),
-    ),
-  );
+  const lists = await Promise.all(categories.map(getShowcase));
   const usedCategories = new Set(picked.map((p) => p.category.slug));
   let added = true;
   while (added && picked.length < take) {
@@ -454,39 +566,47 @@ export async function getCategoryPicks(
   sub: string,
   take = 3,
 ): Promise<ProductCard[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", `category:${top}`);
 
-  const list = (
-    await listCards({
+  const [rows, category] = await Promise.all([
+    rankRows({
       category: { slug: sub, parent: { slug: top } },
       images: { some: {} },
-    })
-  )
-    .map((p) => ({ p, fit: standsFor(p.name, p.category.name) }))
+    }),
+    prisma.category.findUnique({
+      where: { slug: sub },
+      select: { name: true },
+    }),
+  ]);
+  const list = rows
+    .map((p) => ({ p, fit: standsFor(p.name, category?.name ?? "") }))
     // Stable: the recommended order stays within the same fit
     .sort((a, b) => b.fit - a.fit)
     .map((x) => x.p);
   const brands = new Set<string>();
   const first = list.filter((p) => {
-    const brand = p.brand?.slug ?? "";
+    const brand = p.brandId ?? "";
     return !brands.has(brand) && brands.add(brand);
   });
-  return [...first, ...list.filter((p) => !first.includes(p))].slice(0, take);
+  return cardsFor(
+    [...first, ...list.filter((p) => !first.includes(p))].slice(0, take),
+  );
 }
 
 /** Priced, in-stock instruments for the "Ready to ship" shelf. */
 export async function getReadyToShip(take = 8): Promise<ProductCard[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "featured");
 
-  return listCards({ priceMode: "FIXED", stockStatus: "IN_STOCK" }, take);
+  const rows = await rankRows({ priceMode: "FIXED", stockStatus: "IN_STOCK" });
+  return cardsFor(rows.slice(0, take));
 }
 
 export async function getCatalogStats() {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "stats");
 
@@ -505,7 +625,7 @@ export async function getCatalogStats() {
  * then cached (ISR), which keeps the build short and Neon usage low.
  */
 export async function getPrerenderProductSlugs(limit = 60) {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "stats");
 

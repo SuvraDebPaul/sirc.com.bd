@@ -75,13 +75,13 @@ export function InvoiceShareTools({
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           disabled={Boolean(emailHint)}
           title={emailHint ?? undefined}
           onClick={() => setEmailOpen(true)}
-          className={cn(primary, "w-full")}
+          className={cn(primary, "col-span-2")}
         >
           <Mail className="size-4" aria-hidden="true" />
           Email with PDF
@@ -91,12 +91,12 @@ export function InvoiceShareTools({
           target="_blank"
           rel="noopener noreferrer"
           onClick={markSent}
-          className={cn(btn, "h-10 w-full")}
+          className={cn(btn, "col-span-2 h-10")}
         >
           <WhatsAppIcon className="size-4" aria-hidden="true" />
           Send on WhatsApp
         </a>
-        <a href={pdfHref} className={cn(btn, "h-10 w-full")}>
+        <a href={pdfHref} className={cn(btn, "h-10 px-2 whitespace-nowrap")}>
           <Download className="size-4" aria-hidden="true" />
           Download PDF
         </a>
@@ -107,14 +107,14 @@ export function InvoiceShareTools({
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
           }}
-          className={cn(btn, "h-10 w-full")}
+          className={cn(btn, "h-10 px-2 whitespace-nowrap")}
         >
           {copied ? (
             <Check className="size-4 text-emerald-600" aria-hidden="true" />
           ) : (
             <Link2 className="size-4" aria-hidden="true" />
           )}
-          {copied ? "Link copied" : "Copy PDF link"}
+          {copied ? "Copied" : "Copy link"}
         </button>
       </div>
       {emailHint ? (
@@ -129,7 +129,7 @@ export function InvoiceShareTools({
             type="button"
             disabled={pending}
             onClick={markSent}
-            className={btn}
+            className={cn(btn, "shrink-0")}
           >
             {pending ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />

@@ -19,7 +19,7 @@ type Props = {
 
 export default function ServicesAdminPage(props: Props) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         section="/admin/services"
         title="Services"
@@ -31,7 +31,7 @@ export default function ServicesAdminPage(props: Props) {
           </Link>
         }
       />
-      <Suspense fallback={<AdminPageSkeleton />}>
+      <Suspense fallback={<AdminPageSkeleton list />}>
         <ServicesView {...props} />
       </Suspense>
     </div>

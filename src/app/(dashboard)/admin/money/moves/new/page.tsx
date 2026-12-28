@@ -19,7 +19,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewMoneyMovePage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewMoneyMoveView {...props} />
     </Suspense>
   );
@@ -33,7 +33,7 @@ async function NewMoneyMoveView({ searchParams }: Props) {
   });
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: "/admin/money", label: "Money accounts" }}
         title="Record money"

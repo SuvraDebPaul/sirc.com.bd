@@ -4,21 +4,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import {
+  FigureBox,
+  FigureRow,
+  SplitCard,
+} from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
+  colours,
   DayPicker,
-  Figures,
-  Heading,
   money,
   Notice,
   ReportFrame,
+  SumRow,
 } from "@/components/admin/report-parts";
-import { card } from "@/components/admin/styles";
+import { Panel } from "@/components/admin/ui";
 import { balanceSheetAt, NO_ACCOUNT } from "@/lib/admin/money";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatDay } from "@/lib/quotations/dates";
 import { readDay, readPeriod } from "@/lib/reports/period";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Balance sheet" };
 
@@ -42,7 +46,7 @@ const links: Record<string, string> = {
 export default function BalanceSheetPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
       <BalanceSheetView {...props} />
     </Suspense>
   );
@@ -61,6 +65,14 @@ async function BalanceSheetView({ searchParams }: Props) {
   const now = b.day === on.today;
   const early = b.day !== on.day;
   const href = (key: string) => (now ? links[key] : undefined);
+  const inAccounts = [
+    ...b.accounts,
+    ...(b.unplaced?.net
+      ? [{ name: "No account chosen", balance: b.unplaced.net }]
+      : []),
+  ]
+    .map((a) => `${a.name} ${money(a.balance)}`)
+    .join(" · ");
 
   return (
     <ReportFrame
@@ -68,10 +80,11 @@ async function BalanceSheetView({ searchParams }: Props) {
       title="Balance sheet"
       description={`At the end of ${formatDay(b.day)}`}
       period={period}
-      dated={false}
+      picker={
+        <DayPicker here="/admin/reports/balance" on={{ ...on, day: b.day }} />
+      }
       download={{ on: b.day }}
     >
-      <DayPicker here="/admin/reports/balance" on={{ ...on, day: b.day }} />
       {early ? (
         <Notice>
           The books start on {formatDay(b.day)}, so this is the earliest day
@@ -83,13 +96,7 @@ async function BalanceSheetView({ searchParams }: Props) {
           <span className="font-semibold">
             No opening balances yet, so this isn&apos;t complete.
           </span>{" "}
-          <Link
-            href="/admin/money/start"
-            className="font-semibold underline underline-offset-2"
-          >
-            Enter them
-          </Link>{" "}
-          first.
+          <Link href="/admin/money/start">Enter them</Link> first.
         </Notice>
       )}
       {b.uncosted || b.unknown || b.unplaced ? (
@@ -102,35 +109,20 @@ async function BalanceSheetView({ searchParams }: Props) {
                 {b.uncosted === 1 ? "has" : "have"} no known cost, so{" "}
                 {b.uncosted === 1 ? "it counts" : "they count"} as ৳0. Record
                 the purchase, or{" "}
-                <Link
-                  href="/admin/stock"
-                  className="font-semibold underline underline-offset-2"
-                >
-                  count the stock
-                </Link>{" "}
-                with its cost.
+                <Link href="/admin/stock">count the stock</Link> with its cost.
               </li>
             ) : null}
             {b.unknown ? (
               <li>
                 {b.unknown} invoice{b.unknown === 1 ? " has" : "s have"} items
                 with no known cost: see the{" "}
-                <Link
-                  href="/admin/reports/profit"
-                  className="font-semibold underline underline-offset-2"
-                >
-                  profit report
-                </Link>
-                .
+                <Link href="/admin/reports/profit">profit report</Link>.
               </li>
             ) : null}
             {b.unplaced ? (
               <li>
                 Some money has{" "}
-                <Link
-                  href={`/admin/money/${NO_ACCOUNT}`}
-                  className="font-semibold underline underline-offset-2"
-                >
+                <Link href={`/admin/money/${NO_ACCOUNT}`}>
                   no account chosen
                 </Link>
                 . It&apos;s counted here all the same.
@@ -140,220 +132,146 @@ async function BalanceSheetView({ searchParams }: Props) {
         </Notice>
       ) : null}
 
-      <Figures
-        label="Balance sheet"
-        items={[
-          { label: "The business has", value: money(b.haveTotal) },
-          { label: "It owes", value: money(b.oweTotal) },
-          {
-            label: "Yours",
-            value: money(b.worth),
-            note: "What's left once everything is paid",
-            tone: b.worth < 0 ? "bad" : undefined,
-          },
-        ]}
-      />
-
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <Side
-          title="What the business has"
-          total={b.haveTotal}
-          empty="Nothing recorded."
+      <FigureRow>
+        <SplitCard
+          label="Yours"
+          count={b.haveTotal}
+          figure={money(b.worth)}
+          what="once everything is paid"
+          parts={
+            b.worth > 0 && b.oweTotal > 0
+              ? [
+                  {
+                    n: b.oweTotal,
+                    show: money(b.oweTotal),
+                    text: "owed to others",
+                    colour: "bg-white/40",
+                  },
+                  {
+                    n: b.worth,
+                    show: money(b.worth),
+                    text: "yours",
+                    colour: colours.profit,
+                  },
+                ]
+              : []
+          }
+        />
+        <FigureBox label="The business has" value={money(b.haveTotal)}>
+          Money, goods and what it&apos;s owed
+        </FigureBox>
+        <FigureBox
+          label="It owes"
+          value={money(b.oweTotal)}
+          empty={!b.oweTotal}
         >
-          {b.have.map((l) => (
-            <div key={l.key}>
-              <Line
+          Suppliers, tax, loans and advances
+        </FigureBox>
+        <FigureBox
+          label={b.profit < 0 ? "Loss" : "Profit"}
+          value={money(b.profit)}
+        >
+          {b.start ? `Since ${formatDay(b.start)}` : "Since the first record"}
+        </FigureBox>
+      </FigureRow>
+
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <Panel title="What the business has" bodyClassName="@container p-2">
+          <dl>
+            {b.have.length ? null : (
+              <p className="px-3 py-2.5 text-sm text-muted-foreground">
+                Nothing recorded.
+              </p>
+            )}
+            {b.have.map((l) => (
+              <div key={l.key}>
+                <SumRow
+                  label={l.label}
+                  note={l.key === "money" ? inAccounts : l.note}
+                  amount={l.amount}
+                  href={href(l.key)}
+                  share={b.haveTotal > 0 ? l.amount / b.haveTotal : 0}
+                  colour={colours.sales}
+                />
+              </div>
+            ))}
+            <SumRow label="Total" amount={b.haveTotal} total />
+          </dl>
+        </Panel>
+        <Panel title="What it owes" bodyClassName="@container p-2">
+          <dl>
+            {b.owe.length ? null : (
+              <p className="px-3 py-2.5 text-sm text-muted-foreground">
+                Nothing to pay anyone.
+              </p>
+            )}
+            {b.owe.map((l) => (
+              <SumRow
+                key={l.key}
                 label={l.label}
                 note={l.note}
                 amount={l.amount}
                 href={href(l.key)}
+                // Against what the business has, so both sides can be compared
+                share={b.haveTotal > 0 ? l.amount / b.haveTotal : 0}
               />
-              {l.key === "money" ? (
-                <ul className="px-5 pb-3 text-xs text-muted-foreground">
-                  {[
-                    ...b.accounts,
-                    ...(b.unplaced?.net
-                      ? [
-                          {
-                            id: NO_ACCOUNT,
-                            name: "No account chosen",
-                            balance: b.unplaced.net,
-                          },
-                        ]
-                      : []),
-                  ].map((a) => (
-                    <li
-                      key={a.id}
-                      className="flex justify-between gap-4 border-l pl-3 leading-6"
-                    >
-                      <span>{a.name}</span>
-                      <span className="tabular-nums">{money(a.balance)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ))}
-        </Side>
-        <Side
-          title="What it owes"
-          total={b.oweTotal}
-          empty="Nothing to pay anyone."
-        >
-          {b.owe.map((l) => (
-            <Line
-              key={l.key}
-              label={l.label}
-              note={l.note}
-              amount={l.amount}
-              href={href(l.key)}
-            />
-          ))}
-        </Side>
+            ))}
+            <SumRow label="Total" amount={b.oweTotal} total />
+          </dl>
+        </Panel>
       </div>
 
-      <div>
-        <Heading
-          title="How your share came about"
-          note={
-            b.start ? `Since the books started on ${formatDay(b.start)}.` : null
-          }
-        />
-        <section
-          aria-label="Your share"
-          className={cn(card, "overflow-hidden")}
-        >
-          <dl className="divide-y">
-            <Line
-              label={
-                b.start
-                  ? "Yours on the day the books started"
-                  : "Opening balances"
-              }
-              amount={b.startWorth}
+      <Panel
+        title="How your share came about"
+        description={
+          b.start
+            ? `Since the books started on ${formatDay(b.start)}.`
+            : undefined
+        }
+        bodyClassName="@container p-2"
+      >
+        <dl>
+          <SumRow
+            label={
+              b.start
+                ? "Yours on the day the books started"
+                : "Opening balances"
+            }
+            amount={b.startWorth}
+          />
+          {b.ownerIn ? (
+            <SumRow label="Money you put in" amount={b.ownerIn} />
+          ) : null}
+          {b.ownerOut ? (
+            <SumRow label="Money you took out" amount={-b.ownerOut} />
+          ) : null}
+          <SumRow
+            label={b.profit < 0 ? "Loss" : "Profit"}
+            note="Before income tax"
+            amount={b.profit}
+          />
+          {b.counted ? (
+            <SumRow
+              label="Stock counted in or corrected"
+              note="At cost"
+              amount={b.counted}
             />
-            {b.ownerIn ? (
-              <Line label="Money you put in" amount={b.ownerIn} />
-            ) : null}
-            {b.ownerOut ? (
-              <Line label="Money you took out" amount={-b.ownerOut} />
-            ) : null}
-            <Line
-              label={b.profit < 0 ? "Loss" : "Profit"}
-              note="Before income tax"
-              amount={b.profit}
+          ) : null}
+          {b.difference ? (
+            <SumRow
+              label="Stock and cost differences"
+              note="What the records don't explain. A few taka is only rounding. A large one usually means goods bought under a typed name instead of a catalogue product, more sent out than came in, or units sold at a different cost from the stock average."
+              amount={b.difference}
             />
-            {b.counted ? (
-              <Line
-                label="Stock counted in or corrected"
-                note="At cost"
-                amount={b.counted}
-              />
-            ) : null}
-            {b.difference ? (
-              <Line
-                label="Stock and cost differences"
-                note="See below"
-                amount={b.difference}
-              />
-            ) : null}
-            <Line label="Yours now" amount={b.worth} total />
-          </dl>
-        </section>
-        {b.difference ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Differences are what the records don&apos;t explain. A few taka is
-            only rounding. A large one usually means goods that were bought
-            under a typed name instead of a catalogue product, more sent out
-            than came in, or units sold at a different cost from the stock
-            average.
-          </p>
-        ) : null}
-      </div>
-      <p className="text-sm text-muted-foreground">
+          ) : null}
+          <SumRow label="Yours now" amount={b.worth} total />
+        </dl>
+      </Panel>
+      <p className="px-1 text-sm text-muted-foreground">
         Wear on equipment is only counted when you record it. Have your
         accountant check the figures before using them for a tax return or a
         bank.
       </p>
     </ReportFrame>
-  );
-}
-
-function Side({
-  title,
-  total,
-  empty,
-  children,
-}: {
-  title: string;
-  total: number;
-  empty: string;
-  children: React.ReactNode[];
-}) {
-  return (
-    <section aria-label={title} className={cn(card, "overflow-hidden")}>
-      <h2 className="border-b px-5 py-3.5 font-heading text-base font-semibold">
-        {title}
-      </h2>
-      <dl className="divide-y">
-        {children.length ? (
-          children
-        ) : (
-          <div className="px-5 py-3 text-sm text-muted-foreground">{empty}</div>
-        )}
-        <Line label="Total" amount={total} total />
-      </dl>
-    </section>
-  );
-}
-
-function Line({
-  label,
-  note,
-  amount,
-  href,
-  total,
-}: {
-  label: string;
-  note?: string;
-  amount: number;
-  href?: string;
-  total?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "relative flex items-baseline justify-between gap-4 px-5 py-3 text-sm",
-        total && "bg-muted/30 font-semibold",
-        href && "hover:bg-muted/40",
-      )}
-    >
-      <dt>
-        {href ? (
-          <Link
-            href={href}
-            className="after:absolute after:inset-0 hover:text-primary"
-          >
-            {label}
-          </Link>
-        ) : (
-          label
-        )}
-        {note ? (
-          <span className="block text-xs font-normal text-muted-foreground">
-            {note}
-          </span>
-        ) : null}
-      </dt>
-      <dd
-        className={cn(
-          "shrink-0 tabular-nums",
-          total && "font-heading text-lg",
-          total && amount < 0 && "text-destructive",
-        )}
-      >
-        {money(amount || 0)}
-      </dd>
-    </div>
   );
 }

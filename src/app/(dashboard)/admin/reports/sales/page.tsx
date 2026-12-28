@@ -1,23 +1,27 @@
 // src/app/(dashboard)/admin/reports/sales/page.tsx
 // What was invoiced in a period: by month (with the VAT and AIT charged), customer, item and salesperson.
-import { ReceiptText } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
+import {
+  FigureBox,
+  FigureRow,
+  SplitCard,
+} from "@/components/admin/figure-cards";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
-  Figures,
-  Heading,
+  BarRows,
   money,
   percent,
   ReportFrame,
-  totalRow,
 } from "@/components/admin/report-parts";
-import { EmptyState, TableFrame } from "@/components/admin/ui";
+import { card } from "@/components/admin/styles";
+import { EmptyState, Panel } from "@/components/admin/ui";
+import { figuresBefore } from "@/lib/admin/money";
 import { salesBetween } from "@/lib/admin/reports";
 import { requireAdmin } from "@/lib/auth/session";
 import { groupItems, groupSales, marginOf } from "@/lib/reports/figures";
 import { monthLabel, readPeriod } from "@/lib/reports/period";
+import { plural } from "@/lib/todo/todo";
 
 export const metadata: Metadata = { title: "Sales report" };
 
@@ -33,7 +37,7 @@ const SHOWN = 25;
 export default function SalesReportPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
       <SalesReportView {...props} />
     </Suspense>
   );
@@ -47,7 +51,10 @@ async function SalesReportView({ searchParams }: Props) {
     from: one(sp.from),
     to: one(sp.to),
   });
-  const sales = await salesBetween(period.from, period.to);
+  const [sales, before] = await Promise.all([
+    salesBetween(period.from, period.to),
+    figuresBefore(period),
+  ]);
   const sum = (k: "revenue" | "vat" | "ait" | "total" | "cost") =>
     sales.reduce((n, s) => n + s[k], 0);
   const months = groupSales(sales, (s) => ({
@@ -67,6 +74,25 @@ async function SalesReportView({ searchParams }: Props) {
   const count = sales.filter((s) => !s.creditOf).length;
   const credited = -sales.reduce((n, s) => n + (s.creditOf ? s.revenue : 0), 0);
 
+  const bySales = [...customers].filter((c) => c.revenue > 0);
+  const top = bySales[0]?.revenue ?? 0;
+  const next = bySales.slice(1, 5).reduce((n, c) => n + c.revenue, 0);
+  const others = bySales.slice(5).reduce((n, c) => n + c.revenue, 0);
+  const of = (n: number) => percent(marginOf(n, revenue));
+  const group = (rows: typeof customers, href?: string) => (
+    <BarRows
+      rows={rows.slice(0, SHOWN).map((r) => ({
+        key: r.key,
+        label: r.label,
+        href: href && `${href}/${r.key}`,
+        amount: money(r.revenue),
+        size: r.revenue,
+        note: `${plural(r.invoices, "invoice")} · ${of(r.revenue)} of sales`,
+      }))}
+      rest={rows.length > SHOWN ? restText(rows.length) : undefined}
+    />
+  );
+
   return (
     <ReportFrame
       report="sales"
@@ -76,218 +102,134 @@ async function SalesReportView({ searchParams }: Props) {
     >
       {sales.length ? (
         <>
-          <Figures
-            label="Sales"
-            items={[
-              {
-                label: "Sales",
-                value: money(revenue),
-                note: `${count} invoice${count === 1 ? "" : "s"}, without VAT and AIT${credited ? `, after ${money(credited)} of credit notes` : ""}`,
-              },
-              { label: "VAT charged", value: money(sum("vat")) },
-              { label: "AIT charged", value: money(sum("ait")) },
-              {
-                label: "Average invoice",
-                value: count
-                  ? money(Math.round((revenue + credited) / count))
-                  : "—",
-              },
-            ]}
-          />
-          <div>
-            <Heading title="By month" />
-            <TableFrame>
-              <thead>
-                <tr>
-                  <th scope="col">Month</th>
-                  <th scope="col" className="text-right">
-                    Invoices
-                  </th>
-                  <th scope="col" className="text-right">
-                    Sales
-                  </th>
-                  <th scope="col" className="text-right">
-                    VAT
-                  </th>
-                  <th scope="col" className="text-right">
-                    AIT
-                  </th>
-                  <th scope="col" className="text-right">
-                    Invoiced
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="tabular-nums">
-                {months.map((m) => (
-                  <tr key={m.key}>
-                    <td className="font-medium">{m.label}</td>
-                    <td className="text-right">{m.invoices}</td>
-                    <td className="text-right font-semibold">
-                      {money(m.revenue)}
-                    </td>
-                    <td className="text-right">{money(m.vat)}</td>
-                    <td className="text-right">{money(m.ait)}</td>
-                    <td className="text-right">{money(m.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot className={totalRow}>
-                <tr>
-                  <th scope="row">Total</th>
-                  <td className="text-right">{count}</td>
-                  <td className="text-right">{money(revenue)}</td>
-                  <td className="text-right">{money(sum("vat"))}</td>
-                  <td className="text-right">{money(sum("ait"))}</td>
-                  <td className="text-right">{money(sum("total"))}</td>
-                </tr>
-              </tfoot>
-            </TableFrame>
-          </div>
-          <div>
-            <Heading
-              title="By customer"
-              note={
-                customers.length > SHOWN
-                  ? `The biggest ${SHOWN} of ${customers.length}. The Excel file has them all.`
-                  : undefined
+          <FigureRow>
+            <SplitCard
+              label="Sales, without VAT and AIT"
+              count={revenue}
+              figure={money(revenue)}
+              what={
+                before
+                  ? `${money(before.revenue)} ${before.name}`
+                  : `on ${plural(count, "invoice")}`
+              }
+              parts={
+                bySales.length > 5
+                  ? [
+                      {
+                        n: top,
+                        show: of(top),
+                        text: "biggest customer",
+                        colour: "bg-[#f47230]",
+                      },
+                      {
+                        n: next,
+                        show: of(next),
+                        text: "next four",
+                        colour: "bg-white/65",
+                      },
+                      {
+                        n: others,
+                        show: of(others),
+                        text: "the rest",
+                        colour: "bg-white/30",
+                      },
+                    ]
+                  : []
               }
             />
-            <Groups
-              rows={customers.slice(0, SHOWN)}
-              first="Customer"
-              total={revenue}
-              href="/admin/customers"
-            />
-          </div>
-          <div>
-            <Heading
+            <FigureBox
+              label="Average invoice"
+              value={
+                count ? money(Math.round((revenue + credited) / count)) : "—"
+              }
+              empty={!count}
+            >
+              {plural(count, "invoice")}
+              {credited ? `, before ${money(credited)} of credit notes` : ""}
+            </FigureBox>
+            <FigureBox
+              label="VAT charged"
+              value={money(sum("vat"))}
+              empty={!sum("vat")}
+            >
+              On top of the sales
+            </FigureBox>
+            <FigureBox
+              label="AIT charged"
+              value={money(sum("ait"))}
+              empty={!sum("ait")}
+            >
+              On top of the sales
+            </FigureBox>
+          </FigureRow>
+
+          <div className="grid items-start gap-5 xl:grid-cols-2">
+            <Panel title="By month" bodyClassName="p-0">
+              <BarRows
+                show={12}
+                rows={months.map((m) => ({
+                  key: m.key,
+                  label: m.label,
+                  amount: money(m.revenue),
+                  size: m.revenue,
+                  note: [
+                    plural(m.invoices, "invoice"),
+                    m.vat && `VAT ${money(m.vat)}`,
+                    m.ait && `AIT ${money(m.ait)}`,
+                    m.vat || m.ait ? `${money(m.total)} in all` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                }))}
+              />
+            </Panel>
+            <Panel title="By customer" bodyClassName="p-0">
+              {group(customers, "/admin/customers")}
+            </Panel>
+            <Panel
               title="By item"
-              note={`After discounts, before delivery charges and rounding.${items.length > SHOWN ? ` The biggest ${SHOWN} of ${items.length}. The Excel file has them all.` : ""}`}
-            />
-            <TableFrame>
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col" className="text-right">
-                    Units
-                  </th>
-                  <th scope="col" className="text-right">
-                    Sales
-                  </th>
-                  <th scope="col" className="text-right">
-                    Cost
-                  </th>
-                  <th scope="col" className="text-right">
-                    Profit
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="tabular-nums">
-                {items.slice(0, SHOWN).map((i) => (
-                  <tr key={i.key}>
-                    <td className="max-w-md">
-                      {i.productId ? (
-                        <Link
-                          href={`/admin/products/${i.productId}`}
-                          className="font-medium hover:text-primary hover:underline"
-                        >
-                          {i.name}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">{i.name}</span>
-                      )}
-                    </td>
-                    <td className="text-right">
-                      {i.units.toLocaleString("en-US")}
-                    </td>
-                    <td className="text-right font-semibold">
-                      {money(i.revenue)}
-                    </td>
-                    <td className="text-right">
-                      {i.unknown ? (
-                        <span className="text-xs text-amber-700">
-                          {i.cost > 0
-                            ? `${money(i.cost)}, part missing`
-                            : "Not known"}
-                        </span>
-                      ) : (
-                        money(i.cost)
-                      )}
-                    </td>
-                    <td className="text-right">
-                      {i.unknown ? "—" : money(i.revenue - i.cost)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </TableFrame>
-          </div>
-          <div>
-            <Heading title="By salesperson" note="Whoever signs the invoice." />
-            <Groups rows={people} first="Salesperson" total={revenue} />
+              description="After discounts, before delivery charges and rounding."
+              bodyClassName="p-0"
+            >
+              <BarRows
+                rows={items.slice(0, SHOWN).map((i) => ({
+                  key: i.key,
+                  label: i.name,
+                  href: i.productId ? `/admin/products/${i.productId}` : null,
+                  amount: money(i.revenue),
+                  size: i.revenue,
+                  warn: i.unknown > 0,
+                  note: `${plural(i.units, "unit")} · ${
+                    i.unknown
+                      ? i.cost > 0
+                        ? `cost ${money(i.cost)}, part missing`
+                        : "cost not known"
+                      : `${money(i.revenue - i.cost)} profit`
+                  }`,
+                }))}
+                rest={items.length > SHOWN ? restText(items.length) : undefined}
+              />
+            </Panel>
+            <Panel
+              title="By salesperson"
+              description="Whoever signs the invoice."
+              bodyClassName="p-0"
+            >
+              {group(people)}
+            </Panel>
           </div>
         </>
       ) : (
-        <EmptyState
-          icon={ReceiptText}
-          title="No invoices in this period"
-          text="Sales are counted from invoices once they're sent. Drafts and void invoices don't count."
-        />
+        <div className={card}>
+          <EmptyState
+            title="No invoices in this period"
+            text="Sales are counted from invoices once they're sent. Drafts and void invoices don't count."
+          />
+        </div>
       )}
     </ReportFrame>
   );
 }
 
-function Groups({
-  rows,
-  first,
-  total,
-  href,
-}: {
-  rows: ReturnType<typeof groupSales>;
-  first: string;
-  total: number;
-  href?: string;
-}) {
-  return (
-    <TableFrame>
-      <thead>
-        <tr>
-          <th scope="col">{first}</th>
-          <th scope="col" className="text-right">
-            Invoices
-          </th>
-          <th scope="col" className="text-right">
-            Sales
-          </th>
-          <th scope="col" className="text-right">
-            Share
-          </th>
-        </tr>
-      </thead>
-      <tbody className="tabular-nums">
-        {rows.map((r) => (
-          <tr key={r.key}>
-            <td className="font-medium">
-              {href ? (
-                <Link
-                  href={`${href}/${r.key}`}
-                  className="hover:text-primary hover:underline"
-                >
-                  {r.label}
-                </Link>
-              ) : (
-                r.label
-              )}
-            </td>
-            <td className="text-right">{r.invoices}</td>
-            <td className="text-right font-semibold">{money(r.revenue)}</td>
-            <td className="text-right text-muted-foreground">
-              {percent(marginOf(r.revenue, total))}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </TableFrame>
-  );
-}
+const restText = (n: number) =>
+  `The biggest ${SHOWN} of ${n}. The Excel file has them all.`;

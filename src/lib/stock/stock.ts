@@ -60,6 +60,24 @@ export const available = (s: StockLevel) => s.onHand - s.promised;
 export const isLow = (s: StockLevel, reorderLevel: number | null) =>
   s.counted && reorderLevel !== null && available(s) <= reorderLevel;
 
+/** The one thing to know about a product's stock first. */
+export function stockState(s: {
+  level: StockLevel;
+  low: boolean;
+  problems: string[];
+}): { label: string; tone: "red" | "amber" | "green" | "blue" | "gray" } {
+  if (s.problems.length) return { label: "Needs fixing", tone: "red" };
+  if (s.low) return { label: "Running low", tone: "amber" };
+  if (!s.level.counted)
+    return s.level.incoming
+      ? { label: "On the way", tone: "blue" }
+      : { label: "Not counted", tone: "gray" };
+  if (s.level.onHand > 0) return { label: "In stock", tone: "green" };
+  return s.level.incoming
+    ? { label: "None left, more on the way", tone: "blue" }
+    : { label: "None left", tone: "gray" };
+}
+
 /** What the delivery challan editor knows about a line's product. */
 export type LineStock = {
   productId: string;

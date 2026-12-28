@@ -3,21 +3,17 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { SettingsForm } from "@/components/admin/settings-form";
-import { PageHeader } from "@/components/admin/ui";
 import { getSettingsForEdit } from "@/lib/admin/settings";
 
 export const metadata: Metadata = { title: "Settings" };
 
 export default function SettingsPage() {
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/settings"
-        title="Settings"
-        description="Business details and delivery charges used across the website."
-      />
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Settings</h1>
       {/* The session (admins only) is read inside <Suspense> */}
-      <Suspense fallback={<AdminPageSkeleton />}>
+      <Suspense fallback={<AdminPageSkeleton cards />}>
         <SettingsView />
       </Suspense>
     </div>

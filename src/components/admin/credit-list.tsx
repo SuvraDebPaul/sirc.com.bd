@@ -1,7 +1,7 @@
 // src/components/admin/credit-list.tsx
 // The credit notes on an invoice or a purchase, or the refunds out of a payment.
-import Link from "next/link";
 import { formatDay } from "@/lib/quotations/dates";
+import { DocRow, DocRows } from "./doc-rows";
 
 export const CreditList = ({
   rows,
@@ -15,25 +15,18 @@ export const CreditList = ({
     amount: string;
   }[];
 }) => (
-  <ul className="-my-2 divide-y">
-    {rows.map((r) => (
-      <li
-        key={r.id}
-        className="relative flex items-center justify-between gap-4 py-2.5 text-sm"
-      >
-        <div className="min-w-0">
-          <Link
-            href={r.href}
-            className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
-          >
-            {r.number}
-          </Link>
-          <p className="truncate text-xs text-muted-foreground">
-            {[formatDay(r.date), r.note].filter(Boolean).join(" · ")}
-          </p>
-        </div>
-        <span className="shrink-0 font-medium tabular-nums">{r.amount}</span>
-      </li>
-    ))}
-  </ul>
+  <div className="-mx-3 -my-2.5">
+    <DocRows>
+      {rows.map((r) => (
+        <DocRow
+          key={r.id}
+          href={r.href}
+          title={r.number}
+          note={[formatDay(r.date), r.note].filter(Boolean).join(" · ")}
+        >
+          <span className="font-semibold tabular-nums">{r.amount}</span>
+        </DocRow>
+      ))}
+    </DocRows>
+  </div>
 );

@@ -2,7 +2,7 @@
 // Server components for the Stock pages: where one unit is, and the warning box.
 import Link from "next/link";
 import type { StockUnit, UnitState } from "@/lib/admin/stock";
-import { formatDay } from "@/lib/quotations/dates";
+import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { Pill } from "./ui";
 
 const stateTone: Record<
@@ -20,13 +20,15 @@ export const UnitBadge = ({ state }: { state: UnitState }) => (
   <Pill tone={stateTone[state].tone}>{stateTone[state].label}</Pill>
 );
 
-const link = "font-mono text-[13px] text-primary hover:underline";
+const link = "font-medium text-primary tabular-nums hover:underline";
 
 /** Where a unit came from, where it went, and until when it's under warranty. */
 export function UnitTrail({ unit: u }: { unit: StockUnit }) {
-  const today = new Date();
+  const today = dhakaToday();
+  // What the certificate says goes before the product's usual period
+  const until = u.certificate?.endDate ?? u.warrantyUntil;
   return (
-    <div className="space-y-0.5 text-xs text-muted-foreground">
+    <div className="space-y-0.5 text-[13px] text-muted-foreground">
       {u.purchase ? (
         <p>
           Bought on{" "}
@@ -61,10 +63,21 @@ export function UnitTrail({ unit: u }: { unit: StockUnit }) {
           {u.removed.reason}, {formatDay(u.removed.date)}
         </p>
       ) : null}
-      {u.warrantyUntil ? (
+      {until ? (
         <p className="font-medium text-foreground">
-          {u.warrantyUntil < today ? "Warranty ended" : "Under warranty until"}{" "}
-          {formatDay(u.warrantyUntil)}
+          {dayOf(until) < today ? "Warranty ended" : "Under warranty until"}{" "}
+          {formatDay(until)}
+          {u.certificate ? (
+            <>
+              {" · "}
+              <Link
+                href={`/admin/warranties/${u.certificate.id}`}
+                className={link}
+              >
+                {u.certificate.number}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {!u.purchase && !u.added ? (

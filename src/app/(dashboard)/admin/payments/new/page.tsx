@@ -21,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewPaymentPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewPaymentView {...props} />
     </Suspense>
   );
@@ -40,13 +40,13 @@ async function NewPaymentView({ searchParams }: Props) {
       ? { href: `/admin/customers/${customer}`, label: "Customer" }
       : { href: "/admin/payments", label: "Payments received" };
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={back}
         title="Record payment"
         description={
           initial.customer
-            ? `From ${initial.customer.label}. Check the amount and how it's applied, then save.`
+            ? `From ${initial.customer.label}: check the amount and how it's applied, then save.`
             : "Pick the customer, enter what they paid, and apply it to their invoices."
         }
       />

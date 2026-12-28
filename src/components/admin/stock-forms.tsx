@@ -87,6 +87,7 @@ export function SerialBox({
   onChange,
   units,
   pick = [],
+  pickLabel = "In stock",
   hint,
   optional = false,
 }: {
@@ -97,6 +98,8 @@ export function SerialBox({
   /** How many are expected. */
   units: number;
   pick?: string[];
+  /** Where the listed serial numbers are now. */
+  pickLabel?: string;
   hint?: string;
   /** The product isn't marked as having serial numbers: none is fine. */
   optional?: boolean;
@@ -137,7 +140,7 @@ export function SerialBox({
         <div className="mt-2 rounded-lg border bg-muted/20 p-2">
           <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              In stock: click to add
+              {pickLabel}: click to add
               {free.length > 24 ? ` (${free.length})` : ""}
             </span>
             {pick.length > 12 ? (
@@ -358,7 +361,7 @@ function StockChangeFields({
         />
       </Field>
       {units !== "" ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="rounded-lg bg-[#f7f5f5] px-3 py-2.5 text-sm text-muted-foreground">
           Stock goes from{" "}
           <span className="font-semibold text-foreground tabular-nums">
             {counted ? onHand : "not counted"}
@@ -427,7 +430,7 @@ export function StockSettings({
         />
         <span>
           <span className="font-medium">Has serial numbers</span>
-          <span className="block text-xs text-muted-foreground">
+          <span className="block text-[13px] text-muted-foreground">
             Ask for them when goods arrive and leave, and follow each unit.
           </span>
         </span>

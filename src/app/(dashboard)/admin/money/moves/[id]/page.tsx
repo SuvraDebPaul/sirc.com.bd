@@ -20,7 +20,7 @@ type Props = { params: Promise<{ id: string }> };
 export default function MoneyMovePage(props: Props) {
   // Session and params are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <MoneyMoveView {...props} />
     </Suspense>
   );
@@ -34,17 +34,18 @@ async function MoneyMoveView({ params }: Props) {
   const activities = await getActivities("MONEY_MOVE", id);
   const { label } = moveInfo[initial.kind];
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: "/admin/money", label: "Money accounts" }}
         title={label}
         description={formatDay(initial.date)}
         actions={<DeleteMoneyMove id={id} label={label} />}
       />
-      <MoneyMoveForm initial={initial} />
-      <Panel title="History" className="mt-6">
-        <Timeline entries={activities} />
-      </Panel>
+      <MoneyMoveForm initial={initial}>
+        <Panel title="History">
+          <Timeline entries={activities} />
+        </Panel>
+      </MoneyMoveForm>
     </div>
   );
 }

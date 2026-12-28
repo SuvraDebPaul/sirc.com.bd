@@ -1,24 +1,19 @@
 // src/app/(dashboard)/admin/quotations/[id]/page.tsx
 // One quotation: the document as the customer sees it, ways to send it, the customer's
 // answer, turning it into an order, and its history.
-
 import {
-  AlarmClock,
-  Eye,
-  History,
-  Link2,
+  ClipboardCheck,
   PencilLine,
+  Phone,
   ReceiptText,
   Send,
-  ShoppingBag,
-  ThumbsUp,
-  UserRound,
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DealFlowPanel } from "@/components/admin/deal-flow";
+import { DocRow, DocRows } from "@/components/admin/doc-rows";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { PoPanel } from "@/components/admin/po-panel";
 import {
@@ -28,24 +23,33 @@ import {
   ShareTools,
 } from "@/components/admin/quotation-actions";
 import { NoteForm } from "@/components/admin/record-forms";
-import { btn, primary, successNotice } from "@/components/admin/styles";
+import {
+  Facts,
+  heroButton,
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/record-hero";
+import { card, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import { ReminderBox } from "@/components/admin/todo-forms";
 import {
-  DetailList,
   OriginWarning,
-  PageHeader,
   Panel,
   PdfButtons,
+  Pill,
   StatusBadge,
 } from "@/components/admin/ui";
 import { QuotationSheet } from "@/components/quotations/quotation-sheet";
 import { districts } from "@/config/commerce";
-import { formatAgo, formatDateTime, whatsappTo } from "@/lib/admin/format";
+import {
+  formatAgo,
+  formatDateTime,
+  formatPhone,
+  whatsappTo,
+} from "@/lib/admin/format";
 import {
   invoiceState,
   invoiceStatusName,
-  leadStatusName,
   orderStatusName,
   quotationEditable,
   quotationState,
@@ -61,6 +65,12 @@ import { quotationUrl } from "@/lib/mail/alerts";
 import { mailConfigured } from "@/lib/mail/send";
 import { dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { loadQuotationDoc } from "@/lib/quotations/document";
+import {
+  equipmentName,
+  repairStage,
+  stageName,
+  stageTone,
+} from "@/lib/repairs/repairs";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -74,7 +84,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function QuotationPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <QuotationView {...props} />
     </Suspense>
   );
@@ -97,8 +107,11 @@ async function QuotationView({ params, searchParams }: Props) {
   const editable = q.status === "DRAFT" || q.status === "SENT";
   const canEdit = quotationEditable({
     ...q,
-    _count: { invoices: q.invoices.length },
+    _count: { invoices: q.invoices.filter((i) => i.status !== "VOID").length },
   });
+  /** With the customer: a PO, an order or an invoice can follow. */
+  const answerable =
+    q.status === "SENT" || q.status === "ACCEPTED" || q.status === "INVOICED";
   const link = quotationUrl(q.publicToken);
   const whatsapp = whatsappTo(
     q.phone,
@@ -110,65 +123,107 @@ async function QuotationView({ params, searchParams }: Props) {
     ) ?? "";
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       {sp.saved ? <p className={successNotice}>Quotation saved.</p> : null}
-      <PageHeader
+      <RecordHero
         back={{ href: "/admin/quotations", label: "Quotations" }}
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="font-mono">{q.number}</span>
-            <StatusBadge
-              status={state}
-              label={q.order ? "Ordered" : quotationStatusName[state]}
-            />
-          </span>
+        title={q.company || q.name}
+        badge={
+          <StatusBadge
+            status={state}
+            label={q.order ? "Ordered" : quotationStatusName[state]}
+          />
         }
-        description={`${q.company || q.name} · ${formatPrice(q.total)} · valid until ${formatDay(q.validUntil)}`}
+        description={[q.number, q.company && q.name, q.subject]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <>
-            <PdfButtons href={`/admin/quotations/${q.id}/pdf`} />
-            {q.status === "SENT" ||
-            q.status === "ACCEPTED" ||
-            q.status === "INVOICED" ? (
+            <a href={`tel:${q.phone}`} className={heroButton}>
+              <Phone className="size-4" aria-hidden="true" />
+              Call
+            </a>
+            <PdfButtons
+              href={`/admin/quotations/${q.id}/pdf`}
+              what="Quotation"
+              className={heroButton}
+            />
+            {canEdit ? (
+              <Link
+                href={`/admin/quotations/${q.id}/edit`}
+                className={heroButton}
+              >
+                <PencilLine className="size-4" aria-hidden="true" />
+                Edit
+              </Link>
+            ) : null}
+            {answerable ? (
               <Link
                 href={`/admin/invoices/new?quotation=${q.id}`}
-                className={q.invoices.length ? btn : primary}
+                className={heroButton}
               >
                 <ReceiptText className="size-4" aria-hidden="true" />
                 {q.invoices.length ? "Another invoice" : "Convert to invoice"}
               </Link>
             ) : null}
-            {canEdit ? (
-              <Link href={`/admin/quotations/${q.id}/edit`} className={btn}>
-                <PencilLine className="size-4" aria-hidden="true" />
-                Edit
-              </Link>
+            {q.status === "DRAFT" ? (
+              <a href="#send" className={heroPrimary}>
+                <Send className="size-4" aria-hidden="true" />
+                Send
+              </a>
+            ) : answerable && !q.order ? (
+              <a href="#convert" className={heroPrimary}>
+                <ClipboardCheck className="size-4" aria-hidden="true" />
+                Receive PO
+              </a>
             ) : null}
           </>
         }
+        facts={[
+          { label: "Total", value: formatPrice(q.total) },
+          { label: "Dated", value: formatDay(q.quoteDate) },
+          { label: "Valid until", value: formatDay(q.validUntil) },
+          {
+            label: "Opened by the customer",
+            value: q.viewedAt
+              ? formatAgo(q.viewedAt)
+              : q.status === "DRAFT"
+                ? "Not sent yet"
+                : "Not yet",
+          },
+        ]}
       />
 
-      <DealFlowPanel anchor={{ quotation: q.id }} className="mb-6" />
+      <DealFlowPanel
+        anchor={{ quotation: q.id }}
+        className="mb-5"
+        skip={[`/admin/quotations/${q.id}`]}
+      />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          <QuotationSheet q={doc} />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-5">
+          <div className={card}>
+            <QuotationSheet
+              q={doc}
+              className="rounded-[inherit] border-0 shadow-none"
+            />
+          </div>
 
-          <Panel title="Notes and history" icon={History}>
+          <Panel title="Notes and history">
             <NoteForm subject="QUOTATION" id={q.id} />
-            <div className="mt-6 border-t pt-6">
+            <div className="mt-6 border-t border-border/60 pt-6">
               <Timeline entries={activities} />
             </div>
           </Panel>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-5">
           {editable ? (
             <Panel
+              id="send"
               title={
                 q.status === "DRAFT" ? "Send to the customer" : "Send again"
               }
-              icon={Send}
               description={
                 q.status === "DRAFT"
                   ? "It's a draft: the customer hasn't seen it yet."
@@ -193,30 +248,43 @@ async function QuotationView({ params, searchParams }: Props) {
             </Panel>
           ) : null}
 
+          {q.repairJobs.length ? (
+            <Panel title="For repair" bodyClassName="p-2">
+              <DocRows>
+                {q.repairJobs.map((r) => {
+                  const stage = repairStage(r);
+                  return (
+                    <DocRow
+                      key={r.id}
+                      href={`/admin/repairs/${r.id}`}
+                      title={r.number}
+                      note={equipmentName(r)}
+                    >
+                      <Pill tone={stageTone[stage]}>{stageName[stage]}</Pill>
+                    </DocRow>
+                  );
+                })}
+              </DocRows>
+            </Panel>
+          ) : null}
+
           {q.invoices.length ? (
-            <Panel title="Invoices" icon={ReceiptText}>
-              <ul className="divide-y">
+            <Panel title="Invoices" bodyClassName="p-2">
+              <DocRows>
                 {q.invoices.map((inv) => {
                   const st = invoiceState(inv.status, inv.dueDate);
                   return (
-                    <li
+                    <DocRow
                       key={inv.id}
-                      className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                      href={`/admin/invoices/${inv.id}`}
+                      title={inv.number}
+                      note={formatPrice(inv.total)}
                     >
-                      <Link
-                        href={`/admin/invoices/${inv.id}`}
-                        className="font-mono text-[13px] font-semibold text-primary hover:underline"
-                      >
-                        {inv.number}
-                      </Link>
-                      <span className="text-sm tabular-nums">
-                        {formatPrice(inv.total)}
-                      </span>
                       <StatusBadge status={st} label={invoiceStatusName[st]} />
-                    </li>
+                    </DocRow>
                   );
                 })}
-              </ul>
+              </DocRows>
             </Panel>
           ) : null}
 
@@ -228,25 +296,23 @@ async function QuotationView({ params, searchParams }: Props) {
             />
           ) : null}
           {q.order ? (
-            <Panel title="Sales order" icon={ShoppingBag}>
-              <div className="flex items-center justify-between gap-3">
-                <Link
+            <Panel title="Sales order" bodyClassName="p-2">
+              <DocRows>
+                <DocRow
                   href={`/admin/orders/${q.order.id}`}
-                  className="font-mono text-[13px] font-semibold text-primary hover:underline"
+                  title={q.order.number}
                 >
-                  {q.order.number}
-                </Link>
-                <StatusBadge
-                  status={q.order.status}
-                  label={orderStatusName[q.order.status]}
-                />
-              </div>
+                  <StatusBadge
+                    status={q.order.status}
+                    label={orderStatusName[q.order.status]}
+                  />
+                </DocRow>
+              </DocRows>
             </Panel>
           ) : q.status !== "DRAFT" ? (
             <Panel
               id="convert"
               title="Customer's answer"
-              icon={ThumbsUp}
               description={
                 q.status === "INVOICED"
                   ? "Invoiced. Receive their PO to create the sales order and arrange delivery."
@@ -259,16 +325,14 @@ async function QuotationView({ params, searchParams }: Props) {
             >
               <div className="space-y-4">
                 {q.acceptNote ? (
-                  <p className="rounded-xl border bg-muted/30 px-3 py-2 text-sm whitespace-pre-wrap">
+                  <p className="rounded-xl bg-[#f7f5f5] px-4 py-3 text-sm whitespace-pre-wrap">
                     <span className="block text-xs text-muted-foreground">
                       Their note
                     </span>
                     {q.acceptNote}
                   </p>
                 ) : null}
-                {q.status === "SENT" ||
-                q.status === "ACCEPTED" ||
-                q.status === "INVOICED" ? (
+                {answerable ? (
                   <ConvertToOrder
                     id={q.id}
                     total={formatPrice(q.total)}
@@ -285,7 +349,7 @@ async function QuotationView({ params, searchParams }: Props) {
           ) : null}
 
           {q.status === "SENT" || (q.status === "ACCEPTED" && !q.orderId) ? (
-            <Panel title="Reminder" icon={AlarmClock}>
+            <Panel title="Reminder">
               <ReminderBox
                 kind="QUOTATION"
                 id={q.id}
@@ -295,8 +359,8 @@ async function QuotationView({ params, searchParams }: Props) {
             </Panel>
           ) : null}
 
-          <Panel title="Details" icon={UserRound}>
-            <DetailList
+          <Panel title="Details">
+            <Facts
               items={[
                 {
                   label: "Customer",
@@ -309,37 +373,21 @@ async function QuotationView({ params, searchParams }: Props) {
                     </Link>
                   ),
                 },
+                { label: "Phone", value: formatPhone(q.phone) },
+                { label: "Email", value: q.email },
                 {
                   label: "Lead",
                   value: q.quoteRequest ? (
                     <Link
                       href={`/admin/leads/${q.quoteRequest.id}`}
-                      className="font-mono text-[13px] hover:text-primary hover:underline"
+                      className="tabular-nums hover:text-primary hover:underline"
                     >
-                      {q.quoteRequest.reference} (
-                      {leadStatusName[q.quoteRequest.status]})
+                      {q.quoteRequest.reference}
                     </Link>
                   ) : null,
                 },
                 { label: "Prepared by", value: q.createdBy?.name },
-                {
-                  label: "Created",
-                  value: formatDateTime(q.createdAt),
-                },
-                {
-                  label: "Opened",
-                  value: q.viewedAt ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Eye
-                        className="size-4 text-emerald-600"
-                        aria-hidden="true"
-                      />
-                      {formatAgo(q.viewedAt)} by the customer
-                    </span>
-                  ) : q.status === "DRAFT" ? null : (
-                    "Not yet"
-                  ),
-                },
+                { label: "Created", value: formatDateTime(q.createdAt) },
                 {
                   label: "Customer link",
                   value: (
@@ -347,9 +395,8 @@ async function QuotationView({ params, searchParams }: Props) {
                       href={link}
                       target="_blank"
                       rel="noopener"
-                      className="inline-flex items-center gap-1.5 break-all text-primary hover:underline"
+                      className="text-primary hover:underline"
                     >
-                      <Link2 className="size-4 shrink-0" aria-hidden="true" />
                       Open as the customer
                     </a>
                   ),

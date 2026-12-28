@@ -1,23 +1,29 @@
 // src/app/(dashboard)/admin/credit-notes/page.tsx
-// Every credit note, newest first: ours to customers, and suppliers' to us.
-
-import { FileMinus2 } from "lucide-react";
+// Credit notes, newest first: ours to customers, and suppliers' to us.
+import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { FilterMenu } from "@/components/admin/filter-menu";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { CreditFigures, CreditLines } from "@/components/admin/return-list";
 import { primary, successNotice } from "@/components/admin/styles";
 import {
   EmptyState,
-  PageHeader,
+  hrefWith,
+  ListCard,
+  ListToolbar,
   Pagination,
   SearchBox,
   StatusTabs,
-  TableFrame,
 } from "@/components/admin/ui";
-import { listCreditNotes, partyKinds } from "@/lib/admin/credit-notes";
-import { formatMoney } from "@/lib/purchases/money";
-import { formatDay } from "@/lib/quotations/dates";
+import {
+  getCreditFigures,
+  listCreditNotes,
+  partyKinds,
+} from "@/lib/admin/credit-notes";
+import { dhakaToday } from "@/lib/quotations/dates";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Credit notes" };
 
@@ -30,7 +36,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function CreditNotesPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton cards />}>
       <CreditNotesView {...props} />
     </Suspense>
   );
@@ -39,110 +45,90 @@ export default function CreditNotesPage(props: Props) {
 async function CreditNotesView({ searchParams }: Props) {
   const sp = await searchParams;
   const q = one(sp.q)?.trim() || undefined;
-  const data = await listCreditNotes({
-    q,
-    page: one(sp.page),
-    status: one(sp.status),
-  });
-  const add = (
-    <Link href="/admin/credit-notes/new" className={primary}>
-      <FileMinus2 className="size-4" aria-hidden="true" />
-      New credit note
-    </Link>
-  );
+  const [figures, data] = await Promise.all([
+    getCreditFigures(),
+    listCreditNotes({
+      q,
+      page: one(sp.page),
+      status: one(sp.status),
+      vat: one(sp.vat),
+    }),
+  ]);
+  const status = data.kind;
+  const vat = data.vat ? "needed" : undefined;
+  const filtered = Boolean(q || status || vat);
+
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Credit notes</h1>
       {sp.deleted ? (
         <p className={successNotice}>Credit note deleted.</p>
       ) : null}
-      <PageHeader
-        section="/admin/credit-notes"
-        title="Credit notes"
-        description="Goods that came back, and money taken off an invoice or a supplier's bill."
-        actions={add}
-      />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <StatusTabs
+      <CreditFigures f={figures} kind={status} vat={data.vat} />
+
+      <ListCard>
+        <ListToolbar>
+          <StatusTabs
+            base="/admin/credit-notes"
+            statuses={partyKinds}
+            names={{ CUSTOMER: "To customers", SUPPLIER: "From suppliers" }}
+            counts={data.counts}
+            current={status}
+            q={q}
+            keep={{ vat }}
+          />
+          <div className="flex grow flex-wrap items-center justify-end gap-2">
+            <SearchBox
+              action="/admin/credit-notes"
+              q={q}
+              status={status}
+              keep={{ vat }}
+              placeholder="Number, name, item or serial"
+            />
+            <FilterMenu
+              label="Any VAT form"
+              options={[undefined, "needed"].map((v) => ({
+                label: v ? "Mushak 6.7 needed" : "Any VAT form",
+                href: hrefWith("/admin/credit-notes", { status, q, vat: v }),
+                current: v === vat,
+              }))}
+            />
+            <Link
+              href="/admin/credit-notes/new"
+              className={cn(primary, "shrink-0")}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              New credit note
+            </Link>
+          </div>
+        </ListToolbar>
+
+        {data.rows.length ? (
+          <CreditLines
+            rows={data.rows}
+            today={dhakaToday()}
+            sender={figures.staff.name}
+          />
+        ) : (
+          <EmptyState
+            title={filtered ? "No credit notes match" : "No credit notes yet"}
+            text={
+              filtered
+                ? "Try another search or tab."
+                : "Make one from an invoice or a received purchase when goods come back or a price was wrong."
+            }
+          />
+        )}
+
+        <Pagination
           base="/admin/credit-notes"
-          statuses={partyKinds}
-          names={{ CUSTOMER: "To customers", SUPPLIER: "From suppliers" }}
-          counts={data.counts}
-          current={data.kind}
-          q={q}
+          page={data.page}
+          pages={data.pages}
+          total={data.total}
+          query={{ q, status, vat }}
         />
-        <SearchBox
-          action="/admin/credit-notes"
-          q={q}
-          status={data.kind}
-          placeholder="Number, name, invoice, item or serial"
-        />
-      </div>
-      {data.rows.length ? (
-        <TableFrame>
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Number</th>
-              <th scope="col">Customer or supplier</th>
-              <th scope="col">Against</th>
-              <th scope="col">Reason</th>
-              <th scope="col" className="text-right">
-                Credit
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.rows.map((r) => (
-              <tr key={r.id} className="relative">
-                <td className="whitespace-nowrap text-muted-foreground">
-                  {formatDay(r.date)}
-                </td>
-                <td>
-                  <Link
-                    href={`/admin/credit-notes/${r.id}`}
-                    className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
-                  >
-                    {r.number}
-                  </Link>
-                </td>
-                <td className="font-medium">
-                  {r.party}
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {r.kind === "CUSTOMER" ? "Customer" : "Supplier"}
-                  </span>
-                </td>
-                <td className="font-mono text-[13px] text-muted-foreground">
-                  {r.against}
-                </td>
-                <td>{r.reason}</td>
-                <td className="text-right font-medium whitespace-nowrap tabular-nums">
-                  {formatMoney(r.total, r.currency)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </TableFrame>
-      ) : (
-        <EmptyState
-          icon={FileMinus2}
-          title={
-            q || data.kind ? "No credit notes match" : "No credit notes yet"
-          }
-          text={
-            q || data.kind
-              ? "Try another search or tab."
-              : "Make one from an invoice or a received purchase when goods come back or a price was wrong."
-          }
-          action={q || data.kind ? undefined : add}
-        />
-      )}
-      <Pagination
-        base="/admin/credit-notes"
-        page={data.page}
-        pages={data.pages}
-        total={data.total}
-        query={{ q, status: data.kind }}
-      />
+      </ListCard>
     </div>
   );
 }

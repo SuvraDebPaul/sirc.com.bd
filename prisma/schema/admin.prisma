@@ -44,24 +44,28 @@ model Staff {
 
   sessions          StaffSession[]
   activities        Activity[]
-  quotations        Quotation[]       @relation("QuotationCreator")
-  signedQuotations  Quotation[]       @relation("QuotationSigner")
-  invoicesCreated   Invoice[]         @relation("InvoiceCreator")
-  invoicesSigned    Invoice[]         @relation("InvoiceSigner")
-  paymentsRecorded  PaymentReceived[] @relation("PaymentRecorder")
-  leadsCreated      QuoteRequest[]    @relation("LeadCreator")
-  leadsOwned        QuoteRequest[]    @relation("LeadOwner")
-  deliveriesCreated Delivery[]        @relation("DeliveryCreator")
-  posReceived       CustomerPo[]      @relation("PoReceiver")
-  purchasesCreated  Purchase[]        @relation("PurchaseCreator")
-  purchasesSigned   Purchase[]        @relation("PurchaseSigner")
-  supplierPayments  SupplierPayment[] @relation("SupplierPaymentRecorder")
-  expensesRecorded  Expense[]         @relation("ExpenseRecorder")
-  stockChanges      StockAdjustment[] @relation("StockAdjuster")
-  moneyMoves        MoneyMove[]       @relation("MoneyMoveRecorder")
+  quotations        Quotation[]           @relation("QuotationCreator")
+  signedQuotations  Quotation[]           @relation("QuotationSigner")
+  invoicesCreated   Invoice[]             @relation("InvoiceCreator")
+  invoicesSigned    Invoice[]             @relation("InvoiceSigner")
+  paymentsRecorded  PaymentReceived[]     @relation("PaymentRecorder")
+  leadsCreated      QuoteRequest[]        @relation("LeadCreator")
+  leadsOwned        QuoteRequest[]        @relation("LeadOwner")
+  deliveriesCreated Delivery[]            @relation("DeliveryCreator")
+  warrantiesSigned  WarrantyCertificate[] @relation("WarrantySigner")
+  warrantiesCreated WarrantyCertificate[] @relation("WarrantyCreator")
+  posReceived       CustomerPo[]          @relation("PoReceiver")
+  purchasesCreated  Purchase[]            @relation("PurchaseCreator")
+  purchasesSigned   Purchase[]            @relation("PurchaseSigner")
+  supplierPayments  SupplierPayment[]     @relation("SupplierPaymentRecorder")
+  expensesRecorded  Expense[]             @relation("ExpenseRecorder")
+  stockChanges      StockAdjustment[]     @relation("StockAdjuster")
+  moneyMoves        MoneyMove[]           @relation("MoneyMoveRecorder")
   reminders         Reminder[]
-  creditNotes       CreditNote[]      @relation("CreditNoteCreator")
-  refundsRecorded   Refund[]          @relation("RefundRecorder")
+  creditNotes       CreditNote[]          @relation("CreditNoteCreator")
+  refundsRecorded   Refund[]              @relation("RefundRecorder")
+  repairsAssigned   RepairJob[]           @relation("RepairEngineer")
+  repairsCreated    RepairJob[]           @relation("RepairCreator")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -116,6 +120,8 @@ enum ActivitySubject {
   MONEY_MOVE
   CREDIT_NOTE
   REFUND
+  WARRANTY
+  REPAIR
 }
 
 /// Timeline entry on an order or lead: status changes, notes, edits.
@@ -199,6 +205,8 @@ model SiteSettings {
   invoiceTerms         String    @default("")
   invoiceNotes         String    @default("")
   invoiceTermDays      Int       @default(0)
+  /// Payment terms to pick from: [{ days, label }], days as above. Empty: the built-in list.
+  paymentTermOptions   Json      @default("[]")
   /// Payment modes offered when recording a payment, one per line.
   paymentModes         String    @default("")
   /// Categories offered when recording an expense, one per line.
@@ -213,6 +221,14 @@ model SiteSettings {
   deliveryMethods      String    @default("")
   /// Printed above the signatures on delivery challans.
   deliveryNote         String    @default("")
+  /// Warranty certificates: months for new ones, and the terms printed on them (empty: the
+  /// built-in wording). Repairs get 6 months at most.
+  warrantyMonths       Int       @default(12)
+  warrantyTerms        String    @default("")
+  repairWarrantyMonths Int       @default(6)
+  repairWarrantyTerms  String    @default("")
+  /// Printed above the signatures on the receipt for equipment left for repair.
+  repairReceiptNote    String    @default("")
   /// Blank space (mm) left at the top and bottom of "pad" prints, made for paper with the
   /// letterhead already printed on it.
   padTopMm             Int       @default(45)

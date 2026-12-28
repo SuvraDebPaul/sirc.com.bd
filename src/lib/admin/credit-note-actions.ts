@@ -23,9 +23,9 @@ import { nextDocumentNumber } from "./numbering";
 import { syncPurchases } from "./purchase-costs";
 import type { Db } from "./stock-levels";
 import { changeStock, StockProblem } from "./stock-serials";
+import { hold, TX } from "./turns";
 
 const idSchema = z.string().uuid();
-const TX = { maxWait: 10_000, timeout: 25_000 };
 const amount = z.coerce.number().min(0).max(999_999_999).transform(round2);
 
 const saveSchema = z.object({
@@ -63,11 +63,22 @@ class CreditProblem extends Error {
   }
 }
 
-/** Holds the invoice or purchase, so two credit notes can't both use what's left. */
-const hold = (db: Db, kind: CreditSource["kind"], id: string) =>
-  kind === "CUSTOMER"
-    ? db.$queryRaw`SELECT id FROM invoices WHERE id = ${id} FOR UPDATE`
-    : db.$queryRaw`SELECT id FROM purchases WHERE id = ${id} FOR UPDATE`;
+/** Holds who it's for, so money and credit on their documents can't both be used twice. */
+async function holdParty(db: Db, kind: CreditSource["kind"], id: string) {
+  if (kind === "CUSTOMER") {
+    const inv = await db.invoice.findUnique({
+      where: { id },
+      select: { customerId: true },
+    });
+    if (inv) await hold(db, "customer", inv.customerId);
+    return;
+  }
+  const p = await db.purchase.findUnique({
+    where: { id },
+    select: { supplierId: true },
+  });
+  if (p) await hold(db, "supplier", p.supplierId);
+}
 
 /** Takes `over` off the newest payments applied to the document: an advance again. */
 async function freeMoney(
@@ -142,7 +153,7 @@ export async function saveCreditNote(
   for (let attempt = 0; attempt < 3 && !saved; attempt++) {
     try {
       saved = await prisma.$transaction(async (tx) => {
-        await hold(tx, v.kind, v.sourceId);
+        await holdParty(tx, v.kind, v.sourceId);
         const source = await creditSource(v.kind, v.sourceId, tx);
         if (!source)
           throw new CreditProblem("lines", "That document no longer exists.");
@@ -355,7 +366,7 @@ export async function deleteCreditNote(id: string): Promise<AdminActionState> {
     return { error: "This credit note has a Mushak 6.7. Cancel that first." };
   const sourceId = n.invoiceId ?? n.purchaseId;
   await prisma.$transaction(async (tx) => {
-    if (sourceId) await hold(tx, n.kind, sourceId);
+    if (sourceId) await holdParty(tx, n.kind, sourceId);
     await tx.activity.deleteMany({
       where: { subjectType: "CREDIT_NOTE", subjectId: id },
     });

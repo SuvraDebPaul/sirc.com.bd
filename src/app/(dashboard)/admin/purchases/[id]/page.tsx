@@ -1,27 +1,15 @@
 // src/app/(dashboard)/admin/purchases/[id]/page.tsx
-// One purchase from order to payment: its items with their real cost, the supplier's bill,
-// what's been paid, the import costs, and its history.
-
-import {
-  AlarmClock,
-  Banknote,
-  Calculator,
-  FileMinus2,
-  FileText,
-  History,
-  Package,
-  PencilLine,
-  Plus,
-  ReceiptText,
-  ScanLine,
-  Ship,
-  Warehouse,
-} from "lucide-react";
+// One purchase from order to payment: how far it is, its items with their real cost, the
+// supplier's bill, what's been paid, the import costs, and its history.
+import { Banknote, Mail, PencilLine, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CreditList } from "@/components/admin/credit-list";
+import { StepsCard } from "@/components/admin/deal-flow";
+import { DocRow, DocRows } from "@/components/admin/doc-rows";
+import { NameTile } from "@/components/admin/list-line";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
   BillButton,
@@ -29,26 +17,26 @@ import {
   PurchaseStatusTools,
 } from "@/components/admin/purchase-actions";
 import { NoteForm } from "@/components/admin/record-forms";
+import {
+  Facts,
+  heroButton,
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/record-hero";
 import { PurchaseSerialsForm } from "@/components/admin/stock-forms";
-import { btn, primary, successNotice } from "@/components/admin/styles";
+import { btn, successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import { ReminderBox } from "@/components/admin/todo-forms";
-import {
-  DetailList,
-  PageHeader,
-  Panel,
-  PdfButtons,
-  Pill,
-  StatusBadge,
-} from "@/components/admin/ui";
-import { purchaseStatusName } from "@/lib/admin/labels";
+import { Panel, PdfButtons, Pill } from "@/components/admin/ui";
 import { getPurchase } from "@/lib/admin/purchases";
 import { getActivities } from "@/lib/admin/queries";
 import { purchaseSerials } from "@/lib/admin/stock";
+import { supplierPeople } from "@/lib/admin/suppliers";
 import { reminderFor } from "@/lib/admin/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatMoney, TAKA } from "@/lib/purchases/money";
+import { purchaseState, purchaseSteps } from "@/lib/purchases/state";
 import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { formatPercent } from "@/lib/quotations/totals";
 import { cn } from "@/lib/utils";
@@ -65,7 +53,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function PurchasePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <PurchaseView {...props} />
     </Suspense>
   );
@@ -83,26 +71,38 @@ async function PurchaseView({ params, searchParams }: Props) {
     searchParams,
   ]);
   if (!p) notFound();
+  const today = dhakaToday();
   const money = (n: number) => formatMoney(n, p.currency);
+  const facts = {
+    ...p,
+    ordered: dayOf(p.orderDate),
+    expected: p.expectedDate ? dayOf(p.expectedDate) : null,
+    received: p.receivedDate ? dayOf(p.receivedDate) : null,
+    due: p.dueDate ? dayOf(p.dueDate) : null,
+  };
+  const state = purchaseState(facts, today);
   const cancelled = p.status === "CANCELLED";
-  const overdue =
-    p.payable && p.balance > 0 && p.dueDate && dayOf(p.dueDate) < dhakaToday();
+  const toPay = p.payable && p.balance > 0;
   const canPay =
     (p.status === "ORDERED" || p.status === "RECEIVED") && p.balance > 0;
-  const line = (label: string, value: string, strong?: boolean) => (
-    <div
-      className={cn(
-        "flex justify-between gap-4",
-        strong && "border-t pt-1.5 font-semibold",
-      )}
-    >
-      <dt className={strong ? "" : "text-muted-foreground"}>{label}</dt>
-      <dd className="tabular-nums">{value}</dd>
-    </div>
-  );
+  const receiving = p.status === "DRAFT" || p.status === "ORDERED";
+  const overdue = toPay && facts.due !== null && facts.due < today;
+  const main = supplierPeople(p.supplier.contacts)[0];
+  const phone = main?.phone || p.supplier.phone;
+  const email = main?.email || p.supplier.email;
+  const sums: [string, string][] = [["Subtotal", money(p.subtotal)]];
+  if (p.discount) sums.push(["Discount", money(-p.discount)]);
+  if (p.freight) sums.push(["Freight", money(p.freight)]);
+  if (p.vatAmount)
+    sums.push([`VAT ${formatPercent(p.vatPercent)}%`, money(p.vatAmount)]);
+  if (p.adjustment) sums.push(["Adjustment", money(p.adjustment)]);
+  const after: [string, string][] = [];
+  if (p.credited) after.push(["Credit notes", money(-p.credited)]);
+  if (p.amountPaid) after.push(["Paid", money(-p.amountPaid)]);
+  if (after.length) after.push(["Left to pay", money(Math.max(0, p.balance))]);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       {sp.saved ? (
         <p className={successNotice}>Purchase saved.</p>
       ) : sp.cost ? (
@@ -110,70 +110,181 @@ async function PurchaseView({ params, searchParams }: Props) {
           Import cost saved and shared over the items.
         </p>
       ) : null}
-      <PageHeader
+      <RecordHero
         back={{ href: "/admin/purchases", label: "Purchases" }}
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="font-mono">{p.number}</span>
-            <StatusBadge
-              status={p.status}
-              label={purchaseStatusName[p.status]}
-            />
-            {cancelled || !p.total ? null : p.balance <= 0 ? (
-              <Pill tone={p.credited >= p.total ? "gray" : "green"}>
-                {p.credited >= p.total ? "Credited" : "Paid"}
-              </Pill>
-            ) : overdue ? (
-              <Pill tone="red">Overdue</Pill>
-            ) : p.amountPaid > 0 ? (
-              <Pill tone="amber">Part paid</Pill>
-            ) : null}
-          </span>
-        }
-        description={`${p.supplier.name} · ${money(p.total)} · ${formatDay(p.orderDate)}`}
+        title={p.supplier.name}
+        badge={<Pill tone={state.tone}>{state.label}</Pill>}
+        description={[p.number, p.attention, p.supplier.country]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <>
+            {phone ? (
+              <a href={`tel:${phone}`} className={heroButton}>
+                <Phone className="size-4" aria-hidden="true" />
+                Call
+              </a>
+            ) : email ? (
+              <a href={`mailto:${email}`} className={heroButton}>
+                <Mail className="size-4" aria-hidden="true" />
+                Email
+              </a>
+            ) : null}
+            <PdfButtons
+              href={`/admin/purchases/${p.id}/pdf`}
+              what="Purchase Order"
+              className={heroButton}
+            />
             {cancelled || p.credited ? null : (
-              <Link href={`/admin/purchases/${p.id}/edit`} className={btn}>
+              <Link
+                href={`/admin/purchases/${p.id}/edit`}
+                className={heroButton}
+              >
                 <PencilLine className="size-4" aria-hidden="true" />
                 Edit
               </Link>
             )}
-            <PdfButtons href={`/admin/purchases/${p.id}/pdf`} />
             {canPay ? (
               <Link
                 href={`/admin/supplier-payments/new?purchase=${p.id}`}
-                className={primary}
+                className={receiving ? heroButton : heroPrimary}
               >
                 <Banknote className="size-4" aria-hidden="true" />
                 Pay supplier
               </Link>
             ) : null}
+            {receiving ? (
+              <a href="#status" className={heroPrimary}>
+                {p.status === "DRAFT" ? "Mark ordered" : "Goods received"}
+              </a>
+            ) : null}
           </>
         }
+        facts={[
+          { label: "Purchase total", value: money(p.total) },
+          {
+            label: "Left to pay",
+            value: cancelled ? "Nothing" : money(Math.max(0, p.balance)),
+          },
+          { label: "Order date", value: formatDay(p.orderDate) },
+          facts.received
+            ? { label: "Received", value: formatDay(facts.received) }
+            : {
+                label: "Expected by",
+                value: facts.expected ? formatDay(facts.expected) : "Not given",
+              },
+        ]}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          <Panel title="Next step">
-            <PurchaseStatusTools
-              id={p.id}
-              number={p.number}
-              status={p.status}
-            />
-            {p.status === "DRAFT" ? (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Send the PDF to the supplier, then mark it ordered. Payments can
-                be recorded from then on.
-              </p>
-            ) : null}
+      {cancelled ? null : (
+        <StepsCard
+          title="Purchase progress"
+          steps={purchaseSteps(facts, today)}
+          className="mb-5"
+        />
+      )}
+
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-5">
+          <Panel title="Items">
+            <ul className="-mt-2 divide-y divide-border/60">
+              {p.items.map((i) => (
+                <li
+                  key={i.id}
+                  className="flex items-start gap-3.5 py-3.5 text-sm"
+                >
+                  <NameTile
+                    name={i.name}
+                    image={i.product?.images[0]?.url}
+                    className="size-12 ring-1 ring-border/70 max-sm:hidden"
+                  />
+                  <div className="min-w-0 flex-1">
+                    {i.product ? (
+                      <Link
+                        href={`/product/${i.product.slug}`}
+                        target="_blank"
+                        className="font-semibold underline-offset-4 hover:text-primary hover:underline"
+                      >
+                        {i.name}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold">{i.name}</span>
+                    )}
+                    <p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
+                      {[
+                        i.brand,
+                        i.model && `Model ${i.model}`,
+                        `${i.quantity.toLocaleString("en-US")}${i.unit ? ` ${i.unit}` : ""} × ${money(i.unitPrice)}`,
+                        i.sentBack && `${i.sentBack} sent back`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    {i.details ? (
+                      <p className="mt-0.5 text-[13px] whitespace-pre-line text-muted-foreground">
+                        {i.details}
+                      </p>
+                    ) : null}
+                    <p className="mt-1 flex flex-wrap gap-x-3 text-[13px]">
+                      {i.order ? (
+                        <Link
+                          href={`/admin/orders/${i.order.id}`}
+                          className="font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          For {i.order.number},{" "}
+                          {i.order.company || i.order.name}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">For stock</span>
+                      )}
+                      {i.product ? (
+                        <Link
+                          href={`/admin/stock/${i.product.id}`}
+                          className="font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                          See stock
+                        </Link>
+                      ) : null}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <p className="font-semibold">{money(i.lineTotal)}</p>
+                    {i.unitCost ? (
+                      <p
+                        className="mt-0.5 text-[13px] text-muted-foreground"
+                        title="In taka, with import costs, for one unit"
+                      >
+                        real cost {formatPrice(i.unitCost)} each
+                      </p>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <dl className="mt-1 ml-auto max-w-sm space-y-2 border-t border-border/60 pt-4 text-sm tabular-nums">
+              {sums.map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+              <div className="flex items-baseline justify-between gap-4 border-t border-border/60 pt-3 font-semibold">
+                <dt>Total</dt>
+                <dd className="font-heading text-lg">{money(p.total)}</dd>
+              </div>
+              {after.map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
           </Panel>
 
           {p.status === "RECEIVED" && serialRows.length ? (
             <Panel
               id="serials"
               title="Serial numbers"
-              icon={ScanLine}
               description="These goods are in stock now. Enter what's on each unit."
             >
               <PurchaseSerialsForm
@@ -186,173 +297,39 @@ async function PurchaseView({ params, searchParams }: Props) {
             </Panel>
           ) : null}
 
-          <Panel title="Items" icon={Package} bodyClassName="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[36rem] text-sm">
-                <thead className="border-b bg-muted/40 text-left text-xs tracking-wide text-muted-foreground uppercase">
-                  <tr>
-                    <th scope="col" className="px-5 py-2.5 font-medium">
-                      Item
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-3 py-2.5 text-right font-medium"
-                    >
-                      Qty
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-3 py-2.5 text-right font-medium"
-                    >
-                      Price
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-3 py-2.5 text-right font-medium"
-                    >
-                      Amount
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-5 py-2.5 text-right font-medium"
-                      title="In taka, with import costs, for one unit"
-                    >
-                      Real cost each
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {p.items.map((i) => (
-                    <tr key={i.id} className="align-top">
-                      <td className="px-5 py-3">
-                        {i.product ? (
-                          <Link
-                            href={`/product/${i.product.slug}`}
-                            target="_blank"
-                            className="font-medium hover:text-primary hover:underline"
-                          >
-                            {i.name}
-                          </Link>
-                        ) : (
-                          <span className="font-medium">{i.name}</span>
-                        )}
-                        {i.model || i.brand ? (
-                          <span className="block text-xs text-muted-foreground">
-                            {[i.model, i.brand].filter(Boolean).join(" · ")}
-                          </span>
-                        ) : null}
-                        {i.details ? (
-                          <span className="block text-xs whitespace-pre-line text-muted-foreground">
-                            {i.details}
-                          </span>
-                        ) : null}
-                        {i.product ? (
-                          <Link
-                            href={`/admin/stock/${i.product.id}`}
-                            className="mt-1 mr-1.5 inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
-                          >
-                            See stock
-                          </Link>
-                        ) : null}
-                        {i.order ? (
-                          <Link
-                            href={`/admin/orders/${i.order.id}`}
-                            className="mt-1 inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-800 hover:underline"
-                          >
-                            For {i.order.number} ·{" "}
-                            {i.order.company || i.order.name}
-                          </Link>
-                        ) : (
-                          <span className="mt-1 inline-block rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
-                            For stock
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
-                        {i.quantity.toLocaleString("en-US")} {i.unit}
-                        {i.sentBack ? (
-                          <span className="block text-xs text-muted-foreground">
-                            {i.sentBack} sent back
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
-                        {money(i.unitPrice)}
-                      </td>
-                      <td className="px-3 py-3 text-right font-medium whitespace-nowrap tabular-nums">
-                        {money(i.lineTotal)}
-                      </td>
-                      <td className="px-5 py-3 text-right font-medium whitespace-nowrap tabular-nums">
-                        {i.unitCost ? formatPrice(i.unitCost) : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <dl className="ml-auto max-w-sm space-y-1.5 border-t p-5 text-sm">
-              {line("Subtotal", money(p.subtotal))}
-              {p.discount ? line("Discount", money(-p.discount)) : null}
-              {p.freight ? line("Freight", money(p.freight)) : null}
-              {p.vatAmount
-                ? line(
-                    `VAT ${formatPercent(p.vatPercent)}%`,
-                    money(p.vatAmount),
-                  )
-                : null}
-              {p.adjustment ? line("Adjustment", money(p.adjustment)) : null}
-              {line("Total", money(p.total), true)}
-              {p.credited ? line("Credit notes", money(-p.credited)) : null}
-              {p.amountPaid ? line("Paid", money(p.amountPaid)) : null}
-              {(p.amountPaid || p.credited) && p.balance > 0
-                ? line("Left to pay", money(p.balance))
-                : null}
-            </dl>
-          </Panel>
-
           <Panel
             id="costs"
             title="Import and other costs"
-            icon={Ship}
             description="Freight, customs duty, C&F and transport paid to others for these goods."
+            bodyClassName={p.costs.length ? "p-2" : undefined}
             actions={
               cancelled ? null : (
                 <Link
                   href={`/admin/expenses/new?purchase=${p.id}`}
-                  className={btn}
+                  className={cn(btn, "shrink-0")}
                 >
-                  <Plus className="size-4" aria-hidden="true" />
                   Add cost
                 </Link>
               )
             }
           >
             {p.costs.length ? (
-              <ul className="-my-2 divide-y">
+              <DocRows>
                 {p.costs.map((c) => (
-                  <li
+                  <DocRow
                     key={c.id}
-                    className="relative flex items-center justify-between gap-4 py-2.5 text-sm"
+                    href={`/admin/expenses/${c.id}`}
+                    title={c.category}
+                    note={[formatDay(c.date), c.payee, c.number]
+                      .filter(Boolean)
+                      .join(" · ")}
                   >
-                    <div className="min-w-0">
-                      <Link
-                        href={`/admin/expenses/${c.id}`}
-                        className="font-medium after:absolute after:inset-0 hover:text-primary hover:underline"
-                      >
-                        {c.category}
-                      </Link>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {[formatDay(c.date), c.payee, c.number]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                    </div>
-                    <span className="shrink-0 font-medium tabular-nums">
+                    <span className="font-semibold tabular-nums">
                       {formatPrice(c.amount)}
                     </span>
-                  </li>
+                  </DocRow>
                 ))}
-              </ul>
+              </DocRows>
             ) : (
               <p className="text-sm text-muted-foreground">None recorded.</p>
             )}
@@ -361,14 +338,12 @@ async function PurchaseView({ params, searchParams }: Props) {
           {p.status === "RECEIVED" ? (
             <Panel
               title="Goods sent back or price wrong"
-              icon={FileMinus2}
               actions={
                 p.credited < p.total ? (
                   <Link
                     href={`/admin/credit-notes/new?purchase=${p.id}`}
-                    className={btn}
+                    className={cn(btn, "shrink-0")}
                   >
-                    <Plus className="size-4" aria-hidden="true" />
                     Add their credit note
                   </Link>
                 ) : undefined
@@ -391,20 +366,148 @@ async function PurchaseView({ params, searchParams }: Props) {
             </Panel>
           ) : null}
 
-          <Panel title="Notes and history" icon={History}>
+          <Panel title="Notes and history">
             <NoteForm subject="PURCHASE" id={p.id} />
-            <div className="mt-6 border-t pt-6">
+            <div className="mt-6 border-t border-border/60 pt-6">
               <Timeline entries={activities} />
             </div>
           </Panel>
         </div>
 
-        <div className="space-y-6">
-          <Panel title="Supplier" icon={Warehouse}>
-            <DetailList
+        <div className="min-w-0 space-y-5">
+          <Panel id="status" title={receiving ? "Next step" : "Status"}>
+            <PurchaseStatusTools
+              id={p.id}
+              number={p.number}
+              status={p.status}
+            />
+            {p.status === "DRAFT" ? (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Send the PDF to the supplier, then mark it ordered. Payments can
+                be recorded from then on.
+              </p>
+            ) : null}
+          </Panel>
+
+          <Panel
+            id="bill"
+            title="Their bill"
+            description={
+              p.billNumber ? undefined : "Add it when their invoice arrives."
+            }
+          >
+            {p.billNumber && p.billDate && facts.due ? (
+              <div className="mb-5">
+                <Facts
+                  items={[
+                    { label: "Bill number", value: p.billNumber },
+                    { label: "Bill date", value: formatDay(p.billDate) },
+                    {
+                      label: "Pay by",
+                      value: (
+                        <span className={overdue ? "text-destructive" : ""}>
+                          {formatDay(facts.due)}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {p.billFileName ? (
+                <a
+                  href={`/admin/purchases/${p.id}/bill`}
+                  target="_blank"
+                  rel="noopener"
+                  title={p.billFileName}
+                  className={btn}
+                >
+                  Open the bill
+                </a>
+              ) : null}
+              {cancelled ? null : (
+                <BillButton
+                  id={p.id}
+                  termDays={p.supplier.paymentTermDays}
+                  bill={
+                    p.billNumber && p.billDate && facts.due
+                      ? {
+                          number: p.billNumber,
+                          date: dayOf(p.billDate),
+                          due: facts.due,
+                          fileName: p.billFileName,
+                        }
+                      : null
+                  }
+                />
+              )}
+            </div>
+          </Panel>
+
+          {toPay ? (
+            <Panel title="Reminder">
+              <ReminderBox
+                kind="BILL"
+                id={p.id}
+                reminder={reminder}
+                today={today}
+              />
+            </Panel>
+          ) : null}
+
+          <Panel
+            title="Payments"
+            bodyClassName={p.allocations.length ? "p-2" : undefined}
+          >
+            {p.allocations.length ? (
+              <DocRows>
+                {p.allocations.map((a) => (
+                  <DocRow
+                    key={a.payment.id}
+                    href={`/admin/supplier-payments/${a.payment.id}`}
+                    title={a.payment.number}
+                    note={`${formatDay(a.payment.date)} · ${a.payment.mode}`}
+                  >
+                    <span className="text-right font-semibold tabular-nums">
+                      {money(a.amount)}
+                      {p.currency === TAKA ? null : (
+                        <span className="block text-[13px] font-normal text-muted-foreground">
+                          {formatPrice(a.amountTaka)}
+                        </span>
+                      )}
+                    </span>
+                  </DocRow>
+                ))}
+              </DocRows>
+            ) : (
+              <p className="text-sm text-muted-foreground">Nothing paid yet.</p>
+            )}
+          </Panel>
+
+          <Panel title="Real cost">
+            <Facts
+              items={[
+                { label: "Goods", value: formatPrice(p.landed.goods) },
+                {
+                  label: "Import and other costs",
+                  value: formatPrice(p.landed.extra),
+                },
+                { label: "Total in taka", value: formatPrice(p.landed.total) },
+              ]}
+            />
+            <p className="mt-5 text-xs text-muted-foreground">
+              {p.currency === TAKA
+                ? "Shared over the items by their value."
+                : `Paid amounts count at what left your account; the rest at ${p.exchangeRate} taka per ${p.currency}. Shared over the items by their value.`}
+            </p>
+          </Panel>
+
+          <Panel title="Details">
+            <Facts
               items={[
                 {
-                  label: "Name",
+                  label: "Supplier",
                   value: (
                     <Link
                       href={`/admin/suppliers/${p.supplier.id}`}
@@ -418,11 +521,10 @@ async function PurchaseView({ params, searchParams }: Props) {
                 { label: "Their quotation", value: p.reference },
                 {
                   label: "Expected by",
-                  value: p.expectedDate ? formatDay(p.expectedDate) : null,
-                },
-                {
-                  label: "Received",
-                  value: p.receivedDate ? formatDay(p.receivedDate) : null,
+                  value:
+                    facts.received && facts.expected
+                      ? formatDay(facts.expected)
+                      : null,
                 },
                 { label: "Shipping", value: p.shipping },
                 { label: "Payment terms", value: p.paymentTerms },
@@ -431,129 +533,10 @@ async function PurchaseView({ params, searchParams }: Props) {
             />
           </Panel>
 
-          <Panel title="Their bill" icon={ReceiptText}>
-            {p.billNumber && p.billDate && p.dueDate ? (
-              <DetailList
-                items={[
-                  {
-                    label: "Bill number",
-                    value: (
-                      <span className="font-mono text-[13px]">
-                        {p.billNumber}
-                      </span>
-                    ),
-                  },
-                  { label: "Bill date", value: formatDay(p.billDate) },
-                  {
-                    label: "Pay by",
-                    value: (
-                      <span className={overdue ? "text-destructive" : ""}>
-                        {formatDay(p.dueDate)}
-                      </span>
-                    ),
-                  },
-                ]}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Not here yet. Add it when their invoice arrives.
-              </p>
-            )}
-            <div className="mt-4 flex flex-wrap gap-2">
-              {p.billFileName ? (
-                <a
-                  href={`/admin/purchases/${p.id}/bill`}
-                  target="_blank"
-                  rel="noopener"
-                  title={p.billFileName}
-                  className={btn}
-                >
-                  <FileText className="size-4" aria-hidden="true" />
-                  Open the bill
-                </a>
-              ) : null}
-              {cancelled ? null : (
-                <BillButton
-                  id={p.id}
-                  termDays={p.supplier.paymentTermDays}
-                  bill={
-                    p.billNumber && p.billDate && p.dueDate
-                      ? {
-                          number: p.billNumber,
-                          date: dayOf(p.billDate),
-                          due: dayOf(p.dueDate),
-                          fileName: p.billFileName,
-                        }
-                      : null
-                  }
-                />
-              )}
-            </div>
-          </Panel>
-
-          {p.payable && p.balance > 0 ? (
-            <Panel title="Reminder" icon={AlarmClock}>
-              <ReminderBox
-                kind="BILL"
-                id={p.id}
-                reminder={reminder}
-                today={dhakaToday()}
-              />
-            </Panel>
-          ) : null}
-
-          <Panel title="Payments" icon={Banknote}>
-            {p.allocations.length ? (
-              <ul className="-my-2 divide-y">
-                {p.allocations.map((a) => (
-                  <li
-                    key={a.payment.id}
-                    className="relative flex items-center justify-between gap-4 py-2.5 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <Link
-                        href={`/admin/supplier-payments/${a.payment.id}`}
-                        className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
-                      >
-                        {a.payment.number}
-                      </Link>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {formatDay(a.payment.date)} · {a.payment.mode}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-right font-medium tabular-nums">
-                      {money(a.amount)}
-                      {p.currency === TAKA ? null : (
-                        <span className="block text-xs font-normal text-muted-foreground">
-                          {formatPrice(a.amountTaka)}
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-muted-foreground">Nothing paid yet.</p>
-            )}
-          </Panel>
-
-          <Panel title="Real cost" icon={Calculator}>
-            <dl className="space-y-1.5 text-sm">
-              {line("Goods", formatPrice(p.landed.goods))}
-              {line("Import and other costs", formatPrice(p.landed.extra))}
-              {line("Total in taka", formatPrice(p.landed.total), true)}
-            </dl>
-            <p className="mt-3 text-xs text-muted-foreground">
-              {p.currency === TAKA
-                ? "Shared over the items by their value."
-                : `Paid amounts count at what left your account; the rest at ${p.exchangeRate} taka per ${p.currency}. Shared over the items by their value.`}
-            </p>
-          </Panel>
-
           {staff.role === "ADMIN" &&
           !p.allocations.length &&
           !p.costs.length ? (
-            <Panel title="Delete">
+            <Panel title="More">
               <DeletePurchase id={p.id} number={p.number} />
               <p className="mt-3 text-xs text-muted-foreground">
                 Only admins, and only while no payments or costs are on it.

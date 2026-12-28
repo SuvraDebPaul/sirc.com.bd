@@ -1,5 +1,6 @@
 // src/app/(dashboard)/admin/deliveries/new/page.tsx
-// A delivery challan for a sales order (?order=), pre-filled with everything left to send.
+// A delivery challan for a sales order (?order=), pre-filled with everything left to send, or
+// for repaired equipment that goes back without one (?repair=).
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,7 +10,10 @@ import { DeliveryForm } from "@/components/admin/delivery-form";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { btn } from "@/components/admin/styles";
 import { PageHeader } from "@/components/admin/ui";
-import { newDeliveryValues } from "@/lib/admin/deliveries";
+import {
+  newDeliveryValues,
+  returnDeliveryValues,
+} from "@/lib/admin/deliveries";
 
 export const metadata: Metadata = { title: "New delivery challan" };
 
@@ -22,7 +26,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewDeliveryPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewDeliveryView {...props} />
     </Suspense>
   );
@@ -30,6 +34,21 @@ export default function NewDeliveryPage(props: Props) {
 
 async function NewDeliveryView({ searchParams }: Props) {
   const sp = await searchParams;
+  const repair = one(sp.repair);
+  if (repair) {
+    const initial = await returnDeliveryValues(repair);
+    if (!initial) notFound();
+    return (
+      <div className="mx-auto max-w-[88rem]">
+        <PageHeader
+          back={{ href: `/admin/repairs/${repair}`, label: "Repair job" }}
+          title="New delivery challan"
+          description="For equipment going back after repair. When it's marked delivered, the repair jobs on it are returned too."
+        />
+        <DeliveryForm initial={initial} />
+      </div>
+    );
+  }
   const order = one(sp.order);
   if (!order) notFound();
   const initial = await newDeliveryValues(order);
@@ -37,7 +56,7 @@ async function NewDeliveryView({ searchParams }: Props) {
   const back = { href: `/admin/orders/${order}`, label: "Sales order" };
   if (initial === "nothing-left")
     return (
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-[88rem]">
         <PageHeader back={back} title="Nothing left to deliver" />
         <p className="text-sm text-muted-foreground">
           Every unit on this order is already on a delivery challan. Cancel a
@@ -49,7 +68,7 @@ async function NewDeliveryView({ searchParams }: Props) {
       </div>
     );
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={back}
         title="New delivery challan"

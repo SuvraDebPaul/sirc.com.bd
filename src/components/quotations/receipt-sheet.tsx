@@ -16,10 +16,21 @@ import {
   sheetLabel,
 } from "./sheet-parts";
 
-export function ReceiptSheet({ r }: { r: ReceiptDoc }) {
+export function ReceiptSheet({
+  r,
+  className,
+}: {
+  r: ReceiptDoc;
+  className?: string;
+}) {
   const by = r.receivedBy;
   return (
-    <SheetFrame kind="Money Receipt" number={r.number} seller={r.seller}>
+    <SheetFrame
+      kind="Money Receipt"
+      number={r.number}
+      seller={r.seller}
+      className={className}
+    >
       <MetaStrip
         cells={[
           ["Payment date", formatDay(r.date)],

@@ -17,6 +17,7 @@ import { prisma } from "@/lib/prisma";
 import { addDays, dayOf, dhakaToday } from "@/lib/quotations/dates";
 import { balanceSheet, loansOf, type Position } from "@/lib/reports/balance";
 import { profitOf } from "@/lib/reports/figures";
+import { type Period, periodBefore } from "@/lib/reports/period";
 import { activeMoneyAccounts } from "./money-accounts";
 import {
   costSelect,
@@ -208,6 +209,24 @@ export async function accountBalances(day = dhakaToday()) {
   };
 }
 
+/**
+ * Sales and profit of the dates a period is compared with. Null when they begin before the
+ * books do: half a record would look like growth.
+ */
+export async function figuresBefore(period: Period) {
+  await requireAdmin();
+  const before = periodBefore(period);
+  const start = await booksStart();
+  if (start && before.from < start) return null;
+  const [sales, others] = await Promise.all([
+    salesBetween(before.from, before.to),
+    otherCostsBetween(before.from, before.to),
+  ]);
+  if (!sales.length) return null;
+  const { revenue, net } = profitOf(sales, others, before.from, before.to);
+  return { name: before.name, revenue, net };
+}
+
 export type StatementRow = {
   key: string;
   day: string;
@@ -234,6 +253,7 @@ export async function accountStatement(id: string, from: string, to: string) {
             name: true,
             kind: true,
             details: true,
+            isActive: true,
             openingBalance: true,
           },
         }),
@@ -415,6 +435,7 @@ export async function accountStatement(id: string, from: string, to: string) {
     name: account?.name ?? "No account chosen",
     kind: account?.kind ?? null,
     details: account?.details ?? null,
+    isActive: account?.isActive ?? true,
     start,
     from: first,
     to,
@@ -475,7 +496,10 @@ export async function moneyMoveValues(from: {
     activeMoneyAccounts(),
     booksStart(),
   ]);
-  const accounts = active.map((a) => ({ id: a.id, name: a.name }));
+  const accounts: MoneyMoveValues["accounts"] = active.map((a) => ({
+    id: a.id,
+    name: a.name,
+  }));
   if (from.id) {
     if (!UUID.test(from.id)) return null;
     const m = await prisma.moneyMove.findUnique({
@@ -504,6 +528,9 @@ export async function moneyMoveValues(from: {
       start,
     };
   }
+  const { accounts: balances } = await accountBalances();
+  for (const a of accounts)
+    a.balance = balances.find((b) => b.id === a.id)?.balance;
   const chosen =
     accounts.find((a) => a.id === from.account)?.id ?? accounts[0]?.id ?? null;
   return {
@@ -664,7 +691,7 @@ export async function balanceSheetAt(asked: string) {
   ].filter((id) => id !== null);
   const [costs, orderCosts] = await Promise.all([
     stockCosts(productIds, true),
-    orderLineCosts(sent.map((s) => s.delivery.orderId)),
+    orderLineCosts(sent.flatMap((s) => s.delivery.orderId ?? [])),
   ]);
   const costOf = (id: string) => costs.get(id) ?? 0;
   const lineUnit = new Map(
@@ -746,7 +773,8 @@ export async function balanceSheetAt(asked: string) {
       const unit =
         (s.orderItemId ? lineUnit.get(s.orderItemId) : undefined) ??
         (s.productId ? costOf(s.productId) : 0);
-      count(s.delivery.orderId, unit * s.quantity);
+      // Without an order it's the customer's own equipment, going back
+      if (s.delivery.orderId) count(s.delivery.orderId, unit * s.quantity);
     }
     // Goods back on the shelf are neither sent nor invoiced any more
     for (const s of sales)

@@ -19,6 +19,7 @@
 //     purchase-orders/po-{id}                     customers' POs (private files)
 //     supplier-bills/bill-{id}                    suppliers' bills (private files)
 //     expense-receipts/receipt-{id}               expense receipts (private files)
+//     backups/{live|local}/sirc-backup-{time}     copies of the database (private files)
 //     site/...                                    logo, gallery, page banners (planned)
 //
 // Folders are named from slugs when the file is uploaded; renaming a product later
@@ -46,6 +47,8 @@ export const UPLOAD_FOLDERS = {
   /** Suppliers' bills and expense receipts. Private too. */
   supplierBills: `${IMAGE_ROOT}/supplier-bills`,
   expenseReceipts: `${IMAGE_ROOT}/expense-receipts`,
+  /** Copies of the database. Private: use putPrivateData. */
+  backups: `${IMAGE_ROOT}/backups`,
 } as const;
 
 /** Formats Cloudinary will accept for uploads (signed, so the browser can't change it). */
@@ -199,6 +202,98 @@ export function privateFileUrl(publicId: string, format: string) {
 export const destroyPrivateFile = (publicId: string) =>
   destroyImage(publicId, PRIVATE);
 
+/* -------------------------------------------------------- private data (backups) */
+
+/** Cloudinary's limit for one such file on the free plan. */
+export const MAX_DATA_BYTES = 10_000_000;
+
+const basicAuth = (c: { apiKey: string; apiSecret: string }) =>
+  `Basic ${Buffer.from(`${c.apiKey}:${c.apiSecret}`).toString("base64")}`;
+
+/** Stores a file that isn't an image, readable only with the API secret. Throws if it can't. */
+export async function putPrivateData(publicId: string, data: Buffer) {
+  const c = config();
+  if (!c) throw new Error("File storage isn't set up on the server.");
+  const params = {
+    asset_folder: publicId.slice(0, publicId.lastIndexOf("/")),
+    overwrite: "false",
+    public_id: publicId,
+    timestamp: Math.floor(Date.now() / 1000),
+    type: PRIVATE,
+  };
+  const body = new FormData();
+  for (const [k, v] of Object.entries(params)) body.set(k, String(v));
+  body.set("api_key", c.apiKey);
+  body.set("signature", sign(params, c.apiSecret));
+  body.set("file", new Blob([new Uint8Array(data)]), "data");
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${c.cloudName}/raw/upload`,
+    { method: "POST", body, signal: AbortSignal.timeout(120_000) },
+  );
+  if (!res.ok) {
+    const json = (await res.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    throw new Error(
+      `File storage refused the file (${json?.error?.message ?? res.status}).`,
+    );
+  }
+}
+
+/** The file's contents; throws if it can't be read. */
+export async function getPrivateData(publicId: string) {
+  const c = config();
+  if (!c) throw new Error("File storage isn't set up on the server.");
+  const now = Math.floor(Date.now() / 1000);
+  const params = {
+    expires_at: now + 60,
+    public_id: publicId,
+    timestamp: now,
+    type: PRIVATE,
+  };
+  const query = new URLSearchParams({
+    ...Object.fromEntries(
+      Object.entries(params).map(([k, v]) => [k, String(v)]),
+    ),
+    api_key: c.apiKey,
+    signature: sign(params, c.apiSecret),
+  });
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${c.cloudName}/raw/download?${query}`,
+    { cache: "no-store", signal: AbortSignal.timeout(120_000) },
+  );
+  if (!res.ok) throw new Error(`The file couldn't be read (${res.status}).`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+/** Files under a folder, newest first, straight from Cloudinary (no database needed). */
+export async function listPrivateData(folder: string) {
+  const c = config();
+  if (!c) throw new Error("File storage isn't set up.");
+  const query = new URLSearchParams({
+    prefix: `${folder}/`,
+    max_results: "500",
+  });
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${c.cloudName}/resources/raw/${PRIVATE}?${query}`,
+    { headers: { Authorization: basicAuth(c) } },
+  );
+  if (!res.ok) throw new Error(`The list couldn't be read (${res.status}).`);
+  const { resources } = (await res.json()) as {
+    resources: { public_id: string; bytes: number; created_at: string }[];
+  };
+  return resources
+    .map((r) => ({
+      publicId: r.public_id,
+      size: r.bytes,
+      at: new Date(r.created_at),
+    }))
+    .sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+export const destroyPrivateData = (publicId: string) =>
+  destroyImage(publicId, PRIVATE, "raw");
+
 /** True if `url` is an image in our own Cloudinary account (not any other site). */
 export function isOwnCloudinaryUrl(url: string) {
   const c = config();
@@ -223,7 +318,11 @@ export function publicIdFromUrl(url: string, folder: string) {
  * Deletes a file and clears it from Cloudinary's CDN. Failure is logged, not thrown:
  * the database row is already gone.
  */
-export async function destroyImage(publicId: string, type = "upload") {
+export async function destroyImage(
+  publicId: string,
+  type = "upload",
+  resource: "image" | "raw" = "image",
+) {
   const c = config();
   if (!c) return false;
   const params = {
@@ -241,7 +340,7 @@ export async function destroyImage(publicId: string, type = "upload") {
   });
   try {
     const res = await fetch(
-      `https://api.cloudinary.com/v1_1/${c.cloudName}/image/destroy`,
+      `https://api.cloudinary.com/v1_1/${c.cloudName}/${resource}/destroy`,
       { method: "POST", body },
     );
     const json = (await res.json()) as { result?: string };
@@ -260,7 +359,7 @@ export async function destroyImage(publicId: string, type = "upload") {
 export async function removeEmptyProductFolders(publicId: string) {
   const c = config();
   if (!c || !publicId.startsWith(`${UPLOAD_FOLDERS.products}/`)) return;
-  const auth = `Basic ${Buffer.from(`${c.apiKey}:${c.apiSecret}`).toString("base64")}`;
+  const auth = basicAuth(c);
   const product = publicId.slice(0, publicId.lastIndexOf("/"));
   const brand = product.slice(0, product.lastIndexOf("/"));
   for (const folder of [product, brand]) {
@@ -291,7 +390,7 @@ export async function removeEmptyContentFolder(publicId: string) {
     UPLOAD_FOLDERS.gallery,
   ].some((base) => folder.startsWith(`${base}/`));
   if (!c || !inContent || folder.split("/").length < 3) return;
-  const auth = `Basic ${Buffer.from(`${c.apiKey}:${c.apiSecret}`).toString("base64")}`;
+  const auth = basicAuth(c);
   try {
     // Fails harmlessly while other files are still in it
     await fetch(
@@ -311,7 +410,7 @@ export async function removeEmptyContentFolder(publicId: string) {
 export async function destroyImages(publicIds: string[]) {
   const c = config();
   if (!c || !publicIds.length) return;
-  const auth = `Basic ${Buffer.from(`${c.apiKey}:${c.apiSecret}`).toString("base64")}`;
+  const auth = basicAuth(c);
   for (let i = 0; i < publicIds.length; i += 100) {
     const query = new URLSearchParams({ invalidate: "true" });
     for (const id of publicIds.slice(i, i + 100))

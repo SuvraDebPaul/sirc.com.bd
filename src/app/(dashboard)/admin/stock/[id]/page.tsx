@@ -2,20 +2,19 @@
 // One product's stock: how many are here, promised and on the way, each unit's serial number,
 // everything that moved, and the form to count or correct it.
 
-import {
-  ClipboardCheck,
-  History,
-  ImageOff,
-  PackageOpen,
-  PencilLine,
-  ScanLine,
-  Settings2,
-} from "lucide-react";
+import { ClipboardCheck, PencilLine, ShoppingCart } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { DocRow, DocRows } from "@/components/admin/doc-rows";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import {
+  Facts,
+  heroButton,
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/record-hero";
 import {
   SerialTools,
   StockChangeForm,
@@ -26,14 +25,12 @@ import {
   UnitBadge,
   UnitTrail,
 } from "@/components/admin/stock-parts";
-import { btn, card } from "@/components/admin/styles";
-import { Thumb } from "@/components/admin/thumb";
-import { PageHeader, Panel, Pill } from "@/components/admin/ui";
+import { Panel, Pill } from "@/components/admin/ui";
 import { stockStatusName } from "@/lib/admin/labels";
 import { getStockItem } from "@/lib/admin/stock";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatDay } from "@/lib/quotations/dates";
-import { available } from "@/lib/stock/stock";
+import { available, stockState } from "@/lib/stock/stock";
 import { cn } from "@/lib/utils";
 
 type Props = { params: Promise<{ id: string }> };
@@ -45,7 +42,7 @@ const num = (n: number) => n.toLocaleString("en-US");
 export default function StockItemPage(props: Props) {
   // Session and params are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <StockItemView {...props} />
     </Suspense>
   );
@@ -61,48 +58,18 @@ async function StockItemView({ params }: Props) {
   // Units here first, then the ones that left
   const order = { SHELF: 0, PICKED: 1, EXPECTED: 2, OUT: 3, REMOVED: 4 };
   const units = [...p.units].sort((a, b) => order[a.state] - order[b.state]);
-  const figures = [
-    {
-      label: "In stock",
-      value: level.counted ? num(level.onHand) : "Not counted",
-      bad: level.counted && level.onHand < 0,
-    },
-    { label: "Promised", value: num(level.promised) },
-    {
-      label: "Free to sell",
-      value: level.counted ? num(available(level)) : "—",
-      bad: level.counted && available(level) < 0,
-    },
-    { label: "On the way", value: num(level.incoming) },
-  ];
+  const state = stockState(p);
+  const free = available(level);
+  // What's already on order may be enough
+  const buy = p.low && !level.incoming;
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
+    <div className="mx-auto max-w-[88rem]">
+      <RecordHero
         back={{ href: "/admin/stock", label: "Stock" }}
-        media={
-          <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border bg-white shadow-xs">
-            {p.image ? (
-              <Thumb
-                src={p.image}
-                alt=""
-                width={128}
-                className="size-full object-contain p-1.5"
-              />
-            ) : (
-              <ImageOff
-                className="size-6 text-muted-foreground/60"
-                aria-hidden="true"
-              />
-            )}
-          </span>
-        }
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="min-w-0 break-words">{p.name}</span>
-            {p.low ? <Pill tone="amber">Running low</Pill> : null}
-          </span>
-        }
+        title={p.name}
+        image={p.image}
+        badge={<Pill tone={state.tone}>{state.label}</Pill>}
         description={[
           p.detail,
           `Website shows: ${stockStatusName[p.stockStatus]}`,
@@ -110,39 +77,40 @@ async function StockItemView({ params }: Props) {
           .filter(Boolean)
           .join(" · ")}
         actions={
-          <Link href={`/admin/products/${p.id}`} className={btn}>
-            <PencilLine className="size-4" aria-hidden="true" />
-            Edit product
-          </Link>
+          <>
+            <Link href={`/admin/products/${p.id}`} className={heroButton}>
+              <PencilLine className="size-4" aria-hidden="true" />
+              Edit product
+            </Link>
+            <Link
+              href={`/admin/purchases/new?product=${p.id}`}
+              className={buy ? heroPrimary : heroButton}
+            >
+              <ShoppingCart className="size-4" aria-hidden="true" />
+              Buy more
+            </Link>
+            <a href="#count" className={buy ? heroButton : heroPrimary}>
+              <ClipboardCheck className="size-4" aria-hidden="true" />
+              {level.counted ? "Count or correct" : "Enter stock"}
+            </a>
+          </>
         }
+        facts={[
+          {
+            label: "In stock",
+            value: level.counted ? num(level.onHand) : "Not counted",
+          },
+          { label: "Promised on orders", value: num(level.promised) },
+          {
+            label: free < 0 && level.counted ? "Short by" : "Free to sell",
+            value: level.counted ? num(Math.abs(free)) : "Not known",
+          },
+          { label: "On the way", value: num(level.incoming) },
+        ]}
       />
 
-      <section
-        aria-label="Stock now"
-        className={cn(
-          card,
-          "mb-6 grid grid-cols-2 divide-x divide-y overflow-hidden sm:grid-cols-4 sm:divide-y-0",
-        )}
-      >
-        {figures.map((f) => (
-          <div key={f.label} className="px-5 py-4">
-            <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-              {f.label}
-            </p>
-            <p
-              className={cn(
-                "mt-1 font-heading text-xl font-semibold tabular-nums",
-                f.bad && "text-destructive",
-              )}
-            >
-              {f.value}
-            </p>
-          </div>
-        ))}
-      </section>
-
       {p.problems.length ? (
-        <div className="mb-6">
+        <div className="mb-5">
           <StockNotice title="Needs fixing" items={p.problems}>
             {p.challansMissing.length ? (
               <p className="mt-2">
@@ -152,7 +120,7 @@ async function StockItemView({ params }: Props) {
                     {i ? ", " : ""}
                     <Link
                       href={`/admin/deliveries/${d.id}#serials`}
-                      className="font-mono font-semibold underline underline-offset-2"
+                      className="font-semibold underline underline-offset-2"
                     >
                       {d.number}
                     </Link>
@@ -164,74 +132,54 @@ async function StockItemView({ params }: Props) {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-5">
           {p.incoming.length || p.promised.length ? (
-            <Panel title="Coming and going" icon={PackageOpen}>
-              <ul className="-my-2 divide-y text-sm">
+            <Panel title="Coming and going" bodyClassName="p-2">
+              <DocRows>
                 {p.incoming.map((i) => (
-                  <li
+                  <DocRow
                     key={i.line}
-                    className="flex justify-between gap-4 py-2.5"
+                    href={`/admin/purchases/${i.id}`}
+                    title={i.number}
+                    note={`From ${i.supplier.name}${i.expectedDate ? `, expected ${formatDay(i.expectedDate)}` : ""}`}
                   >
-                    <span className="min-w-0">
-                      <Link
-                        href={`/admin/purchases/${i.id}`}
-                        className="font-mono text-[13px] font-semibold text-primary hover:underline"
-                      >
-                        {i.number}
-                      </Link>{" "}
-                      from {i.supplier.name}
-                      {i.expectedDate ? (
-                        <span className="block text-xs text-muted-foreground">
-                          Expected {formatDay(i.expectedDate)}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="shrink-0 font-medium text-emerald-700 tabular-nums">
+                    <span className="font-semibold text-emerald-700 tabular-nums">
                       +{num(i.quantity)}
                     </span>
-                  </li>
+                  </DocRow>
                 ))}
                 {p.promised.map((o, i) => (
-                  <li
+                  <DocRow
                     key={`${o.id}-${i}`}
-                    className="flex justify-between gap-4 py-2.5"
+                    href={`/admin/orders/${o.id}`}
+                    title={o.number}
+                    note={`For ${o.company || o.name}`}
                   >
-                    <span className="min-w-0">
-                      <Link
-                        href={`/admin/orders/${o.id}`}
-                        className="font-mono text-[13px] font-semibold text-primary hover:underline"
-                      >
-                        {o.number}
-                      </Link>{" "}
-                      for {o.company || o.name}
-                    </span>
-                    <span className="shrink-0 font-medium tabular-nums">
+                    <span className="font-semibold tabular-nums">
                       −{num(o.quantity)}
                     </span>
-                  </li>
+                  </DocRow>
                 ))}
-              </ul>
+              </DocRows>
             </Panel>
           ) : null}
 
           {p.serials || units.length ? (
             <Panel
               title="Serial numbers"
-              icon={ScanLine}
               description={`${shelf.length} on the shelf${picked ? `, ${picked} picked` : ""}`}
               bodyClassName="p-0"
             >
               {units.length ? (
-                <ul className="max-h-[32rem] divide-y overflow-y-auto">
+                <ul className="max-h-[32rem] overflow-y-auto p-2">
                   {units.map((u) => (
                     <li
                       key={u.id}
-                      className="flex items-start justify-between gap-3 px-5 py-3"
+                      className="flex items-start justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-[#f9f7f7]"
                     >
                       <div className="min-w-0">
-                        <p className="font-mono text-sm font-semibold break-all">
+                        <p className="text-sm font-semibold break-all tabular-nums">
                           {u.serial}
                         </p>
                         <UnitTrail unit={u} />
@@ -258,36 +206,39 @@ async function StockItemView({ params }: Props) {
             </Panel>
           ) : null}
 
-          <Panel title="What moved" icon={History}>
+          <Panel title="What moved" bodyClassName="p-2">
             {p.history.length ? (
-              <ul className="-my-2 divide-y text-sm">
+              <ul>
                 {p.history.map((h) => (
-                  <li key={h.key} className="flex justify-between gap-4 py-2.5">
+                  <li
+                    key={h.key}
+                    className="relative flex items-center justify-between gap-4 rounded-xl px-3 py-2.5 text-sm transition-colors hover:bg-[#f9f7f7]"
+                  >
                     <div className="min-w-0">
                       {h.href ? (
                         <Link
                           href={h.href}
-                          className="font-mono text-[13px] font-semibold text-primary hover:underline"
+                          className="font-semibold tabular-nums outline-none after:absolute after:inset-0 after:rounded-xl hover:text-primary focus-visible:after:ring-2 focus-visible:after:ring-ring"
                         >
                           {h.label}
                         </Link>
                       ) : (
-                        <span className="font-medium">{h.label}</span>
+                        <span className="font-semibold">{h.label}</span>
                       )}
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-[13px] text-muted-foreground">
                         {[formatDay(h.date), h.detail]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
                       {h.serials ? (
-                        <p className="font-mono text-xs break-all text-muted-foreground">
-                          {h.serials.split("\n").join(", ")}
+                        <p className="text-[13px] break-all text-muted-foreground">
+                          Serial numbers {h.serials.split("\n").join(", ")}
                         </p>
                       ) : null}
                     </div>
                     <span
                       className={cn(
-                        "shrink-0 font-medium tabular-nums",
+                        "shrink-0 font-semibold tabular-nums",
                         h.quantity > 0 && "text-emerald-700",
                       )}
                     >
@@ -295,23 +246,23 @@ async function StockItemView({ params }: Props) {
                         ? `+${num(h.quantity)}`
                         : h.quantity < 0
                           ? `−${num(-h.quantity)}`
-                          : "0"}
+                          : "No change"}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                 Nothing yet. Start with a count of what&apos;s on the shelf.
               </p>
             )}
           </Panel>
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-5">
           <Panel
+            id="count"
             title={level.counted ? "Count or correct" : "Enter your stock"}
-            icon={ClipboardCheck}
           >
             <StockChangeForm
               productId={p.id}
@@ -328,7 +279,7 @@ async function StockItemView({ params }: Props) {
               ].join(" ")}
             />
           </Panel>
-          <Panel title="Settings" icon={Settings2}>
+          <Panel title="Settings">
             <StockSettings
               key={`${p.serials}-${p.reorderLevel}`}
               productId={p.id}
@@ -337,27 +288,23 @@ async function StockItemView({ params }: Props) {
             />
           </Panel>
           {p.isAdmin ? (
-            <Panel title="Value">
-              <p className="text-sm">
-                {p.cost ? (
-                  <>
-                    <span className="font-semibold tabular-nums">
-                      {formatPrice(p.cost.total)}
-                    </span>{" "}
-                    <span className="text-muted-foreground">
-                      at an average of {formatPrice(p.cost.unit)} each
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">
-                    No cost known yet. It comes from purchases, or the cost you
-                    enter with a count.
-                  </span>
-                )}
-              </p>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Only admins see this.
-              </p>
+            <Panel title="Value" description="Only admins see this.">
+              {p.cost ? (
+                <Facts
+                  items={[
+                    { label: "In stock", value: formatPrice(p.cost.total) },
+                    {
+                      label: "Average cost of one",
+                      value: formatPrice(p.cost.unit),
+                    },
+                  ]}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No cost known yet. It comes from purchases, or the cost you
+                  enter with a count.
+                </p>
+              )}
             </Panel>
           ) : null}
         </div>

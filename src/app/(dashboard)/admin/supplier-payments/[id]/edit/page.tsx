@@ -15,7 +15,7 @@ type Props = { params: Promise<{ id: string }> };
 export default function EditSupplierPaymentPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <EditSupplierPaymentView {...props} />
     </Suspense>
   );
@@ -26,7 +26,7 @@ async function EditSupplierPaymentView({ params }: Props) {
   const initial = await supplierPaymentValues({ id });
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{
           href: `/admin/supplier-payments/${id}`,
@@ -34,7 +34,7 @@ async function EditSupplierPaymentView({ params }: Props) {
         }}
         title={`Edit ${initial.number}`}
         description={
-          initial.supplier ? `To ${initial.supplier.label}.` : undefined
+          initial.supplier ? `To ${initial.supplier.label}` : undefined
         }
       />
       <SupplierPaymentForm initial={initial} />

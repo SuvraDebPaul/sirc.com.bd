@@ -33,7 +33,7 @@ export function sanitizePhotos(raw: unknown, max = 60): GalleryPhoto[] {
 
 /** Published albums that have photos, in display order. */
 export async function getPublishedAlbums(): Promise<GalleryAlbum[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("gallery");
 

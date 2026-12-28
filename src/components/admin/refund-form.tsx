@@ -9,12 +9,8 @@ import { formatMoney, round2, TAKA } from "@/lib/purchases/money";
 import type { RefundFormValues } from "@/lib/returns/refund-form";
 import { cn } from "@/lib/utils";
 import { Field, useLeaveWarning } from "./content-form-parts";
-import {
-  AmountInput,
-  DeleteRecord,
-  FormSection,
-  SaveBar,
-} from "./purchase-parts";
+import { FormLayout, GivenField, useFirstError } from "./form-layout";
+import { AmountInput, DeleteRecord, FormSection } from "./purchase-parts";
 import { area, input } from "./styles";
 
 export function RefundForm({ initial }: { initial: RefundFormValues }) {
@@ -27,6 +23,7 @@ export function RefundForm({ initial }: { initial: RefundFormValues }) {
     {},
   );
   const errors = state.fieldErrors ?? {};
+  const form = useFirstError(state);
   useLeaveWarning(dirty && !pending);
   const [last, setLast] = useState(state);
   if (state !== last) {
@@ -50,6 +47,7 @@ export function RefundForm({ initial }: { initial: RefundFormValues }) {
 
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -73,134 +71,155 @@ export function RefundForm({ initial }: { initial: RefundFormValues }) {
         setDirty(false);
         startTransition(() => action(data));
       }}
-      className="space-y-6"
     >
-      <FormSection
-        title="Refund"
-        description={`${customer ? "Their" : "Our"} unused advance: ${v.free.map((f) => formatMoney(f.amount, f.currency)).join(" and ") || "none"}.`}
+      <FormLayout
+        label={customer ? "You pay back" : "They pay back"}
+        figure={formatMoney(v.amount, v.currency)}
+        note={`${customer ? "To" : "From"} ${v.party.name}`}
+        rows={[
+          { label: "Unused advance", value: formatMoney(most, v.currency) },
+          !taka && {
+            label: "Reached your account",
+            value: formatMoney(v.amountTaka, TAKA),
+          },
+          {
+            label: "Advance left after",
+            value: formatMoney(
+              Math.max(0, round2(most - v.amount)),
+              v.currency,
+            ),
+            strong: true,
+          },
+        ]}
+        save={{ label: v.id ? "Save changes" : "Record refund" }}
+        state={state}
+        problem={
+          over
+            ? `Only ${formatMoney(most, v.currency)} can be paid back.`
+            : null
+        }
+        pending={pending}
+        dirty={dirty}
+        disabled={over || !v.amount}
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            id={id("amount")}
-            label={`${customer ? "Amount paid back" : "Amount they paid back"} (${v.currency})`}
-            error={errors.amount}
-            hint={`Up to ${formatMoney(most, v.currency)}.`}
-          >
-            <div className="flex">
-              <AmountInput
-                id={id("amount")}
-                decimals={customer ? 0 : 2}
-                value={v.amount}
-                onChange={(amount) => patch({ amount })}
-                aria-invalid={Boolean(errors.amount) || over}
-                className={cn(
-                  "text-left text-base font-semibold",
-                  v.free.length > 1 && "rounded-r-none",
-                )}
-              />
-              {v.free.length > 1 ? (
-                <select
-                  aria-label="Currency"
-                  value={v.currency}
-                  onChange={(e) => {
-                    const f = v.free.find((x) => x.currency === e.target.value);
-                    if (f)
-                      patch({
-                        currency: f.currency,
-                        amount: f.amount,
-                        amountTaka: f.taka,
-                      });
-                  }}
-                  className={cn(
-                    input,
-                    "w-24 shrink-0 rounded-l-none border-l-0 bg-muted/40",
-                  )}
-                >
-                  {v.free.map((f) => (
-                    <option key={f.currency} value={f.currency}>
-                      {f.currency}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
-            </div>
-          </Field>
-          {taka ? (
-            <div className="hidden sm:block" />
-          ) : (
+        <FormSection
+          title="Refund"
+          description={`${customer ? "Their" : "Our"} unused advance: ${v.free.map((f) => formatMoney(f.amount, f.currency)).join(" and ") || "none"}.`}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              id={id("amountTaka")}
-              label="Taka that reached your account"
-              error={errors.amountTaka}
-              hint={
-                v.amount && v.amountTaka
-                  ? `1 ${v.currency} = ${round2(v.amountTaka / v.amount)} taka.${gap ? ` ${formatMoney(Math.abs(gap), TAKA)} ${gap > 0 ? "more" : "less"} than it cost when you paid: shown as an exchange ${gap > 0 ? "gain" : "loss"}.` : ""}`
-                  : undefined
-              }
+              id={id("amount")}
+              label={`${customer ? "Amount paid back" : "Amount they paid back"} (${v.currency})`}
+              error={errors.amount}
+              hint={`Up to ${formatMoney(most, v.currency)}.`}
             >
-              <AmountInput
+              <div className="flex">
+                <AmountInput
+                  id={id("amount")}
+                  decimals={customer ? 0 : 2}
+                  value={v.amount}
+                  onChange={(amount) => patch({ amount })}
+                  aria-invalid={Boolean(errors.amount) || over}
+                  className={cn(
+                    "text-left text-base font-semibold",
+                    v.free.length > 1 && "rounded-r-none",
+                  )}
+                />
+                {v.free.length > 1 ? (
+                  <select
+                    aria-label="Currency"
+                    value={v.currency}
+                    onChange={(e) => {
+                      const f = v.free.find(
+                        (x) => x.currency === e.target.value,
+                      );
+                      if (f)
+                        patch({
+                          currency: f.currency,
+                          amount: f.amount,
+                          amountTaka: f.taka,
+                        });
+                    }}
+                    className={cn(
+                      input,
+                      "w-24 shrink-0 rounded-l-none border-l-0 bg-muted/40",
+                    )}
+                  >
+                    {v.free.map((f) => (
+                      <option key={f.currency} value={f.currency}>
+                        {f.currency}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </div>
+            </Field>
+            {taka ? null : (
+              <Field
                 id={id("amountTaka")}
-                decimals={0}
-                max={1_000_000_000}
-                value={v.amountTaka}
-                onChange={(amountTaka) => patch({ amountTaka })}
-                aria-invalid={Boolean(errors.amountTaka)}
-                className="text-left"
+                label="Taka that reached your account"
+                error={errors.amountTaka}
+                hint={
+                  v.amount && v.amountTaka
+                    ? `1 ${v.currency} = ${round2(v.amountTaka / v.amount)} taka.${gap ? ` ${formatMoney(Math.abs(gap), TAKA)} ${gap > 0 ? "more" : "less"} than it cost when you paid: shown as an exchange ${gap > 0 ? "gain" : "loss"}.` : ""}`
+                    : undefined
+                }
+              >
+                <AmountInput
+                  id={id("amountTaka")}
+                  decimals={0}
+                  max={1_000_000_000}
+                  value={v.amountTaka}
+                  onChange={(amountTaka) => patch({ amountTaka })}
+                  aria-invalid={Boolean(errors.amountTaka)}
+                  className="text-left"
+                />
+              </Field>
+            )}
+            <Field id={id("date")} label="Date" error={errors.date}>
+              <input
+                id={id("date")}
+                type="date"
+                value={v.date}
+                onChange={(e) => patch({ date: e.target.value })}
+                aria-invalid={Boolean(errors.date)}
+                className={input}
               />
             </Field>
-          )}
-          <Field id={id("date")} label="Date" error={errors.date}>
-            <input
-              id={id("date")}
-              type="date"
-              value={v.date}
-              onChange={(e) => patch({ date: e.target.value })}
-              aria-invalid={Boolean(errors.date)}
-              className={input}
-            />
-          </Field>
-          <div className="grid content-start gap-1.5">
-            <span className="text-sm font-medium">Refund number</span>
-            <p className="flex h-10 items-center rounded-lg border bg-muted/40 px-3 font-mono text-sm text-muted-foreground">
-              {v.number}
-              {v.id ? "" : " (on save)"}
-            </p>
-          </div>
-          <Field id={id("mode")} label="How it was paid" error={errors.mode}>
-            <select
-              id={id("mode")}
-              value={v.mode}
-              onChange={(e) => patch({ mode: e.target.value })}
-              className={input}
-            >
-              {v.modes.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            id={id("accountId")}
-            label={customer ? "Paid from" : "Paid into"}
-            error={errors.accountId}
-            hint="Accounts are managed in Settings."
-          >
-            <select
+            <Field id={id("mode")} label="How it was paid" error={errors.mode}>
+              <select
+                id={id("mode")}
+                value={v.mode}
+                onChange={(e) => patch({ mode: e.target.value })}
+                className={input}
+              >
+                {v.modes.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
               id={id("accountId")}
-              value={v.accountId ?? ""}
-              onChange={(e) => patch({ accountId: e.target.value || null })}
-              className={input}
+              label={customer ? "Paid from" : "Paid into"}
+              error={errors.accountId}
+              hint="Accounts are managed in Settings."
             >
-              {v.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-              <option value="">Not recorded</option>
-            </select>
-          </Field>
-          <div className="sm:col-span-2">
+              <select
+                id={id("accountId")}
+                value={v.accountId ?? ""}
+                onChange={(e) => patch({ accountId: e.target.value || null })}
+                className={input}
+              >
+                {v.accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+                <option value="">Not recorded</option>
+              </select>
+            </Field>
             <Field
               id={id("reference")}
               label="Reference"
@@ -216,42 +235,29 @@ export function RefundForm({ initial }: { initial: RefundFormValues }) {
                 className={input}
               />
             </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field
-              id={id("notes")}
-              label="Notes (internal)"
-              error={errors.notes}
-            >
-              <textarea
+            <GivenField
+              label="Refund number"
+              value={v.id ? v.number : `${v.number}, when saved`}
+            />
+            <div className="sm:col-span-2">
+              <Field
                 id={id("notes")}
-                rows={3}
-                maxLength={1000}
-                value={v.notes}
-                onChange={(e) => patch({ notes: e.target.value })}
-                className={area}
-              />
-            </Field>
+                label="Notes (internal)"
+                error={errors.notes}
+              >
+                <textarea
+                  id={id("notes")}
+                  rows={3}
+                  maxLength={1000}
+                  value={v.notes}
+                  onChange={(e) => patch({ notes: e.target.value })}
+                  className={area}
+                />
+              </Field>
+            </div>
           </div>
-        </div>
-      </FormSection>
-      <SaveBar
-        error={
-          state.error ??
-          (over
-            ? `Only ${formatMoney(most, v.currency)} can be paid back.`
-            : undefined)
-        }
-        pending={pending}
-        dirty={dirty}
-        disabled={over || !v.amount}
-        label={v.id ? "Save changes" : "Record refund"}
-      >
-        <span className="font-semibold text-foreground tabular-nums">
-          {formatMoney(v.amount, v.currency)}
-        </span>
-        {customer ? ` to ${v.party.name}` : ` from ${v.party.name}`}
-      </SaveBar>
+        </FormSection>
+      </FormLayout>
     </form>
   );
 }
@@ -259,8 +265,8 @@ export function RefundForm({ initial }: { initial: RefundFormValues }) {
 export function DeleteRefund({ id, number }: { id: string; number: string }) {
   return (
     <DeleteRecord title="Delete refund" onDelete={() => deleteRefund(id)}>
-      Delete refund <span className="font-mono">{number}</span>? The money shows
-      as an unused advance again. This can&apos;t be undone.
+      Delete refund <span className="font-semibold">{number}</span>? The money
+      shows as an unused advance again. This can&apos;t be undone.
     </DeleteRecord>
   );
 }

@@ -1,40 +1,38 @@
 // src/components/admin/money-accounts.tsx
-// Settings → Invoices & payments: the accounts payments are received into. Sits inside the
-// settings <form>, so its inputs have no name, its buttons are type="button" and its edits
-// save on their own (they don't mark the settings form as changed).
+// Settings → Money & expenses: the accounts payments go into. Sits inside the settings
+// <form>, so its inputs have no name, its buttons are type="button" and its edits save on
+// their own (they don't mark the settings form as changed).
 "use client";
 
-import {
-  Banknote,
-  Check,
-  Landmark,
-  Loader2,
-  Pencil,
-  Plus,
-  Smartphone,
-  Trash2,
-  X,
-} from "lucide-react";
-import { useState, useTransition } from "react";
+import { Loader2 } from "lucide-react";
+import { useId, useState, useTransition } from "react";
 import {
   deleteMoneyAccount,
   saveMoneyAccount,
   setMoneyAccountActive,
 } from "@/lib/admin/money-account-actions";
 import type { MoneyAccountRow } from "@/lib/admin/money-accounts";
+import { plural } from "@/lib/todo/todo";
 import { cn } from "@/lib/utils";
 import { useConfirm } from "./confirm-dialog";
+import { Field } from "./content-form-parts";
+import { FormSection } from "./purchase-parts";
 import { btn, input, primary } from "./styles";
+import { Pill } from "./ui";
 
 const kinds = [
-  { value: "CASH", label: "Cash", icon: Banknote },
-  { value: "BANK", label: "Bank", icon: Landmark },
-  { value: "MOBILE", label: "Mobile wallet", icon: Smartphone },
+  { value: "CASH", label: "Cash" },
+  { value: "BANK", label: "Bank account" },
+  { value: "MOBILE", label: "Mobile wallet" },
 ] as const;
+
+const textButton =
+  "h-8 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-50";
 
 type Draft = { id: string | null; name: string; kind: string; details: string };
 
 export function MoneyAccounts({ accounts }: { accounts: MoneyAccountRow[] }) {
+  const uid = useId();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -49,39 +47,63 @@ export function MoneyAccounts({ accounts }: { accounts: MoneyAccountRow[] }) {
         setDraft(null);
       }
     });
+  const close = () => {
+    setDraft(null);
+    setError(null);
+  };
 
   const editor = (d: Draft) => (
-    <div className="grid gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-[1fr_10rem]">
-      <input
-        aria-label="Account name"
-        placeholder="e.g. City Bank – current account"
-        value={d.name}
-        maxLength={60}
-        onChange={(e) => setDraft({ ...d, name: e.target.value })}
-        className={input}
-        // biome-ignore lint/a11y/noAutofocus: opened by the user's click
-        autoFocus
-      />
-      <select
-        aria-label="Kind"
-        value={d.kind}
-        onChange={(e) => setDraft({ ...d, kind: e.target.value })}
-        className={input}
-      >
-        {kinds.map((k) => (
-          <option key={k.value} value={k.value}>
-            {k.label}
-          </option>
-        ))}
-      </select>
-      <input
-        aria-label="Details"
-        placeholder="Account or wallet number, branch (staff only)"
-        value={d.details}
-        maxLength={200}
-        onChange={(e) => setDraft({ ...d, details: e.target.value })}
-        className={cn(input, "sm:col-span-2")}
-      />
+    // biome-ignore lint/a11y/noStaticElementInteractions: Enter in a box saves the account, not the settings form around it
+    <div
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement))
+          return;
+        e.preventDefault();
+        if (!pending) run(() => saveMoneyAccount(d));
+      }}
+      className="grid gap-4 rounded-xl bg-muted/40 p-4 sm:grid-cols-[minmax(0,1fr)_12rem]"
+    >
+      <Field id={`${uid}-name`} label="Account name">
+        <input
+          id={`${uid}-name`}
+          placeholder="e.g. City Bank, current account"
+          value={d.name}
+          maxLength={60}
+          onChange={(e) => setDraft({ ...d, name: e.target.value })}
+          className={input}
+          // biome-ignore lint/a11y/noAutofocus: opened by the user's click
+          autoFocus
+        />
+      </Field>
+      <Field id={`${uid}-kind`} label="Kind">
+        <select
+          id={`${uid}-kind`}
+          value={d.kind}
+          onChange={(e) => setDraft({ ...d, kind: e.target.value })}
+          className={input}
+        >
+          {kinds.map((k) => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="sm:col-span-2">
+        <Field
+          id={`${uid}-details`}
+          label="Number and branch"
+          hint="Only staff see this."
+        >
+          <input
+            id={`${uid}-details`}
+            value={d.details}
+            maxLength={200}
+            onChange={(e) => setDraft({ ...d, details: e.target.value })}
+            className={input}
+          />
+        </Field>
+      </div>
       <div className="flex gap-2 sm:col-span-2">
         <button
           type="button"
@@ -91,20 +113,10 @@ export function MoneyAccounts({ accounts }: { accounts: MoneyAccountRow[] }) {
         >
           {pending ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Check className="size-4" aria-hidden="true" />
-          )}
+          ) : null}
           {d.id ? "Save account" : "Add account"}
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setDraft(null);
-            setError(null);
-          }}
-          className={btn}
-        >
-          <X className="size-4" aria-hidden="true" />
+        <button type="button" onClick={close} className={cn(btn, "h-10")}>
           Cancel
         </button>
       </div>
@@ -113,139 +125,129 @@ export function MoneyAccounts({ accounts }: { accounts: MoneyAccountRow[] }) {
 
   return (
     // Typing here isn't a change to the settings form
-    <fieldset
-      className="grid gap-3 rounded-xl border p-4"
-      onChange={(e) => e.stopPropagation()}
-    >
-      <legend className="px-1 text-sm font-semibold">
-        Deposit to accounts
-      </legend>
-      <p className="-mt-1 text-sm text-muted-foreground">
-        Picked when recording a payment. Accounts already used can only be
-        switched off. Changes here save straight away. What&apos;s in each
-        account is under Money accounts.
-      </p>
-      <ul className="divide-y rounded-xl border">
-        {accounts.map((a) => {
-          const Kind = kinds.find((k) => k.value === a.kind)?.icon ?? Landmark;
-          if (draft?.id === a.id)
-            return (
-              <li key={a.id} className="p-2">
+    <div onChange={(e) => e.stopPropagation()}>
+      <FormSection
+        title="Your accounts"
+        description="Where payments go in and out. Changes here are saved straight away."
+        actions={
+          draft && !draft.id ? null : (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setDraft({ id: null, name: "", kind: "BANK", details: "" });
+              }}
+              className={btn}
+            >
+              Add account
+            </button>
+          )
+        }
+      >
+        {draft && !draft.id ? (
+          <div className="mb-3">{editor(draft)}</div>
+        ) : null}
+        <ul className="-my-2 divide-y divide-border/60">
+          {accounts.map((a) =>
+            draft?.id === a.id ? (
+              <li key={a.id} className="py-3">
                 {editor(draft)}
               </li>
-            );
-          return (
-            <li
-              key={a.id}
-              className={cn(
-                "flex items-center gap-3 px-3 py-2.5",
-                !a.isActive && "opacity-60",
-              )}
-            >
-              <Kind
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {a.name}
-                  {a.isActive ? null : (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                      Off
-                    </span>
+            ) : (
+              <li
+                key={a.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-3"
+              >
+                <div className="min-w-0 flex-1 basis-52">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                    {a.name}
+                    {a.isActive ? null : <Pill tone="gray">Switched off</Pill>}
+                  </p>
+                  <p className="text-[13px] text-muted-foreground">
+                    {[
+                      kinds.find((k) => k.value === a.kind)?.label,
+                      a.details,
+                      a.used
+                        ? `used ${plural(a.used, "time")}`
+                        : "not used yet",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+                <div className="-ml-2.5 flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setDraft({
+                        id: a.id,
+                        name: a.name,
+                        kind: a.kind,
+                        details: a.details ?? "",
+                      });
+                    }}
+                    className={textButton}
+                  >
+                    Edit<span className="sr-only"> {a.name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      run(() => setMoneyAccountActive(a.id, !a.isActive))
+                    }
+                    className={textButton}
+                  >
+                    {a.isActive ? "Switch off" : "Switch on"}
+                    <span className="sr-only"> {a.name}</span>
+                  </button>
+                  {/* One with payments can only be switched off */}
+                  {a.used ? null : (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={async () => {
+                        if (
+                          await confirm({
+                            title: "Delete account",
+                            message: (
+                              <>
+                                Delete <strong>{a.name}</strong>? No payments
+                                went into it.
+                              </>
+                            ),
+                            confirmLabel: "Delete",
+                            tone: "danger",
+                          })
+                        )
+                          run(() => deleteMoneyAccount(a.id));
+                      }}
+                      className={cn(
+                        textButton,
+                        "hover:bg-red-50 hover:text-red-700",
+                      )}
+                    >
+                      Delete<span className="sr-only"> {a.name}</span>
+                    </button>
                   )}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {[
-                    a.details,
-                    a.used
-                      ? `Used ${a.used} ${a.used === 1 ? "time" : "times"}`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Not used yet"}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() =>
-                  run(() => setMoneyAccountActive(a.id, !a.isActive))
-                }
-                className="rounded-lg px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {a.isActive ? "Switch off" : "Switch on"}
-              </button>
-              <button
-                type="button"
-                aria-label={`Edit ${a.name}`}
-                onClick={() =>
-                  setDraft({
-                    id: a.id,
-                    name: a.name,
-                    kind: a.kind,
-                    details: a.details ?? "",
-                  })
-                }
-                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Pencil className="size-4" aria-hidden="true" />
-              </button>
-              {a.used ? null : (
-                <button
-                  type="button"
-                  aria-label={`Delete ${a.name}`}
-                  disabled={pending}
-                  onClick={async () => {
-                    if (
-                      await confirm({
-                        title: "Delete account",
-                        message: (
-                          <>
-                            Delete <strong>{a.name}</strong>? No payments were
-                            received into it.
-                          </>
-                        ),
-                        confirmLabel: "Delete",
-                        tone: "danger",
-                      })
-                    )
-                      run(() => deleteMoneyAccount(a.id));
-                  }}
-                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-red-50 hover:text-red-700"
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </button>
-              )}
+                </div>
+              </li>
+            ),
+          )}
+          {accounts.length || draft ? null : (
+            <li className="py-3 text-sm text-muted-foreground">
+              No accounts yet. Add your bank, cash and bKash.
             </li>
-          );
-        })}
-        {accounts.length ? null : (
-          <li className="px-3 py-4 text-sm text-muted-foreground">
-            No accounts yet.
-          </li>
-        )}
-      </ul>
-      {draft && !draft.id ? (
-        editor(draft)
-      ) : (
-        <button
-          type="button"
-          onClick={() =>
-            setDraft({ id: null, name: "", kind: "BANK", details: "" })
-          }
-          className={cn(btn, "justify-self-start")}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          Add account
-        </button>
-      )}
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-      {confirmDialog}
-    </fieldset>
+          )}
+        </ul>
+        {error ? (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {error}
+          </p>
+        ) : null}
+        {confirmDialog}
+      </FormSection>
+    </div>
   );
 }

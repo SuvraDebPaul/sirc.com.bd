@@ -29,6 +29,7 @@ const target = z.object({
     "INVOICE",
     "BILL",
     "STOCK",
+    "REPAIR",
   ]),
   id: z.string().uuid(),
 });
@@ -42,6 +43,7 @@ const timeline: Record<Kind, ActivitySubject> = {
   INVOICE: "INVOICE",
   BILL: "PURCHASE",
   STOCK: "PRODUCT",
+  REPAIR: "REPAIR",
 };
 
 function exists(kind: Kind, id: string) {
@@ -61,6 +63,8 @@ function exists(kind: Kind, id: string) {
       return prisma.purchase.count(where);
     case "STOCK":
       return prisma.product.count(where);
+    case "REPAIR":
+      return prisma.repairJob.count(where);
   }
 }
 

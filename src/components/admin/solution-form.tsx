@@ -136,7 +136,7 @@ export function SolutionForm({
     >
       {solution ? <input type="hidden" name="id" value={solution.id} /> : null}
 
-      <div className="min-w-0 space-y-5 rounded-2xl border bg-background p-5 shadow-xs sm:p-6">
+      <div className="min-w-0 space-y-5 admin-card p-5 sm:p-6">
         <Field id={id("name")} label="Name" error={errors.name}>
           <input
             id={id("name")}
@@ -266,7 +266,7 @@ export function SolutionForm({
           viewHref={solution ? `/solutions/${solution.slug}` : undefined}
         />
 
-        <section className="space-y-4 rounded-2xl border bg-background p-5 shadow-xs">
+        <section className="space-y-4 admin-card p-5">
           <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
             Menu
           </h2>
@@ -339,7 +339,7 @@ export function SolutionForm({
           </Field>
         </section>
 
-        <section className="space-y-4 rounded-2xl border bg-background p-5 shadow-xs">
+        <section className="space-y-4 admin-card p-5">
           <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
             Links
           </h2>

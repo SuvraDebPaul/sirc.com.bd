@@ -73,6 +73,45 @@ export function readPeriod(
   };
 }
 
+/**
+ * The dates to compare a period with: the same days a year or a month earlier, or for any
+ * other dates as many days right before them. A period still running only counts up to today.
+ */
+export function periodBefore(p: Period, today = dhakaToday()) {
+  const to = p.to > today && p.from <= today ? today : p.to;
+  const [y, m, d] = to.split("-").map(Number);
+  const [fy, fm] = p.from.split("-").map(Number);
+  /** Never past the end of a shorter month. */
+  const day = (year: number, month: number) => {
+    const end = iso(year, month, 0);
+    const same = `${end.slice(0, 8)}${String(d).padStart(2, "0")}`;
+    return same < end ? same : end;
+  };
+  if (p.key === "this-year" || p.key === "last-year")
+    return {
+      from: iso(fy - 1, fm - 1, 1),
+      to: day(y - 1, m),
+      name: to < p.to ? "the same days last year" : "the year before",
+    };
+  if (p.key === "this-month")
+    return {
+      ...sameDaysLastMonth(to),
+      name: "the same days last month",
+    };
+  if (p.key === "last-month")
+    return {
+      from: iso(fy, fm - 2, 1),
+      to: iso(fy, fm - 1, 0),
+      name: "the month before",
+    };
+  const days = Math.round((Date.parse(to) - Date.parse(p.from)) / 86_400_000);
+  return {
+    from: addDays(p.from, -days - 1),
+    to: addDays(p.from, -1),
+    name: days ? `the ${days + 1} days before` : "the day before",
+  };
+}
+
 /** The day a balance sheet is for (never after today), with the usual choices. */
 export function readDay(on: string | undefined, today = dhakaToday()) {
   const [y, m] = today.split("-").map(Number);

@@ -1,180 +1,194 @@
 // src/components/admin/deal-flow.tsx
 // The deal at a glance, on every sales document: lead → quotation → customer PO → sales
-// order → delivery → invoice → payment, with each step's documents and the next thing to do.
-import {
-  ArrowRight,
-  Check,
-  ClipboardCheck,
-  ClipboardList,
-  FileSignature,
-  HandCoins,
-  Inbox,
-  type LucideIcon,
-  ReceiptText,
-  Route,
-  Truck,
-} from "lucide-react";
+// order → delivery → invoice → payment, as one line of steps with each step's documents,
+// and the next thing to do.
+import { ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
+import type { CSSProperties, ReactNode } from "react";
 import {
+  type DealFlow,
   type FlowAnchor,
-  type FlowStepKey,
+  type FlowStep,
   getDealFlow,
 } from "@/lib/admin/deal-flow";
 import { statusTone, toneClass } from "@/lib/admin/labels";
 import { cn } from "@/lib/utils";
-import { btn, card, cardHeader, primary } from "./styles";
-
-const icons: Record<FlowStepKey, LucideIcon> = {
-  request: Inbox,
-  quotation: FileSignature,
-  po: ClipboardCheck,
-  order: ClipboardList,
-  delivery: Truck,
-  invoice: ReceiptText,
-  payment: HandCoins,
-};
+import { btn, card, primary } from "./styles";
 
 export async function DealFlowPanel({
   anchor,
   className,
+  skip,
 }: {
   anchor: FlowAnchor;
   className?: string;
+  /** Leaves out next steps whose address starts with these: the page has its own buttons. */
+  skip?: string[];
 }) {
   const flow = await getDealFlow(anchor);
-  if (!flow) return null;
-  const done = flow.steps.filter((s) => s.state === "done").length;
-  const counted = flow.steps.filter((s) => s.state !== "skipped").length;
+  return flow ? (
+    <DealFlowView flow={flow} className={className} skip={skip} />
+  ) : null;
+}
 
+export function DealFlowView({
+  flow,
+  className,
+  skip = [],
+}: {
+  flow: DealFlow;
+  className?: string;
+  skip?: string[];
+}) {
+  const actions = flow.actions.filter(
+    (a) => !skip.some((s) => a.href.startsWith(s)),
+  );
+  // The page's own button is the main one when it does one of these
+  const lead = actions.length === flow.actions.length;
+  return (
+    <StepsCard
+      title="Deal progress"
+      steps={flow.steps}
+      className={className}
+      actions={
+        actions.length ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {actions.map((a) => (
+              <Link
+                key={a.href + a.label}
+                href={a.href}
+                className={cn(lead && a.primary ? primary : btn, "h-9 px-3.5")}
+              >
+                {a.label}
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        ) : null
+      }
+    />
+  );
+}
+
+type CardStep = Omit<FlowStep, "key"> & { key: string };
+
+/** A card with numbered steps on one line. */
+export function StepsCard({
+  title,
+  steps,
+  actions,
+  className,
+}: {
+  title: string;
+  steps: CardStep[];
+  actions?: ReactNode;
+  className?: string;
+}) {
+  const done = steps.filter((s) => s.state === "done").length;
+  const counted = steps.filter((s) => s.state !== "skipped").length;
   return (
     <section
-      aria-label="Deal progress"
-      className={cn(card, "overflow-hidden print:hidden", className)}
+      aria-label={title}
+      className={cn(card, "@container print:hidden", className)}
     >
-      <div className={cn(cardHeader, "rounded-t-2xl")}>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="grid size-7 shrink-0 place-items-center rounded-lg bg-background text-muted-foreground ring-1 ring-border"
-          >
-            <Route className="size-4" />
-          </span>
-          <h2 className="font-heading text-base font-semibold">
-            Deal progress
-          </h2>
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-5 pt-4 pb-4">
+        <div>
+          <h2 className="font-heading text-base font-semibold">{title}</h2>
+          <p className="text-[13px] text-muted-foreground tabular-nums">
+            {done} of {counted} steps done
+          </p>
         </div>
-        <span className="text-xs font-medium text-muted-foreground tabular-nums">
-          {done} of {counted} steps done
-        </span>
-      </div>
-
+        {actions}
+      </header>
       <ol
+        style={{ "--steps": steps.length } as CSSProperties}
+        className="px-5 pb-5 @[50rem]:grid @[50rem]:grid-cols-[repeat(var(--steps),minmax(0,1fr))]"
+      >
+        {steps.map((step, i) => (
+          <Step key={step.key} step={step} n={i + 1} />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Side by side where there's room, under each other where there isn't. */
+function Step({ step, n }: { step: CardStep; n: number }) {
+  const { state } = step;
+  return (
+    <li
+      aria-current={state === "active" ? "step" : undefined}
+      className="group/step relative flex min-w-0 gap-3.5 pb-5 last:pb-0 @[50rem]:block @[50rem]:pr-2 @[50rem]:pb-0"
+    >
+      {/* The line on to the next step */}
+      <span
+        aria-hidden="true"
         className={cn(
-          "grid grid-cols-2 gap-px bg-border sm:grid-cols-4",
-          // Seven steps leave one gap in rows of two or four: the last one fills it
-          flow.steps.length % 2 && "[&>li:last-child]:col-span-2",
-          flow.steps.length === 7 &&
-            "xl:grid-cols-7 xl:[&>li:last-child]:col-span-1",
+          "absolute top-9 bottom-1 left-3.5 w-0.5 -translate-x-1/2 rounded-full group-last/step:hidden @[50rem]:top-3.5 @[50rem]:right-2 @[50rem]:bottom-auto @[50rem]:left-9 @[50rem]:h-0.5 @[50rem]:w-auto @[50rem]:translate-x-0 @[50rem]:-translate-y-1/2",
+          state === "done" ? "bg-emerald-600/70" : "bg-border",
+        )}
+      />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums",
+          state === "done" && "bg-emerald-600 text-white",
+          state === "active" &&
+            "bg-primary text-primary-foreground ring-4 ring-primary/15",
+          state === "todo" && "bg-[#f1eded] text-muted-foreground",
+          state === "skipped" &&
+            "border border-dashed border-foreground/25 text-muted-foreground",
         )}
       >
-        {flow.steps.map((step, i) => {
-          const Icon = icons[step.key];
-          return (
-            <li
-              key={step.key}
-              aria-current={step.state === "active" ? "step" : undefined}
-              className={cn(
-                "flex min-w-0 flex-col gap-2 bg-background p-4",
-                // A gradient, so the tint sits on the white instead of replacing it
-                step.state === "active" &&
-                  "bg-linear-to-b from-primary/[0.05] to-primary/[0.05]",
-              )}
-            >
-              <div className="flex items-center gap-2">
+        {state === "done" ? <Check className="size-3.5" /> : n}
+      </span>
+      <div className="min-w-0 flex-1 @max-[50rem]:pt-1 @[50rem]:mt-3">
+        <p
+          className={cn(
+            "text-sm font-semibold",
+            state === "active" && "text-primary",
+            (state === "todo" || state === "skipped") &&
+              "text-muted-foreground",
+          )}
+        >
+          {step.title}
+          {state === "done" ? <span className="sr-only"> (done)</span> : null}
+        </p>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">
+          {step.summary}
+        </p>
+        {step.docs.length ? (
+          <ul className="mt-2 space-y-1.5">
+            {step.docs.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-1.5">
+                {d.current ? (
+                  <span
+                    aria-current="page"
+                    className="max-w-full truncate text-[13px] font-semibold tabular-nums"
+                  >
+                    {d.number}
+                  </span>
+                ) : (
+                  <Link
+                    href={d.href}
+                    className="max-w-full truncate rounded text-[13px] font-semibold text-primary tabular-nums underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {d.number}
+                  </Link>
+                )}
                 <span
-                  aria-hidden="true"
                   className={cn(
-                    "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold",
-                    step.state === "done" && "bg-emerald-600 text-white",
-                    step.state === "active" &&
-                      "bg-primary text-primary-foreground ring-4 ring-primary/15",
-                    step.state === "todo" && "bg-muted text-muted-foreground",
-                    step.state === "skipped" &&
-                      "border border-dashed text-muted-foreground",
+                    "rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium",
+                    toneClass[statusTone[d.status]],
                   )}
                 >
-                  {step.state === "done" ? (
-                    <Check className="size-3.5" />
-                  ) : (
-                    <Icon className="size-3.5" />
-                  )}
+                  {d.statusLabel}
                 </span>
-                <span className="min-w-0">
-                  <span className="block text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                    Step {i + 1}
-                  </span>
-                  <span
-                    className={cn(
-                      "block truncate text-sm font-semibold",
-                      step.state === "skipped" && "text-muted-foreground",
-                    )}
-                  >
-                    {step.title}
-                  </span>
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">{step.summary}</p>
-              {step.docs.length ? (
-                <ul className="space-y-1">
-                  {step.docs.map((d) => (
-                    <li key={d.id}>
-                      <Link
-                        href={d.href}
-                        aria-current={d.current ? "page" : undefined}
-                        title={d.statusLabel}
-                        className={cn(
-                          "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md px-1.5 py-1 text-xs hover:bg-muted",
-                          d.current && "bg-muted ring-1 ring-border",
-                        )}
-                      >
-                        <span className="max-w-full truncate font-mono font-semibold text-primary">
-                          {d.number}
-                        </span>
-                        <span
-                          className={cn(
-                            "shrink-0 rounded px-1.5 py-px text-[10px] font-medium ring-1 ring-inset",
-                            toneClass[statusTone[d.status]],
-                          )}
-                        >
-                          {d.statusLabel}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          );
-        })}
-      </ol>
-
-      {flow.actions.length ? (
-        <div className="flex flex-wrap items-center gap-2 border-t bg-muted/30 px-4 py-3">
-          <span className="mr-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            Next
-          </span>
-          {flow.actions.map((a) => (
-            <Link
-              key={a.href + a.label}
-              href={a.href}
-              className={cn(a.primary ? primary : btn, "h-8 text-xs")}
-            >
-              {a.label}
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </Link>
-          ))}
-        </div>
-      ) : null}
-    </section>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </li>
   );
 }

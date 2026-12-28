@@ -23,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function ExpensePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <ExpenseView {...props} />
     </Suspense>
   );
@@ -39,11 +39,17 @@ async function ExpenseView({ params }: Props) {
   ]);
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: "/admin/expenses", label: "Expenses" }}
-        title={<span className="font-mono">{initial.number}</span>}
-        description={initial.category}
+        title={initial.category}
+        description={[
+          initial.number,
+          initial.payee && `to ${initial.payee}`,
+          initial.link && `for ${initial.link.label}`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <>
             {initial.fileName ? (
@@ -64,10 +70,11 @@ async function ExpenseView({ params }: Props) {
           </>
         }
       />
-      <ExpenseForm initial={initial} />
-      <Panel title="History" className="mt-6">
-        <Timeline entries={activities} />
-      </Panel>
+      <ExpenseForm initial={initial}>
+        <Panel title="History">
+          <Timeline entries={activities} />
+        </Panel>
+      </ExpenseForm>
     </div>
   );
 }

@@ -12,8 +12,15 @@ import {
 } from "@/lib/admin/actions";
 import { cn } from "@/lib/utils";
 import { type ConfirmOptions, useConfirm } from "./confirm-dialog";
+import { btn } from "./styles";
 
-type StatusOption = { value: string; label: string; danger?: boolean };
+type StatusOption = {
+  value: string;
+  label: string;
+  danger?: boolean;
+  /** The usual next one: stands out. */
+  main?: boolean;
+};
 
 export function StatusButtons({
   kind,
@@ -38,7 +45,7 @@ export function StatusButtons({
     kind === "order"
       ? {
           title: "Cancel order",
-          message: `Mark this order as ${o.label.toLowerCase()}?`,
+          message: "Cancel this order?",
           tip: "You can reopen a cancelled order later if the customer changes their mind.",
           confirmLabel: "Cancel order",
           cancelLabel: "Keep order",
@@ -88,11 +95,12 @@ export function StatusButtons({
               aria-pressed={current ? isCurrent : undefined}
               className={cn(
                 "inline-flex h-9 items-center rounded-lg border px-3.5 text-sm font-medium transition-colors disabled:cursor-default",
-                isCurrent
+                isCurrent || o.main
                   ? "border-primary bg-primary text-primary-foreground"
                   : o.danger
                     ? "text-destructive hover:border-destructive/40 hover:bg-destructive/5"
                     : "bg-background hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
+                o.main && "hover:bg-primary/90",
                 pending && !isCurrent && "opacity-60",
               )}
             >
@@ -133,7 +141,9 @@ export function NoteForm({
     | "PURCHASE"
     | "SUPPLIER_PAYMENT"
     | "CREDIT_NOTE"
-    | "REFUND";
+    | "REFUND"
+    | "WARRANTY"
+    | "REPAIR";
   id: string;
 }) {
   const [state, action, pending] = useActionState<AdminActionState, FormData>(
@@ -187,12 +197,12 @@ export function NoteForm({
   );
 }
 
-export function PrintButton() {
+export function PrintButton({ className = btn }: { className?: string }) {
   return (
     <button
       type="button"
       onClick={() => window.print()}
-      className="inline-flex h-9 items-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted print:hidden"
+      className={cn(className, "print:hidden")}
     >
       <Printer className="size-4" aria-hidden="true" />
       Print

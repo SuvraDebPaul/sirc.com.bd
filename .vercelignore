@@ -10,3 +10,4 @@ node_modules
 .agents
 .windsurf
 *.tsbuildinfo
+backups

@@ -14,10 +14,15 @@ import type { MoneyOverview } from "@/lib/admin/overview";
 import type { getCatalogueHealth, getOverview } from "@/lib/admin/queries";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatDay } from "@/lib/quotations/dates";
-import type { Todo, TodoGroupKey, TodoTone } from "@/lib/todo/todo";
+import {
+  byUrgency,
+  type Todo,
+  type TodoGroupKey,
+  type TodoTone,
+} from "@/lib/todo/todo";
 import { cn } from "@/lib/utils";
 import { SalesTarget } from "./sales-target";
-import { panel } from "./styles";
+import { card, heroCard } from "./styles";
 
 type Overview = Awaited<ReturnType<typeof getOverview>>;
 
@@ -39,7 +44,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={cn(panel, "flex min-w-0 flex-col", className)}>
+    <section className={cn(card, "flex min-w-0 flex-col", className)}>
       <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-3">
         <div className="min-w-0">
           <h2 className="font-heading text-base font-semibold">{title}</h2>
@@ -209,7 +214,7 @@ function Figure({
     <section
       aria-label={label}
       className={cn(
-        panel,
+        card,
         "relative flex min-w-0 flex-col p-5 transition-shadow hover:shadow-[0_1px_2px_rgb(45_15_12/0.06),0_16px_34px_-14px_rgb(45_15_12/0.24)]",
       )}
     >
@@ -252,7 +257,10 @@ export function MoneyFigures({ m }: { m: MoneyOverview }) {
     <div className="grid gap-5 sm:grid-cols-3 min-[87.5rem]:grid-cols-[minmax(0,1.9fr)_repeat(3,minmax(0,1fr))]">
       <section
         aria-label="Sales this month"
-        className="admin-dark relative flex min-w-0 flex-col overflow-hidden rounded-[1.125rem] bg-[radial-gradient(28rem_18rem_at_100%_0%,oklch(0.5_0.17_27),transparent),linear-gradient(135deg,oklch(0.3_0.085_24),oklch(0.21_0.03_22))] p-5 shadow-[0_18px_36px_-18px_rgb(80_15_10/0.6)] sm:col-span-3 sm:p-6 min-[87.5rem]:col-span-1"
+        className={cn(
+          heroCard,
+          "relative flex min-w-0 flex-col overflow-hidden p-5 sm:col-span-3 sm:p-6 min-[87.5rem]:col-span-1",
+        )}
       >
         <div className="flex items-end justify-between gap-6">
           <div className="min-w-0">
@@ -480,8 +488,8 @@ const sectionOf: Record<TodoGroupKey, string> = {
   INVOICE: "/admin/invoices",
   BILL: "/admin/purchases",
   STOCK: "/admin/stock",
+  REPAIR: "/admin/repairs",
 };
-const rank: Record<TodoTone, number> = { red: 0, amber: 1, gray: 2 };
 const toneText: Record<TodoTone, string> = {
   red: "text-destructive",
   amber: "text-amber-700",
@@ -489,14 +497,7 @@ const toneText: Record<TodoTone, string> = {
 };
 
 export function Attention({ todo, show = 6 }: { todo: Todo; show?: number }) {
-  // The most pressing first, then the oldest
-  const items = todo.groups
-    .flatMap((g) => g.items)
-    .sort(
-      (a, b) =>
-        rank[a.reason.tone] - rank[b.reason.tone] ||
-        a.reason.day.localeCompare(b.reason.day),
-    );
+  const items = todo.groups.flatMap((g) => g.items).sort(byUrgency);
   return (
     <Card
       title={
@@ -1065,7 +1066,7 @@ export function Catalogue({
     <section
       aria-label="Catalogue"
       className={cn(
-        panel,
+        card,
         "flex flex-col gap-x-8 gap-y-4 px-5 py-4 lg:flex-row lg:items-center",
       )}
     >
@@ -1116,7 +1117,7 @@ export const Loading = ({ className }: { className?: string }) => (
   <div
     aria-hidden="true"
     className={cn(
-      panel,
+      card,
       "h-full animate-pulse bg-muted/50 motion-reduce:animate-none",
       className,
     )}

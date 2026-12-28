@@ -2,6 +2,7 @@
 // Reads for the Purchases pages. Every function checks the session itself.
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import type {
@@ -12,15 +13,22 @@ import { purchaseDue } from "@/lib/purchases/money";
 import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import type { Prisma } from "../../../generated/prisma/client";
 import { orderLines } from "./fulfilment";
-import { purchaseIsPayable, purchaseStatuses } from "./labels";
+import { purchaseIsPayable } from "./labels";
 import { landedLines, lastPrices, unitsKept } from "./purchase-costs";
 import { PAGE_SIZE } from "./queries";
-import { supplierHitSelect, toSupplierHit } from "./suppliers";
+import { supplierHitSelect, supplierPeople, toSupplierHit } from "./suppliers";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-/** Status tabs plus "To pay": goods or bill here, not fully paid. */
-export const purchaseViews = [...purchaseStatuses, "UNPAID"] as const;
+/** Status tabs plus "To pay" (goods or bill here, not fully paid) and the late ones of those. */
+export const purchaseViews = [
+  "DRAFT",
+  "ORDERED",
+  "RECEIVED",
+  "UNPAID",
+  "OVERDUE",
+  "CANCELLED",
+] as const;
 
 const unpaidWhere = (): Prisma.PurchaseWhereInput => ({
   amountPaid: { lt: prisma.purchase.fields.total },
@@ -30,6 +38,73 @@ const unpaidWhere = (): Prisma.PurchaseWhereInput => ({
     { status: "ORDERED", billNumber: { not: null } },
   ],
 });
+
+const overdueWhere = (): Prisma.PurchaseWhereInput => ({
+  ...unpaidWhere(),
+  dueDate: { lt: new Date(`${dhakaToday()}T00:00:00Z`) },
+});
+
+/** The figures above the purchases list, in taka. Amounts are for admins only. */
+export async function getPurchaseFigures() {
+  const staff = await requireStaff();
+  await io();
+  const today = dhakaToday();
+  const select = {
+    status: true,
+    expectedDate: true,
+    dueDate: true,
+    exchangeRate: true,
+    total: true,
+    credited: true,
+    amountPaid: true,
+  } as const;
+  const [open, unpaid] = await Promise.all([
+    prisma.purchase.findMany({
+      where: { status: { in: ["DRAFT", "ORDERED"] } },
+      select,
+    }),
+    prisma.purchase.findMany({
+      where: unpaidWhere(),
+      orderBy: { dueDate: "asc" },
+      select,
+    }),
+  ]);
+  const figure = (
+    list: typeof open,
+    amount: (p: (typeof open)[number]) => number,
+  ) => ({
+    count: list.length,
+    /** Foreign ones at their purchase's rate; null for staff. */
+    taka:
+      staff.role === "ADMIN"
+        ? Math.round(
+            list.reduce((n, p) => n + amount(p) * Number(p.exchangeRate), 0),
+          )
+        : null,
+  });
+  const total = (p: (typeof open)[number]) => Number(p.total);
+  const ordered = open.filter((p) => p.status === "ORDERED");
+  const dated = ordered.filter((p) => p.expectedDate);
+  const delayed = dated.filter(
+    (p) => p.expectedDate && dayOf(p.expectedDate) < today,
+  );
+  const overdue = unpaid.filter((p) => p.dueDate && dayOf(p.dueDate) < today);
+  return {
+    staff,
+    onOrder: figure(ordered, total),
+    delayed: delayed.length,
+    coming: dated.length - delayed.length,
+    undated: ordered.length - dated.length,
+    owed: figure(unpaid, purchaseDue),
+    overdue: figure(overdue, purchaseDue),
+    /** The pay-by date of the longest overdue bill. */
+    oldest: overdue[0]?.dueDate ? dayOf(overdue[0].dueDate) : null,
+    draft: figure(
+      open.filter((p) => p.status === "DRAFT"),
+      total,
+    ),
+  };
+}
 
 export async function listPurchases(params: {
   q?: string;
@@ -46,7 +121,13 @@ export async function listPurchases(params: {
   const like = { contains: term, mode: "insensitive" as const };
   const where: Prisma.PurchaseWhereInput = {
     AND: [
-      view === "UNPAID" ? unpaidWhere() : view ? { status: view } : {},
+      view === "UNPAID"
+        ? unpaidWhere()
+        : view === "OVERDUE"
+          ? overdueWhere()
+          : view
+            ? { status: view }
+            : {},
       term
         ? {
             OR: [
@@ -61,7 +142,7 @@ export async function listPurchases(params: {
         : {},
     ],
   };
-  const [rows, total, counts, unpaid, onOrder] = await Promise.all([
+  const [rows, total, counts, unpaid, overdue] = await Promise.all([
     prisma.purchase.findMany({
       where,
       orderBy: [{ orderDate: "desc" }, { number: "desc" }],
@@ -73,53 +154,62 @@ export async function listPurchases(params: {
         status: true,
         orderDate: true,
         expectedDate: true,
+        receivedDate: true,
+        attention: true,
         billNumber: true,
         dueDate: true,
         currency: true,
         total: true,
         credited: true,
         amountPaid: true,
-        supplier: { select: { name: true } },
+        supplier: {
+          select: { name: true, phone: true, email: true, contacts: true },
+        },
+        items: {
+          orderBy: { position: "asc" },
+          take: 2,
+          select: {
+            name: true,
+            quantity: true,
+            orderItem: { select: { order: { select: { number: true } } } },
+          },
+        },
         _count: { select: { items: true } },
       },
     }),
     prisma.purchase.count({ where }),
     prisma.purchase.groupBy({ by: ["status"], _count: true }),
-    prisma.purchase.findMany({
-      where: unpaidWhere(),
-      select: {
-        dueDate: true,
-        total: true,
-        credited: true,
-        amountPaid: true,
-        exchangeRate: true,
-      },
-    }),
-    prisma.purchase.findMany({
-      where: { status: "ORDERED" },
-      select: { total: true, exchangeRate: true },
-    }),
+    prisma.purchase.count({ where: unpaidWhere() }),
+    prisma.purchase.count({ where: overdueWhere() }),
   ]);
-  const taka = (n: unknown, rate: unknown) => Number(n) * Number(rate);
-  const today = dhakaToday();
-  const owed = (list: typeof unpaid) =>
-    Math.round(
-      list.reduce((n, p) => n + taka(purchaseDue(p), p.exchangeRate), 0),
-    );
-  const overdue = unpaid.filter((p) => p.dueDate && dayOf(p.dueDate) < today);
+  const saved = await prisma.reminder.findMany({
+    where: { kind: "BILL", subjectId: { in: rows.map((r) => r.id) } },
+    select: { subjectId: true, remindAt: true, note: true },
+  });
+  const reminders = new Map(saved.map((r) => [r.subjectId, r]));
   return {
-    rows: rows.map((r) => ({
-      ...r,
-      total: Number(r.total),
-      balance: purchaseDue(r),
-      payable: purchaseIsPayable(r),
-      overdue: Boolean(
-        purchaseIsPayable(r) &&
-          r.dueDate &&
-          dayOf(r.dueDate) < today &&
-          purchaseDue(r) > 0,
-      ),
-    })),
+    rows: rows.map(({ supplier, items, ...r }) => {
+      const main = supplierPeople(supplier.contacts)[0];
+      return {
+        ...r,
+        total: Number(r.total),
+        credited: Number(r.credited),
+        amountPaid: Number(r.amountPaid),
+        balance: purchaseDue(r),
+        payable: purchaseIsPayable(r),
+        items: items.map((i) => ({ name: i.name, quantity: i.quantity })),
+        /** The sales order the first items are for. */
+        forOrder:
+          items.find((i) => i.orderItem)?.orderItem?.order.number ?? null,
+        supplier: {
+          name: supplier.name,
+          person: r.attention || main?.name || null,
+          phone: main?.phone || supplier.phone,
+          email: main?.email || supplier.email,
+        },
+        reminder: reminders.get(r.id) ?? null,
+      };
+    }),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
@@ -127,18 +217,9 @@ export async function listPurchases(params: {
     all: counts.reduce((n, c) => n + c._count, 0),
     counts: {
       ...Object.fromEntries(counts.map((c) => [c.status, c._count])),
-      UNPAID: unpaid.length,
+      UNPAID: unpaid,
+      OVERDUE: overdue,
     } as Partial<Record<(typeof purchaseViews)[number], number>>,
-    summary: {
-      /** In taka, foreign bills at their purchase's rate. */
-      owed: owed(unpaid),
-      overdue: owed(overdue),
-      overdueCount: overdue.length,
-      onOrder: Math.round(
-        onOrder.reduce((n, p) => n + taka(p.total, p.exchangeRate), 0),
-      ),
-      onOrderCount: onOrder.length,
-    },
   };
 }
 
@@ -149,12 +230,30 @@ export async function getPurchase(id: string) {
     where: { id },
     include: {
       supplier: {
-        select: { id: true, name: true, country: true, paymentTermDays: true },
+        select: {
+          id: true,
+          name: true,
+          country: true,
+          paymentTermDays: true,
+          phone: true,
+          email: true,
+          contacts: true,
+        },
       },
       items: {
         orderBy: { position: "asc" },
         include: {
-          product: { select: { id: true, slug: true } },
+          product: {
+            select: {
+              id: true,
+              slug: true,
+              images: {
+                orderBy: { sortOrder: "asc" },
+                take: 1,
+                select: { url: true },
+              },
+            },
+          },
           orderItem: {
             select: {
               order: {
@@ -334,20 +433,64 @@ const blankLine = (): PurchaseLineInput => ({
   lastBought: null,
 });
 
-/** A new purchase: blank, from a supplier, or with what a sales order still needs. */
+/** One product to buy again for stock, and who it was last bought from. */
+async function productToBuy(id: string) {
+  const [product, bought, last] = await Promise.all([
+    prisma.product.findUnique({
+      where: { id },
+      select: { name: true, model: true, brand: { select: { name: true } } },
+    }),
+    prisma.purchaseItem.findFirst({
+      where: {
+        productId: id,
+        purchase: {
+          status: { not: "CANCELLED" },
+          supplier: { isActive: true },
+        },
+      },
+      orderBy: { purchase: { orderDate: "desc" } },
+      select: { unit: true, purchase: { select: { supplierId: true } } },
+    }),
+    lastPrices([id]),
+  ]);
+  if (!product) return null;
+  return {
+    supplierId: bought?.purchase.supplierId,
+    line: {
+      ...blankLine(),
+      productId: id,
+      name: product.name,
+      model: product.model ?? "",
+      brand: product.brand?.name ?? "",
+      unit: bought?.unit || "pcs",
+      lastBought: last.get(id)?.text ?? null,
+    },
+  };
+}
+
+/**
+ * A new purchase: blank, from a supplier, with what a sales order still needs, or with one
+ * product that's running low.
+ */
 export async function newPurchaseValues(from: {
   supplier?: string;
   order?: string;
+  product?: string;
 }): Promise<PurchaseFormValues> {
   const staff = await requireStaff();
+  const again =
+    from.product && UUID.test(from.product)
+      ? await productToBuy(from.product)
+      : null;
+  const supplierId = from.supplier ?? again?.supplierId;
   const [supplier, lines] = await Promise.all([
-    from.supplier && UUID.test(from.supplier)
+    supplierId && UUID.test(supplierId)
       ? prisma.supplier.findUnique({
-          where: { id: from.supplier },
+          where: { id: supplierId },
           select: supplierHitSelect,
         })
       : null,
-    from.order ? linesToBuy(from.order) : [],
+    from.order ? linesToBuy(from.order) : again ? [again.line] : [],
   ]);
   const hit = supplier ? toSupplierHit(supplier) : null;
   return {

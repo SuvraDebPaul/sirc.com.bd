@@ -1,5 +1,6 @@
 // src/app/(dashboard)/admin/quotations/new/page.tsx
-// New quotation: blank, or started from a quote request (?lead=) or a customer (?customer=).
+// New quotation: blank, or started from a lead (?lead=), equipment in for
+// repair (?repair=) or a customer (?customer=).
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -19,7 +20,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewQuotationPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewQuotationView {...props} />
     </Suspense>
   );
@@ -29,25 +30,30 @@ async function NewQuotationView({ searchParams }: Props) {
   const sp = await searchParams;
   const lead = one(sp.lead);
   const customer = one(sp.customer);
+  const repair = one(sp.repair);
   const [initial, signers] = await Promise.all([
-    newQuotationValues({ lead, customer }),
+    newQuotationValues({ lead, customer, repair }),
     quotationSigners(),
   ]);
   const back = initial.quoteRequestId
     ? { href: `/admin/leads/${initial.quoteRequestId}`, label: "Lead" }
-    : customer
-      ? { href: `/admin/customers/${customer}`, label: "Customer" }
-      : { href: "/admin/quotations", label: "Quotations" };
+    : initial.repairs
+      ? { href: `/admin/repairs/${repair}`, label: "Repair job" }
+      : customer
+        ? { href: `/admin/customers/${customer}`, label: "Customer" }
+        : { href: "/admin/quotations", label: "Quotations" };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={back}
         title="New quotation"
         description={
           initial.requestRef
             ? `For ${initial.company || initial.name}, answering ${initial.requestRef}. Check the prices, then save.`
-            : "Add the customer and items, then save. You can send it from the next page."
+            : initial.repairs
+              ? `For ${initial.company || initial.name}, repair of ${initial.repairs.map((r) => r.number).join(", ")}. Add the price, then save.`
+              : "Add the customer and items, then save. You can send it from the next page."
         }
       />
       <QuotationForm initial={initial} signers={signers} />

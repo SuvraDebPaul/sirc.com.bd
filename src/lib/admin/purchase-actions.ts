@@ -28,6 +28,7 @@ import {
   round2,
 } from "@/lib/purchases/money";
 import { dhakaToday, formatDay } from "@/lib/quotations/dates";
+import type { Prisma } from "../../../generated/prisma/client";
 import type { PurchaseStatus } from "../../../generated/prisma/enums";
 import type { AdminActionState } from "./actions";
 import { logActivity } from "./activity-log";
@@ -42,6 +43,7 @@ import { nextDocumentNumber } from "./numbering";
 import { lastPrices } from "./purchase-costs";
 import { lastRate, linesToBuy, orderLabel } from "./purchases";
 import { dropPurchaseSerials } from "./stock-serials";
+import { hold, inTurn, refuse, refuseField } from "./turns";
 
 const idSchema = z.string().uuid();
 const amount = z.coerce.number().min(0).max(999_999_999).transform(round2);
@@ -110,6 +112,47 @@ const fail = (field: string, message: string): DocSaveState => ({
   fieldErrors: { [field]: message },
 });
 
+const currentSelect = {
+  status: true,
+  supplierId: true,
+  currency: true,
+  amountPaid: true,
+  credited: true,
+  total: true,
+} as const;
+
+type CurrentPurchase = Prisma.PurchaseGetPayload<{
+  select: typeof currentSelect;
+}>;
+
+/** Whether a purchase can take these changes, with what's paid and credited on it. */
+function checkChange(
+  p: CurrentPurchase | null,
+  to: { supplierId: string; currency: string; total: number },
+): CurrentPurchase {
+  if (!p) return refuse("This purchase no longer exists.");
+  if (p.status === "CANCELLED")
+    refuse("Reopen this purchase before changing it.");
+  if (Number(p.credited))
+    refuse(
+      "This purchase has a credit note from the supplier, so it can't be changed. Record another credit note instead.",
+    );
+  const paid = Number(p.amountPaid);
+  if (paid > 0) {
+    if (p.supplierId !== to.supplierId || p.currency !== to.currency)
+      refuseField(
+        "supplierId",
+        "Payments are recorded on this purchase, so its supplier and currency can't change.",
+      );
+    if (to.total < paid)
+      refuseField(
+        "lines",
+        `${formatMoney(paid, to.currency)} has already been paid: the total can't be less.`,
+      );
+  }
+  return p;
+}
+
 export async function savePurchase(
   _prev: DocSaveState,
   formData: FormData,
@@ -133,41 +176,6 @@ export async function savePurchase(
     return fail("adjustment", "This makes the total less than zero");
   if (totals.total > 999_999_999_999)
     return fail("lines", "The total is too large. Check the prices.");
-
-  const current = v.id
-    ? await prisma.purchase.findUnique({
-        where: { id: v.id },
-        select: {
-          status: true,
-          supplierId: true,
-          currency: true,
-          amountPaid: true,
-          credited: true,
-          total: true,
-        },
-      })
-    : null;
-  if (v.id && !current) return { error: "This purchase no longer exists." };
-  if (current?.status === "CANCELLED")
-    return { error: "Reopen this purchase before changing it." };
-  if (Number(current?.credited))
-    return {
-      error:
-        "This purchase has a credit note from the supplier, so it can't be changed. Record another credit note instead.",
-    };
-  const paid = Number(current?.amountPaid ?? 0);
-  if (current && paid > 0) {
-    if (current.supplierId !== v.supplierId || current.currency !== v.currency)
-      return fail(
-        "supplierId",
-        "Payments are recorded on this purchase, so its supplier and currency can't change.",
-      );
-    if (totals.total < paid)
-      return fail(
-        "lines",
-        `${formatMoney(paid, v.currency)} has already been paid: the total can't be less.`,
-      );
-  }
 
   // Links only to records that still exist
   const ids = (key: "productId" | "orderItemId") => [
@@ -221,23 +229,34 @@ export async function savePurchase(
     signedById,
   };
 
-  if (v.id && current) {
+  if (v.id) {
     const id = v.id;
-    const dropped = await prisma.$transaction(
-      async (tx) => {
-        await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
-        await tx.purchase.update({
-          where: { id },
-          data: { ...data, items: { create: items } },
-        });
-        return dropPurchaseSerials(
-          tx,
-          id,
-          items.flatMap((i) => (i.productId ? [i.productId] : [])),
-        );
-      },
-      { maxWait: 10_000, timeout: 20_000 },
-    );
+    const before = await prisma.purchase.findUnique({
+      where: { id },
+      select: { supplierId: true },
+    });
+    if (!before) return { error: "This purchase no longer exists." };
+    const done = await inTurn(async (tx) => {
+      for (const s of [...new Set([before.supplierId, supplier.id])].sort())
+        await hold(tx, "supplier", s);
+      const current = checkChange(
+        await tx.purchase.findUnique({ where: { id }, select: currentSelect }),
+        { ...v, total: totals.total },
+      );
+      await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
+      await tx.purchase.update({
+        where: { id },
+        data: { ...data, items: { create: items } },
+      });
+      const dropped = await dropPurchaseSerials(
+        tx,
+        id,
+        items.flatMap((i) => (i.productId ? [i.productId] : [])),
+      );
+      return { current, dropped };
+    });
+    if ("refused" in done) return done.refused;
+    const { current, dropped } = done;
     const was = Number(current.total);
     await logActivity(
       "PURCHASE",
@@ -318,25 +337,12 @@ export async function setPurchaseStatus(
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const p = await prisma.purchase.findUnique({
     where: { id },
-    select: {
-      status: true,
-      _count: { select: { allocations: true, creditNotes: true } },
-    },
+    select: { status: true, supplierId: true },
   });
   if (!p) return { error: "This purchase no longer exists." };
   if (!nextStatuses[p.status].includes(to))
     return {
       error: `A purchase that is ${purchaseStatusName[p.status].toLowerCase()} can't be moved there. Reload to see it.`,
-    };
-  if (p._count.creditNotes)
-    return {
-      error:
-        "The supplier's credit note is for goods that arrived. An admin has to delete it first.",
-    };
-  if ((to === "CANCELLED" || to === "DRAFT") && p._count.allocations)
-    return {
-      error:
-        "Payments are recorded on this purchase. Take them off it first (edit the payment and keep the money as an advance).",
     };
   if (to === "RECEIVED") {
     if (!dayField("").safeParse(receivedOn).success)
@@ -344,18 +350,33 @@ export async function setPurchaseStatus(
     if (receivedOn > dhakaToday())
       return { error: "The goods can't arrive in the future." };
   }
-  // Only if nobody changed it in the meantime
-  const { count } = await prisma.purchase.updateMany({
-    where: { id, status: p.status },
-    data: {
-      status: to,
-      receivedDate: to === "RECEIVED" ? day(receivedOn) : null,
-    },
+  const done = await inTurn(async (tx) => {
+    await hold(tx, "supplier", p.supplierId);
+    const [paid, credited] = await Promise.all([
+      tx.supplierPaymentAllocation.count({ where: { purchaseId: id } }),
+      tx.creditNote.count({ where: { purchaseId: id } }),
+    ]);
+    if (credited)
+      refuse(
+        "The supplier's credit note is for goods that arrived. An admin has to delete it first.",
+      );
+    if ((to === "CANCELLED" || to === "DRAFT") && paid)
+      refuse(
+        "Payments are recorded on this purchase. Take them off it first (edit the payment and keep the money as an advance).",
+      );
+    // Only if nobody changed it in the meantime
+    const { count } = await tx.purchase.updateMany({
+      where: { id, status: p.status },
+      data: {
+        status: to,
+        receivedDate: to === "RECEIVED" ? day(receivedOn) : null,
+      },
+    });
+    if (!count)
+      refuse("Someone else just changed this purchase. Reload to see it.");
+    return {};
   });
-  if (!count)
-    return {
-      error: "Someone else just changed this purchase. Reload to see it.",
-    };
+  if ("refused" in done) return { error: done.refused.error };
   await logActivity(
     "PURCHASE",
     id,
@@ -479,24 +500,35 @@ export async function deletePurchase(id: string): Promise<AdminActionState> {
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const p = await prisma.purchase.findUnique({
     where: { id },
-    select: {
-      billFilePublicId: true,
-      _count: { select: { allocations: true, costs: true, creditNotes: true } },
-    },
+    select: { billFilePublicId: true, supplierId: true },
   });
   if (!p) redirect("/admin/purchases");
-  if (p._count.allocations || p._count.costs || p._count.creditNotes)
-    return {
-      error:
+  const done = await inTurn(async (tx) => {
+    await hold(tx, "supplier", p.supplierId);
+    const uses = await tx.purchase.findUnique({
+      where: { id },
+      select: {
+        _count: {
+          select: { allocations: true, costs: true, creditNotes: true },
+        },
+      },
+    });
+    if (
+      uses?._count.allocations ||
+      uses?._count.costs ||
+      uses?._count.creditNotes
+    )
+      refuse(
         "Payments, import costs or credit notes are recorded on this purchase, so it can't be deleted. Cancel it instead.",
-    };
-  await prisma.$transaction(async (tx) => {
+      );
     await tx.activity.deleteMany({
       where: { subjectType: "PURCHASE", subjectId: id },
     });
     await dropPurchaseSerials(tx, id);
-    await tx.purchase.delete({ where: { id } });
+    await tx.purchase.deleteMany({ where: { id } });
+    return {};
   });
+  if ("refused" in done) return { error: done.refused.error };
   if (p.billFilePublicId) await destroyPrivateFile(p.billFilePublicId);
   redirect("/admin/purchases?deleted=1");
 }

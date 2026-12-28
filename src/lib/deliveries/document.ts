@@ -19,8 +19,9 @@ export type DeliveryDoc = {
   number: string;
   status: DeliveryStatus;
   date: string;
-  orderId: string;
-  orderNumber: string;
+  /** Null for repaired equipment going back without a sales order. */
+  orderId: string | null;
+  orderNumber: string | null;
   quotation: { id: string; number: string } | null;
   /** The customer's purchase order this delivery is against. */
   po: PoRef | null;
@@ -48,6 +49,8 @@ export type DeliveryDoc = {
     quantity: number;
     includes: string[];
     serials: string[];
+    /** The repair jobs this is the equipment of. */
+    repairs: { id: string; number: string }[];
   }[];
   units: number;
   preparedBy: DocSigner | null;
@@ -63,7 +66,15 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     prisma.delivery.findUnique({
       where: { id },
       include: {
-        items: { orderBy: { position: "asc" } },
+        items: {
+          orderBy: { position: "asc" },
+          include: {
+            repairJobs: {
+              orderBy: { number: "asc" },
+              select: { id: true, number: true },
+            },
+          },
+        },
         order: {
           select: {
             number: true,
@@ -90,9 +101,9 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     status: d.status,
     date: dayOf(d.date),
     orderId: d.orderId,
-    orderNumber: d.order.number,
-    quotation: d.order.quotation,
-    po: toPo(d.order.quotation?.customerPo),
+    orderNumber: d.order?.number ?? null,
+    quotation: d.order?.quotation ?? null,
+    po: toPo(d.order?.quotation?.customerPo),
     customerId: d.customerId,
     shipTo: {
       name: d.name,
@@ -116,6 +127,7 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
       quantity: i.quantity,
       includes: splitLines(i.inTheBox),
       serials: serialList(i.serials ?? ""),
+      repairs: i.repairJobs,
     })),
     units: d.items.reduce((n, i) => n + i.quantity, 0),
     preparedBy: toSigner(d.createdBy),

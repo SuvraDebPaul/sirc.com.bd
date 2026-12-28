@@ -123,10 +123,7 @@ export function ImageManager({
 
   return (
     // Photo edits are saved separately: keep them from marking the product form unsaved
-    <section
-      className="rounded-2xl border bg-background shadow-xs"
-      onChange={(e) => e.stopPropagation()}
-    >
+    <section className="admin-card" onChange={(e) => e.stopPropagation()}>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b bg-muted/20 px-5 py-3.5">
         <div className="flex min-w-0 items-center gap-3">
           <span

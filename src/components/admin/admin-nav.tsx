@@ -32,6 +32,8 @@ const NO_COUNTS: NavCounts = {
   followUps: 0,
   overdueInvoices: 0,
   inTransit: 0,
+  repairsToCheck: 0,
+  backupLate: 0,
 };
 
 /* ------------------------------------------------ folded groups (localStorage) */

@@ -18,6 +18,7 @@ import {
   type UploadTicket,
 } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
+import { MAX_PRODUCT_MONTHS, MAX_REPAIR_MONTHS } from "@/lib/warranty/warranty";
 
 export type SettingsFormState = {
   ok?: boolean;
@@ -45,7 +46,6 @@ const link = z
     "Use the full link, starting with https://",
   );
 
-/** Blank margin for pad prints, in mm. */
 /** Prefix, next number and digits for one kind of document (quotePrefix, quoteNext, …). */
 const counterFields = <P extends string>(p: P) =>
   ({
@@ -100,6 +100,7 @@ const choiceList = z
 
 const choicePreset = z.string().trim().max(160, "Keep it under 160 characters");
 
+/** Blank margin for pad prints, in mm. */
 const mm = z
   .string()
   .trim()
@@ -122,6 +123,14 @@ const emailList = z
     "One of these isn't a valid email address",
   )
   .refine((list) => list.length <= 10, "Up to 10 addresses");
+
+const monthsField = (max: number) =>
+  z
+    .string()
+    .trim()
+    .regex(/^\d{1,3}$/, "Enter a number of months")
+    .transform(Number)
+    .refine((n) => n >= 1 && n <= max, `Between 1 and ${max} months`);
 
 const schema = z.object({
   phone: text(30, "Enter the phone number").refine(
@@ -190,6 +199,17 @@ const schema = z.object({
   ...counterFields("supplierCredit"),
   ...counterFields("refund"),
   ...counterFields("supplierRefund"),
+  ...counterFields("warranty"),
+  ...counterFields("repairWarranty"),
+  ...counterFields("repairJob"),
+  repairReceiptNote: z.string().trim().max(600, "Keep it under 600 characters"),
+  warrantyMonths: monthsField(MAX_PRODUCT_MONTHS),
+  warrantyTerms: z.string().trim().max(5000, "Keep it under 5,000 characters"),
+  repairWarrantyMonths: monthsField(MAX_REPAIR_MONTHS),
+  repairWarrantyTerms: z
+    .string()
+    .trim()
+    .max(5000, "Keep it under 5,000 characters"),
   invoiceTerms: z.string().trim().max(5000, "Keep it under 5,000 characters"),
   invoiceNotes: z.string().trim().max(1500, "Keep it under 1,500 characters"),
   invoiceTermDays: z
@@ -197,6 +217,40 @@ const schema = z.object({
     .regex(/^-?\d{1,3}$/, "Pick the payment terms")
     .transform(Number)
     .refine((n) => n >= -2 && n <= 365, "Pick the payment terms"),
+  paymentTermOptions: z
+    .string()
+    .max(5000)
+    .transform((v) => {
+      try {
+        return JSON.parse(v) as unknown;
+      } catch {
+        return null;
+      }
+    })
+    .pipe(
+      z
+        .array(
+          z.object({
+            days: z
+              .number("Give every choice a number of days")
+              .int()
+              .min(-2, "Between 0 and 365 days")
+              .max(365, "Between 0 and 365 days"),
+            label: z
+              .string()
+              .trim()
+              .min(1, "Give every choice a text")
+              .max(40, "Keep each text under 40 characters"),
+          }),
+          "The list couldn't be read. Try again.",
+        )
+        .min(1, "Keep at least one choice")
+        .max(20, "Up to 20 choices")
+        .refine(
+          (list) => new Set(list.map((t) => t.days)).size === list.length,
+          "Two choices are due at the same time. Change or remove one.",
+        ),
+    ),
   paymentModes: choiceList,
   expenseCategories: choiceList,
   receiptNote: z.string().trim().max(600, "Keep it under 600 characters"),
@@ -289,11 +343,17 @@ export async function saveSettings(
     invoiceTerms: v.invoiceTerms,
     invoiceNotes: v.invoiceNotes,
     invoiceTermDays: v.invoiceTermDays,
+    paymentTermOptions: v.paymentTermOptions,
     paymentModes: v.paymentModes,
     expenseCategories: v.expenseCategories,
     receiptNote: v.receiptNote,
     deliveryMethods: v.deliveryMethods,
     deliveryNote: v.deliveryNote,
+    warrantyMonths: v.warrantyMonths,
+    warrantyTerms: v.warrantyTerms,
+    repairWarrantyMonths: v.repairWarrantyMonths,
+    repairWarrantyTerms: v.repairWarrantyTerms,
+    repairReceiptNote: v.repairReceiptNote,
     padTopMm: v.padTopMm,
     padBottomMm: v.padBottomMm,
     deliveryZones: deliveryAreas.map((a) => ({
@@ -306,7 +366,8 @@ export async function saveSettings(
     ),
     updatedById: me.id,
   };
-  // A lower next number could hand out one that's already used
+  // A lower next number could hand out one that's already used. Only the ones changed on the
+  // page: the others may have moved on since it was opened.
   const counters = [
     {
       key: "quotation" as const,
@@ -440,7 +501,43 @@ export async function saveSettings(
           select: { number: true },
         }),
     },
-  ];
+    {
+      key: "warranty" as const,
+      field: "warranty",
+      prefix: v.warrantyPrefix,
+      next: v.warrantyNext,
+      digits: v.warrantyDigits,
+      used: (prefix: string) =>
+        prisma.warrantyCertificate.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "repairWarranty" as const,
+      field: "repairWarranty",
+      prefix: v.repairWarrantyPrefix,
+      next: v.repairWarrantyNext,
+      digits: v.repairWarrantyDigits,
+      used: (prefix: string) =>
+        prisma.warrantyCertificate.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+    {
+      key: "repairJob" as const,
+      field: "repairJob",
+      prefix: v.repairJobPrefix,
+      next: v.repairJobNext,
+      digits: v.repairJobDigits,
+      used: (prefix: string) =>
+        prisma.repairJob.findMany({
+          where: { number: { startsWith: prefix } },
+          select: { number: true },
+        }),
+    },
+  ].filter((c) => raw[`${c.field}Was`] !== `${c.prefix}|${c.next}|${c.digits}`);
   for (const c of counters) {
     const used = (await c.used(c.prefix))
       .map((r) => r.number.slice(c.prefix.length))

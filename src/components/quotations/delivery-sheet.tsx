@@ -14,10 +14,21 @@ import {
   sheetHead,
 } from "./sheet-parts";
 
-export function DeliverySheet({ d }: { d: DeliveryDoc }) {
+export function DeliverySheet({
+  d,
+  className,
+}: {
+  d: DeliveryDoc;
+  className?: string;
+}) {
   const by = d.preparedBy;
   return (
-    <SheetFrame kind="Delivery Challan" number={d.number} seller={d.seller}>
+    <SheetFrame
+      kind="Delivery Challan"
+      number={d.number}
+      seller={d.seller}
+      className={className}
+    >
       <MetaStrip
         cells={[
           ["Challan date", formatDay(d.date)],
@@ -76,6 +87,12 @@ export function DeliverySheet({ d }: { d: DeliveryDoc }) {
                     </span>
                   )}
                 </p>
+                {item.repairs.length ? (
+                  <p className="text-xs">
+                    <span className="font-semibold">Repair Job:</span>{" "}
+                    {item.repairs.map((r) => r.number).join(", ")}
+                  </p>
+                ) : null}
                 {item.includes.length ? (
                   <div className="mt-1.5 text-xs text-muted-foreground">
                     <p className="font-semibold text-foreground">Includes</p>

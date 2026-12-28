@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { SlideControls } from "@/components/admin/slide-controls";
-import { primary, successNotice } from "@/components/admin/styles";
+import { card, primary, successNotice } from "@/components/admin/styles";
 import { Thumb } from "@/components/admin/thumb";
 import { EmptyState, PageHeader, Pill } from "@/components/admin/ui";
 import { listFeatured, MAX_SLIDES } from "@/lib/admin/featured";
@@ -21,14 +21,14 @@ type Props = {
 
 export default function FeaturedPage(props: Props) {
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         section="/admin/featured"
         title="Home slider"
         description={`The large slider at the top of the home page: one product range per slide, in order. Up to ${MAX_SLIDES}.`}
       />
       {/* Session and searchParams are read inside <Suspense> so navigation stays instant */}
-      <Suspense fallback={<AdminPageSkeleton />}>
+      <Suspense fallback={<AdminPageSkeleton list />}>
         <FeaturedView {...props} />
       </Suspense>
     </div>
@@ -82,7 +82,8 @@ async function FeaturedView({ searchParams }: Props) {
               <li
                 key={s.id}
                 className={cn(
-                  "relative flex flex-wrap items-center gap-4 rounded-2xl border bg-background p-3 shadow-xs hover:bg-muted/30 sm:flex-nowrap",
+                  card,
+                  "relative flex flex-wrap items-center gap-4 p-3 transition-colors hover:bg-[#fcfafa] sm:flex-nowrap",
                   !s.active && "bg-muted/40",
                 )}
               >

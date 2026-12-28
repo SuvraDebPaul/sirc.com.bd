@@ -3,7 +3,6 @@
 // supplier gives us credit): which lines, how much, and what happened to the goods.
 "use client";
 
-import { ListChecks, X } from "lucide-react";
 import { startTransition, useActionState, useId, useState } from "react";
 import {
   deleteCreditNote,
@@ -23,12 +22,8 @@ import {
 import { cn } from "@/lib/utils";
 import type { CreditGoods } from "../../../generated/prisma/enums";
 import { Field, useLeaveWarning } from "./content-form-parts";
-import {
-  AmountInput,
-  DeleteRecord,
-  FormSection,
-  SaveBar,
-} from "./purchase-parts";
+import { FormLayout, GivenField, useFirstError } from "./form-layout";
+import { AmountInput, DeleteRecord, FormSection } from "./purchase-parts";
 import { SerialBox } from "./stock-forms";
 import { area, btn, input } from "./styles";
 
@@ -90,6 +85,7 @@ export function CreditNoteForm({
     {},
   );
   const errors = state.fieldErrors ?? {};
+  const form = useFirstError(state);
   useLeaveWarning(dirty && !pending);
   const [last, setLast] = useState(state);
   if (state !== last) {
@@ -145,20 +141,9 @@ export function CreditNoteForm({
     0,
     round2(source.total - before - t.total - (source.paid - freed)),
   );
-  const line = (label: string, value: number, strong?: boolean) => (
-    <div
-      className={cn(
-        "flex justify-between gap-4",
-        strong && "border-t pt-1.5 font-semibold",
-      )}
-    >
-      <dt className={strong ? "" : "text-muted-foreground"}>{label}</dt>
-      <dd className="tabular-nums">{money(value)}</dd>
-    </div>
-  );
-
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -179,311 +164,326 @@ export function CreditNoteForm({
         setDirty(false);
         startTransition(() => action(data));
       }}
-      className="space-y-6"
     >
-      <FormSection title="Credit note">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            id={id("date")}
-            label="Date"
-            error={errors.date}
-            hint={`${source.number} is dated ${formatDay(source.day)}.`}
-          >
-            <input
-              id={id("date")}
-              type="date"
-              value={date}
-              min={source.day}
-              max={today}
-              onChange={(e) => {
-                setDate(e.target.value);
-                setDirty(true);
-              }}
-              aria-invalid={Boolean(errors.date)}
-              className={input}
-            />
-          </Field>
-          <div className="grid content-start gap-1.5">
-            <span className="text-sm font-medium">
-              {customer ? "Credit note number" : "Our number for it"}
-            </span>
-            <p className="flex h-10 items-center rounded-lg border bg-muted/40 px-3 font-mono text-sm text-muted-foreground">
-              {number} (on save)
-            </p>
-          </div>
-          <Field
-            id={id("reason")}
-            label="Reason"
-            error={errors.reason}
-            hint={
-              customer
-                ? "Printed on the credit note. Pick one or write your own."
-                : "Pick one or write your own."
-            }
-          >
-            <input
-              id={id("reason")}
-              list={id("reasons")}
-              value={reason}
-              maxLength={120}
-              autoComplete="off"
-              onChange={(e) => {
-                setReason(e.target.value);
-                setDirty(true);
-              }}
-              aria-invalid={Boolean(errors.reason)}
-              className={input}
-            />
-            <datalist id={id("reasons")}>
-              {creditReasons.map((r) => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
-          </Field>
-          {customer ? null : (
-            <Field
-              id={id("reference")}
-              label="Their credit note number"
-              error={errors.reference}
-              hint="From the supplier's paper or email, if there is one."
-            >
-              <input
-                id={id("reference")}
-                value={reference}
-                maxLength={60}
-                autoComplete="off"
-                onChange={(e) => {
-                  setReference(e.target.value);
-                  setDirty(true);
-                }}
-                className={input}
-              />
-            </Field>
-          )}
-        </div>
-      </FormSection>
-
-      <FormSection
-        title="What's credited"
-        description="Enter how many. For a price correction, leave the quantity empty and enter the amount."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => everything(true)}
-              className={btn}
-            >
-              <ListChecks className="size-4" aria-hidden="true" />
-              Everything left
-            </button>
-            {picks.length || extra ? (
-              <button
-                type="button"
-                onClick={() => everything(false)}
-                className={btn}
-              >
-                <X className="size-4" aria-hidden="true" />
-                Clear
-              </button>
-            ) : null}
-          </div>
-        }
-      >
-        <ul className="-my-2 divide-y">
-          {open.map((l) => {
-            const r = rows[l.id];
-            const on = r.quantity > 0 || r.amount > 0;
-            return (
-              <li key={l.id} className="py-4">
-                <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-                  <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-                    <p className="font-medium">{l.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {l.unitsLeft} of {l.quantity} {l.unit ?? ""} and{" "}
-                      {money(l.amountLeft)} left to credit
-                      {l.delivered !== null
-                        ? ` · ${l.delivered} delivered`
-                        : ""}
-                    </p>
-                  </div>
-                  <div className="w-24">
-                    <label
-                      htmlFor={id(`q-${l.id}`)}
-                      className="mb-1 block text-xs font-medium"
-                    >
-                      Quantity
-                    </label>
-                    <input
-                      id={id(`q-${l.id}`)}
-                      inputMode="numeric"
-                      value={r.quantity || ""}
-                      placeholder="0"
-                      disabled={!l.unitsLeft}
-                      onChange={(e) => setUnits(l, e.target.value)}
-                      className={cn(input, "text-right tabular-nums")}
-                    />
-                  </div>
-                  <div className="w-36">
-                    <label
-                      htmlFor={id(`a-${l.id}`)}
-                      className="mb-1 block text-xs font-medium"
-                    >
-                      Amount before tax
-                    </label>
-                    <AmountInput
-                      id={id(`a-${l.id}`)}
-                      decimals={decimals}
-                      value={r.amount}
-                      onChange={(amount) =>
-                        patch(l, {
-                          amount,
-                          ...(r.quantity ? {} : { goods: "NONE" as const }),
-                        })
-                      }
-                    />
-                  </div>
-                </div>
-                {on && r.quantity ? (
-                  <div className="mt-3 grid gap-4 rounded-xl bg-muted/30 p-3 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor={id(`g-${l.id}`)}
-                        className="mb-1 block text-xs font-medium"
-                      >
-                        What happened to the goods?
-                      </label>
-                      <select
-                        id={id(`g-${l.id}`)}
-                        value={r.goods}
-                        onChange={(e) =>
-                          patch(l, { goods: e.target.value as CreditGoods })
-                        }
-                        className={input}
-                      >
-                        {Object.entries(goodsNames[source.kind])
-                          .filter(
-                            ([g]) => g !== "BACK" || !customer || l.productId,
-                          )
-                          .map(([g, name]) => (
-                            <option key={g} value={g}>
-                              {name}
-                            </option>
-                          ))}
-                      </select>
-                      {customer && r.goods === "BACK" ? (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Too damaged to sell? Save this, then take{" "}
-                          {r.quantity === 1 ? "it" : "them"} out as damaged on
-                          the product&apos;s stock page.
-                        </p>
-                      ) : null}
-                    </div>
-                    {r.goods === "BACK" && l.serials ? (
-                      <SerialBox
-                        id={id(`s-${l.id}`)}
-                        label={
-                          customer
-                            ? "Serial numbers that came back"
-                            : "Serial numbers sent back"
-                        }
-                        value={r.serials}
-                        onChange={(serials) => patch(l, { serials })}
-                        units={r.quantity}
-                        pick={l.pick}
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-        {source.extraLeft > 0 ? (
-          <div className="mt-4 flex flex-wrap items-start justify-between gap-3 border-t pt-4">
-            <div>
-              <label htmlFor={id("extra")} className="font-medium">
+      <FormLayout
+        label="Total credit"
+        figure={money(t.total)}
+        note={`${customer ? "To" : "From"} ${source.party.name}`}
+        rows={[
+          { label: "Before tax", value: money(t.net) },
+          t.vat > 0 && {
+            label: `VAT ${source.vatPercent}%`,
+            value: money(t.vat),
+          },
+          t.ait > 0 && {
+            label: `AIT ${source.aitPercent}%`,
+            value: money(t.ait),
+          },
+          {
+            label: `Left to pay on ${source.number}`,
+            value: money(due),
+            strong: true,
+          },
+        ]}
+        extra={
+          <>
+            {t.total > 0 && !t.tooMuch && freed > 0 ? (
+              <p>
+                {money(freed)} already paid becomes{" "}
                 {customer
-                  ? "Delivery and other charges"
-                  : "Freight and charges"}
-              </label>
-              <p className="text-xs text-muted-foreground">
-                {money(source.extraLeft)} left to credit
+                  ? "the customer's advance: use it on another invoice, or refund it."
+                  : "an advance with them: use it on another purchase, or record their refund."}
               </p>
-              {errors.extra ? (
-                <p className="text-sm text-destructive">{errors.extra}</p>
-              ) : null}
-            </div>
-            <AmountInput
-              id={id("extra")}
-              decimals={decimals}
-              value={extra}
-              onChange={(n) => {
-                setExtra(n);
-                setDirty(true);
-              }}
-              aria-invalid={Boolean(errors.extra)}
-              className="w-36"
-            />
-          </div>
-        ) : null}
-        {errors.lines ? (
-          <p role="alert" className="mt-3 text-sm text-destructive">
-            {errors.lines}
-          </p>
-        ) : null}
-        <dl className="mt-5 ml-auto max-w-sm space-y-1.5 rounded-xl border bg-muted/20 p-4 text-sm">
-          {line("Before tax", t.net)}
-          {t.vat ? line(`VAT ${source.vatPercent}%`, t.vat) : null}
-          {t.ait ? line(`AIT ${source.aitPercent}%`, t.ait) : null}
-          {line("Total credit", t.total, true)}
-        </dl>
-        {t.tooMuch ? (
-          <p role="alert" className="mt-3 text-right text-sm text-destructive">
-            Only {money(source.left.net)} before tax is left to credit.
-          </p>
-        ) : t.total ? (
-          <p className="mt-3 ml-auto max-w-sm text-sm text-muted-foreground">
-            {source.number} will then have {money(due)} left to pay.
-            {freed > 0
-              ? ` ${money(freed)} already paid becomes ${customer ? "the customer's advance: use it on another invoice, or refund it" : "an advance with them: use it on another purchase, or record their refund"}.`
-              : ""}
-          </p>
-        ) : null}
-      </FormSection>
-
-      <FormSection title="Notes">
-        <Field id={id("notes")} label="Notes (internal)" error={errors.notes}>
-          <textarea
-            id={id("notes")}
-            rows={3}
-            maxLength={1000}
-            value={notes}
-            onChange={(e) => {
-              setNotes(e.target.value);
-              setDirty(true);
-            }}
-            className={area}
-          />
-        </Field>
-        <p className="mt-3 text-xs text-muted-foreground">
-          A credit note can&apos;t be changed after saving, so check it first.
-        </p>
-      </FormSection>
-
-      <SaveBar
-        error={state.error}
+            ) : null}
+            <p>It can&apos;t be changed after saving, so check it first.</p>
+          </>
+        }
+        save={{ label: "Save credit note" }}
+        state={state}
+        problem={
+          t.tooMuch
+            ? `Only ${money(source.left.net)} before tax is left to credit.`
+            : null
+        }
         pending={pending}
         dirty={dirty}
         disabled={t.tooMuch || t.total <= 0}
-        label="Save credit note"
       >
-        <span className="font-semibold text-foreground tabular-nums">
-          {money(t.total)}
-        </span>
-        {customer
-          ? ` credit to ${source.party.name}`
-          : ` credit from ${source.party.name}`}
-      </SaveBar>
+        <FormSection title="Credit note">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id={id("date")}
+              label="Date"
+              error={errors.date}
+              hint={`${source.number} is dated ${formatDay(source.day)}.`}
+            >
+              <input
+                id={id("date")}
+                type="date"
+                value={date}
+                min={source.day}
+                max={today}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setDirty(true);
+                }}
+                aria-invalid={Boolean(errors.date)}
+                className={input}
+              />
+            </Field>
+            <GivenField
+              label={customer ? "Credit note number" : "Our number for it"}
+              value={`${number}, when saved`}
+            />
+            <div className={cn(customer && "sm:col-span-2")}>
+              <Field
+                id={id("reason")}
+                label="Reason"
+                error={errors.reason}
+                hint={
+                  customer
+                    ? "Printed on the credit note. Pick one or write your own."
+                    : "Pick one or write your own."
+                }
+              >
+                <input
+                  id={id("reason")}
+                  list={id("reasons")}
+                  value={reason}
+                  maxLength={120}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    setDirty(true);
+                  }}
+                  aria-invalid={Boolean(errors.reason)}
+                  className={input}
+                />
+                <datalist id={id("reasons")}>
+                  {creditReasons.map((r) => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+              </Field>
+            </div>
+            {customer ? null : (
+              <Field
+                id={id("reference")}
+                label="Their credit note number"
+                error={errors.reference}
+                hint="From the supplier's paper or email, if there is one."
+              >
+                <input
+                  id={id("reference")}
+                  value={reference}
+                  maxLength={60}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setReference(e.target.value);
+                    setDirty(true);
+                  }}
+                  className={input}
+                />
+              </Field>
+            )}
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="What's credited"
+          description="Enter how many. For a price correction, leave the quantity empty and enter the amount."
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => everything(true)}
+                className={btn}
+              >
+                Everything left
+              </button>
+              {picks.length || extra ? (
+                <button
+                  type="button"
+                  onClick={() => everything(false)}
+                  className={btn}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          }
+        >
+          <ul className="-mx-3 -my-2 space-y-1">
+            {open.map((l) => {
+              const r = rows[l.id];
+              const on = r.quantity > 0 || r.amount > 0;
+              return (
+                <li
+                  key={l.id}
+                  className={cn(
+                    "rounded-xl px-3 py-3.5 transition-colors",
+                    on ? "bg-primary/[0.04]" : "hover:bg-[#f9f7f7]",
+                  )}
+                >
+                  <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+                    <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+                      <p className="text-sm font-semibold">{l.name}</p>
+                      <p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
+                        {l.unitsLeft} of {l.quantity} {l.unit ?? ""} and{" "}
+                        {money(l.amountLeft)} left to credit
+                        {l.delivered !== null
+                          ? ` · ${l.delivered} delivered`
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="w-24">
+                      <label
+                        htmlFor={id(`q-${l.id}`)}
+                        className="mb-1 block text-[13px] text-muted-foreground"
+                      >
+                        Quantity
+                      </label>
+                      <input
+                        id={id(`q-${l.id}`)}
+                        inputMode="numeric"
+                        value={r.quantity || ""}
+                        placeholder="0"
+                        disabled={!l.unitsLeft}
+                        onChange={(e) => setUnits(l, e.target.value)}
+                        className={cn(input, "text-right tabular-nums")}
+                      />
+                    </div>
+                    <div className="w-36">
+                      <label
+                        htmlFor={id(`a-${l.id}`)}
+                        className="mb-1 block text-[13px] text-muted-foreground"
+                      >
+                        Amount before tax
+                      </label>
+                      <AmountInput
+                        id={id(`a-${l.id}`)}
+                        decimals={decimals}
+                        value={r.amount}
+                        onChange={(amount) =>
+                          patch(l, {
+                            amount,
+                            ...(r.quantity ? {} : { goods: "NONE" as const }),
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                  {on && r.quantity ? (
+                    <div className="mt-3 grid gap-4 border-t border-border/60 pt-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor={id(`g-${l.id}`)}
+                          className="mb-1 block text-[13px] text-muted-foreground"
+                        >
+                          What happened to the goods?
+                        </label>
+                        <select
+                          id={id(`g-${l.id}`)}
+                          value={r.goods}
+                          onChange={(e) =>
+                            patch(l, { goods: e.target.value as CreditGoods })
+                          }
+                          className={input}
+                        >
+                          {Object.entries(goodsNames[source.kind])
+                            .filter(
+                              ([g]) => g !== "BACK" || !customer || l.productId,
+                            )
+                            .map(([g, name]) => (
+                              <option key={g} value={g}>
+                                {name}
+                              </option>
+                            ))}
+                        </select>
+                        {customer && r.goods === "BACK" ? (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Too damaged to sell? Save this, then take{" "}
+                            {r.quantity === 1 ? "it" : "them"} out as damaged on
+                            the product&apos;s stock page.
+                          </p>
+                        ) : null}
+                      </div>
+                      {r.goods === "BACK" && l.serials ? (
+                        <SerialBox
+                          id={id(`s-${l.id}`)}
+                          label={
+                            customer
+                              ? "Serial numbers that came back"
+                              : "Serial numbers sent back"
+                          }
+                          value={r.serials}
+                          onChange={(serials) => patch(l, { serials })}
+                          units={r.quantity}
+                          pick={l.pick}
+                          pickLabel={customer ? "Sent to them" : "In stock"}
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          {source.extraLeft > 0 ? (
+            <div className="mt-4 flex flex-wrap items-start justify-between gap-3 border-t border-border/60 pt-4">
+              <div>
+                <label htmlFor={id("extra")} className="text-sm font-semibold">
+                  {customer
+                    ? "Delivery and other charges"
+                    : "Freight and charges"}
+                </label>
+                <p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums">
+                  {money(source.extraLeft)} left to credit
+                </p>
+                {errors.extra ? (
+                  <p className="text-sm text-destructive">{errors.extra}</p>
+                ) : null}
+              </div>
+              <AmountInput
+                id={id("extra")}
+                decimals={decimals}
+                value={extra}
+                onChange={(n) => {
+                  setExtra(n);
+                  setDirty(true);
+                }}
+                aria-invalid={Boolean(errors.extra)}
+                className="w-36"
+              />
+            </div>
+          ) : null}
+          {errors.lines ? (
+            <p
+              data-invalid
+              role="alert"
+              className="mt-3 text-sm text-destructive"
+            >
+              {errors.lines}
+            </p>
+          ) : null}
+        </FormSection>
+
+        <FormSection title="Notes">
+          <Field id={id("notes")} label="Notes (internal)" error={errors.notes}>
+            <textarea
+              id={id("notes")}
+              rows={3}
+              maxLength={1000}
+              value={notes}
+              onChange={(e) => {
+                setNotes(e.target.value);
+                setDirty(true);
+              }}
+              className={area}
+            />
+          </Field>
+        </FormSection>
+      </FormLayout>
     </form>
   );
 }
@@ -506,9 +506,9 @@ export function DeleteCreditNote({
       title="Delete credit note"
       onDelete={() => deleteCreditNote(id)}
     >
-      Delete credit note <span className="font-mono">{number}</span>? {against}{" "}
-      will be owed in full again, and any money that became an advance stays an
-      advance until you apply it.
+      Delete credit note <span className="font-semibold">{number}</span>?{" "}
+      {against} will be owed in full again, and any money that became an advance
+      stays an advance until you apply it.
       {moved
         ? ` The ${moved === 1 ? "unit" : `${moved} units`} it moved in stock won't move back: correct that on the stock page.`
         : ""}{" "}

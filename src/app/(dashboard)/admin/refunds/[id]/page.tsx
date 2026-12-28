@@ -1,19 +1,24 @@
 // src/app/(dashboard)/admin/refunds/[id]/page.tsx
 // One refund: which payment it came out of, its details and history.
-
-import { Banknote, History, PencilLine, Undo2 } from "lucide-react";
+import { MessageCircle, PencilLine, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CreditList } from "@/components/admin/credit-list";
+import { DocRow, DocRows } from "@/components/admin/doc-rows";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { NoteForm } from "@/components/admin/record-forms";
+import { Facts, heroButton, RecordHero } from "@/components/admin/record-hero";
 import { DeleteRefund } from "@/components/admin/refund-form";
-import { btn, successNotice } from "@/components/admin/styles";
+import { successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
-import { DetailList, PageHeader, Panel, Pill } from "@/components/admin/ui";
-import { formatDateTime } from "@/lib/admin/format";
+import { Panel, Pill } from "@/components/admin/ui";
+import {
+  formatDateTime,
+  formatPhone,
+  refundMessage,
+  whatsappTo,
+} from "@/lib/admin/format";
 import { getActivities } from "@/lib/admin/queries";
 import { getRefund } from "@/lib/admin/refunds";
 import { requireStaff } from "@/lib/auth/session";
@@ -31,7 +36,7 @@ export const metadata: Metadata = { title: "Refund" };
 export default function RefundPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <RefundView {...props} />
     </Suspense>
   );
@@ -49,55 +54,100 @@ async function RefundView({ params, searchParams }: Props) {
   const customer = r.kind === "CUSTOMER";
   const money = (n: number) => formatMoney(n, r.currency);
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       {sp.saved ? <p className={successNotice}>Refund saved.</p> : null}
-      <PageHeader
+      <RecordHero
         back={{ href: "/admin/refunds", label: "Refunds" }}
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="font-mono">{r.number}</span>
-            <Pill tone={customer ? "amber" : "green"}>
-              {customer ? "Money out" : "Money in"}
-            </Pill>
-          </span>
+        title={r.party.name}
+        badge={
+          <Pill tone={customer ? "amber" : "green"}>
+            {customer ? "Money out" : "Money in"}
+          </Pill>
         }
-        description={`${r.party.name} · ${money(r.amount)} · ${formatDay(r.date)} · ${r.mode}`}
+        description={[
+          r.number,
+          r.party.contact,
+          customer ? "Paid back to a customer" : "Paid back by a supplier",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
-          <Link href={`/admin/refunds/${r.id}/edit`} className={btn}>
-            <PencilLine className="size-4" aria-hidden="true" />
-            Edit
-          </Link>
+          <>
+            {r.party.phone ? (
+              <a href={`tel:${r.party.phone}`} className={heroButton}>
+                <Phone className="size-4" aria-hidden="true" />
+                Call
+              </a>
+            ) : null}
+            {customer && r.party.phone ? (
+              <a
+                href={whatsappTo(
+                  r.party.phone,
+                  refundMessage(
+                    { ...r, name: r.party.contact ?? r.party.name },
+                    staff.name,
+                  ),
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={heroButton}
+              >
+                <MessageCircle className="size-4" aria-hidden="true" />
+                WhatsApp
+              </a>
+            ) : null}
+            <Link href={`/admin/refunds/${r.id}/edit`} className={heroButton}>
+              <PencilLine className="size-4" aria-hidden="true" />
+              Edit
+            </Link>
+          </>
         }
+        facts={[
+          { label: "Amount", value: money(r.amount) },
+          { label: "Date", value: formatDay(r.date) },
+          { label: "Paid by", value: r.mode },
+          {
+            label: customer ? "Paid from" : "Paid into",
+            value: r.account?.name ?? "No account chosen",
+          },
+        ]}
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-5">
           <Panel
             title="Paid back out of"
-            icon={Banknote}
+            bodyClassName="p-2"
             description={
               customer
                 ? "The customer's payments that weren't used on an invoice."
                 : "Your payments to them that weren't used on a purchase."
             }
           >
-            <CreditList
-              rows={r.allocations.map((a) => ({
-                ...a,
-                note: customer ? "Payment received" : "Payment made",
-                amount: money(a.amount),
-              }))}
-            />
+            <DocRows>
+              {r.allocations.map((a) => (
+                <DocRow
+                  key={a.id}
+                  href={a.href}
+                  title={a.number}
+                  note={`${customer ? "Received" : "Paid"} ${formatDay(a.date)}`}
+                >
+                  <span className="font-semibold tabular-nums">
+                    {money(a.amount)}
+                  </span>
+                </DocRow>
+              ))}
+            </DocRows>
           </Panel>
-          <Panel title="Notes and history" icon={History}>
+          <Panel title="Notes and history">
             <NoteForm subject="REFUND" id={r.id} />
-            <div className="mt-6 border-t pt-6">
+            <div className="mt-6 border-t border-border/60 pt-6">
               <Timeline entries={activities} />
             </div>
           </Panel>
         </div>
-        <div className="space-y-6">
-          <Panel title="Details" icon={Undo2}>
-            <DetailList
+        <div className="min-w-0 space-y-5">
+          <Panel title="Details">
+            <Facts
               items={[
                 {
                   label: customer ? "Customer" : "Supplier",
@@ -111,8 +161,8 @@ async function RefundView({ params, searchParams }: Props) {
                   ),
                 },
                 {
-                  label: customer ? "Paid from" : "Paid into",
-                  value: r.account?.name,
+                  label: "Phone",
+                  value: r.party.phone ? formatPhone(r.party.phone) : null,
                 },
                 {
                   label: "In taka",
@@ -134,7 +184,7 @@ async function RefundView({ params, searchParams }: Props) {
             />
           </Panel>
           {staff.role === "ADMIN" ? (
-            <Panel title="Delete">
+            <Panel title="More">
               <DeleteRefund id={r.id} number={r.number} />
               <p className="mt-3 text-xs text-muted-foreground">
                 Only admins; the money becomes an unused advance again.

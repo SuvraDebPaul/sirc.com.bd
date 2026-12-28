@@ -44,7 +44,7 @@ const summarySelect = {
 
 /** Published services in website order. */
 export async function getPublishedServices(): Promise<ServiceSummary[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("services");
 
@@ -58,7 +58,7 @@ export async function getPublishedServices(): Promise<ServiceSummary[]> {
 export async function getPublishedService(
   slug: string,
 ): Promise<ServiceDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("services", `service:${slug}`);
 

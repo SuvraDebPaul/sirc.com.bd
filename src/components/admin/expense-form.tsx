@@ -4,7 +4,13 @@
 "use client";
 
 import { ShoppingBag, ShoppingCart } from "lucide-react";
-import { startTransition, useActionState, useId, useState } from "react";
+import {
+  type ReactNode,
+  startTransition,
+  useActionState,
+  useId,
+  useState,
+} from "react";
 import type { DocSaveState } from "@/lib/admin/document-input";
 import {
   deleteExpense,
@@ -12,18 +18,19 @@ import {
   saveExpense,
   searchExpenseLinks,
 } from "@/lib/admin/expense-actions";
+import { formatPrice } from "@/lib/catalog/format";
 import type { ExpenseFormValues } from "@/lib/purchases/form";
-import { formatMoney, TAKA } from "@/lib/purchases/money";
+import { formatDay } from "@/lib/quotations/dates";
 import { takaInWords } from "@/lib/quotations/totals";
 import { cn } from "@/lib/utils";
 import { Field, useLeaveWarning } from "./content-form-parts";
+import { FormLayout, GivenField, useFirstError } from "./form-layout";
 import { PrivateFilePicker, usePrivateFile } from "./private-file";
 import {
   AmountInput,
   DeleteRecord,
   FormSection,
   PickedRow,
-  SaveBar,
   SearchPicker,
 } from "./purchase-parts";
 import { area, input } from "./styles";
@@ -40,7 +47,14 @@ const purposes: [LinkType | null, string, string][] = [
   ["order", "One deal", "Transport or installation for a sales order"],
 ];
 
-export function ExpenseForm({ initial }: { initial: ExpenseFormValues }) {
+export function ExpenseForm({
+  initial,
+  children,
+}: {
+  initial: ExpenseFormValues;
+  /** Under the form's own sections. */
+  children?: ReactNode;
+}) {
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   const [v, setV] = useState(initial);
@@ -55,6 +69,7 @@ export function ExpenseForm({ initial }: { initial: ExpenseFormValues }) {
     {},
   );
   const errors = state.fieldErrors ?? {};
+  const form = useFirstError(state);
   const busy = pending || Boolean(upload.status);
   useLeaveWarning(dirty && !busy);
   const [last, setLast] = useState(state);
@@ -73,8 +88,11 @@ export function ExpenseForm({ initial }: { initial: ExpenseFormValues }) {
       : "Pick the sales order, or choose another purpose"
     : errors.link;
 
+  const account = v.accounts.find((a) => a.id === v.accountId)?.name;
+
   return (
     <form
+      ref={form}
       noValidate
       onSubmit={async (e) => {
         e.preventDefault();
@@ -102,196 +120,218 @@ export function ExpenseForm({ initial }: { initial: ExpenseFormValues }) {
         setDirty(false);
         startTransition(() => action(data));
       }}
-      className="space-y-6"
     >
-      <FormSection title="What was it for?">
-        <div className="space-y-4">
-          <fieldset>
-            <legend className="sr-only">Purpose</legend>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {purposes.map(([type, label, hint]) => (
-                <label
-                  key={label}
-                  className={cn(
-                    "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm",
-                    purpose === type
-                      ? "border-primary/50 bg-primary/[0.04]"
-                      : "hover:bg-muted/40",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={id("purpose")}
-                    checked={purpose === type}
-                    onChange={() => {
-                      setPurpose(type);
-                      setNoLink(false);
-                      setDirty(true);
-                    }}
-                    className="mt-0.5 size-4 accent-primary"
-                  />
-                  <span>
-                    <span className="block font-medium">{label}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {hint}
+      <FormLayout
+        label="Amount spent"
+        figure={formatPrice(v.amount)}
+        note={v.amount ? takaInWords(v.amount) : null}
+        rows={[
+          v.category && { label: "Category", value: v.category },
+          {
+            label: "For",
+            value: link
+              ? link.label
+              : purpose === "purchase"
+                ? "A purchase"
+                : purpose === "order"
+                  ? "A sales order"
+                  : "Running the business",
+          },
+          { label: "Date", value: v.date ? formatDay(v.date) : "None" },
+          { label: "Paid from", value: account ?? "Not recorded" },
+          {
+            label: "Receipt",
+            value: upload.file || v.fileName ? "Attached" : "Not attached",
+          },
+        ]}
+        save={{ label: v.id ? "Save changes" : "Record expense" }}
+        state={state}
+        problem={noLink ? "Say what the money was for." : null}
+        pending={busy}
+        dirty={dirty}
+      >
+        <FormSection title="What was it for?">
+          <div className="space-y-4">
+            <fieldset>
+              <legend className="sr-only">Purpose</legend>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {purposes.map(([type, label, hint]) => (
+                  <label
+                    key={label}
+                    className={cn(
+                      "flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm",
+                      purpose === type
+                        ? "border-primary/50 bg-primary/[0.04]"
+                        : "hover:bg-muted/40",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name={id("purpose")}
+                      checked={purpose === type}
+                      onChange={() => {
+                        setPurpose(type);
+                        setNoLink(false);
+                        setDirty(true);
+                      }}
+                      className="mt-0.5 size-4 accent-primary"
+                    />
+                    <span>
+                      <span className="block font-medium">{label}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {hint}
+                      </span>
                     </span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          {purpose ? (
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium">
-                {purpose === "purchase" ? "Purchase" : "Sales order"}
-              </p>
-              {link ? (
-                <PickedRow
-                  icon={purpose === "purchase" ? ShoppingCart : ShoppingBag}
-                  href={
-                    purpose === "purchase"
-                      ? `/admin/purchases/${link.id}`
-                      : `/admin/orders/${link.id}`
-                  }
-                  label={link.label}
-                  onChange={() => patch({ link: null })}
-                />
-              ) : (
-                <SearchPicker
-                  key={purpose}
-                  search={searchFor[purpose]}
-                  title={(l) => l.label}
-                  onPick={(l) => {
-                    patch({ link: l });
-                    setNoLink(false);
-                  }}
-                  placeholder={
-                    purpose === "purchase"
-                      ? "Purchase number, supplier or bill number"
-                      : "Sales order, customer or their PO number"
-                  }
-                  recent={
-                    purpose === "purchase"
-                      ? "Recent purchases"
-                      : "Recent sales orders"
-                  }
-                  invalid={Boolean(linkError)}
-                />
-              )}
-              {linkError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {linkError}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {purpose ? (
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">
+                  {purpose === "purchase" ? "Purchase" : "Sales order"}
                 </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {purpose === "purchase"
-                    ? "Shared over the purchase's items, so each one shows its real cost."
-                    : "Taken off this deal's profit."}
-                </p>
-              )}
-            </div>
-          ) : null}
-        </div>
-      </FormSection>
+                {link ? (
+                  <PickedRow
+                    icon={purpose === "purchase" ? ShoppingCart : ShoppingBag}
+                    href={
+                      purpose === "purchase"
+                        ? `/admin/purchases/${link.id}`
+                        : `/admin/orders/${link.id}`
+                    }
+                    label={link.label}
+                    onChange={() => patch({ link: null })}
+                  />
+                ) : (
+                  <SearchPicker
+                    key={purpose}
+                    search={searchFor[purpose]}
+                    title={(l) => l.label}
+                    onPick={(l) => {
+                      patch({ link: l });
+                      setNoLink(false);
+                    }}
+                    placeholder={
+                      purpose === "purchase"
+                        ? "Purchase number, supplier or bill number"
+                        : "Sales order, customer or their PO number"
+                    }
+                    recent={
+                      purpose === "purchase"
+                        ? "Recent purchases"
+                        : "Recent sales orders"
+                    }
+                    invalid={Boolean(linkError)}
+                  />
+                )}
+                {linkError ? (
+                  <p data-invalid className="text-sm text-destructive">
+                    {linkError}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {purpose === "purchase"
+                      ? "Shared over the purchase's items, so each one shows its real cost."
+                      : "Taken off this deal's profit."}
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </FormSection>
 
-      <FormSection title="Expense">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field
-            id={id("category")}
-            label="Category"
-            error={errors.category}
-            hint="The list is in Settings."
-          >
-            <select
+        <FormSection title="Expense">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
               id={id("category")}
-              value={v.category}
-              onChange={(e) => patch({ category: e.target.value })}
-              aria-invalid={Boolean(errors.category)}
-              className={input}
+              label="Category"
+              error={errors.category}
+              hint="The list is in Settings."
             >
-              <option value="">Pick a category</option>
-              {v.categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            id={id("amount")}
-            label="Amount (৳)"
-            error={errors.amount}
-            hint={v.amount ? takaInWords(v.amount) : undefined}
-          >
-            <AmountInput
-              id={id("amount")}
-              decimals={0}
-              max={1_000_000_000}
-              value={v.amount}
-              onChange={(amount) => patch({ amount })}
-              aria-invalid={Boolean(errors.amount)}
-              className="text-left text-base font-semibold"
-            />
-          </Field>
-          <Field id={id("date")} label="Date" error={errors.date}>
-            <input
-              id={id("date")}
-              type="date"
-              value={v.date}
-              onChange={(e) => patch({ date: e.target.value })}
-              aria-invalid={Boolean(errors.date)}
-              className={input}
-            />
-          </Field>
-          <Field
-            id={id("payee")}
-            label="Paid to (optional)"
-            error={errors.payee}
-          >
-            <input
+              <select
+                id={id("category")}
+                value={v.category}
+                onChange={(e) => patch({ category: e.target.value })}
+                aria-invalid={Boolean(errors.category)}
+                className={input}
+              >
+                <option value="">Pick a category</option>
+                {v.categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field id={id("amount")} label="Amount (৳)" error={errors.amount}>
+              <AmountInput
+                id={id("amount")}
+                decimals={0}
+                max={1_000_000_000}
+                value={v.amount}
+                onChange={(amount) => patch({ amount })}
+                aria-invalid={Boolean(errors.amount)}
+                className="text-left text-base font-semibold"
+              />
+            </Field>
+            <Field id={id("date")} label="Date" error={errors.date}>
+              <input
+                id={id("date")}
+                type="date"
+                value={v.date}
+                onChange={(e) => patch({ date: e.target.value })}
+                aria-invalid={Boolean(errors.date)}
+                className={input}
+              />
+            </Field>
+            <Field
               id={id("payee")}
-              value={v.payee}
-              maxLength={120}
-              autoComplete="off"
-              placeholder="e.g. the C&F agent or landlord"
-              onChange={(e) => patch({ payee: e.target.value })}
-              className={input}
-            />
-          </Field>
-          <Field id={id("mode")} label="Payment mode" error={errors.mode}>
-            <select
-              id={id("mode")}
-              value={v.mode}
-              onChange={(e) => patch({ mode: e.target.value })}
-              className={input}
+              label="Paid to (optional)"
+              error={errors.payee}
             >
-              {v.modes.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            id={id("accountId")}
-            label="Paid from"
-            error={errors.accountId}
-          >
-            <select
+              <input
+                id={id("payee")}
+                value={v.payee}
+                maxLength={120}
+                autoComplete="off"
+                placeholder="e.g. the C&F agent or landlord"
+                onChange={(e) => patch({ payee: e.target.value })}
+                className={input}
+              />
+            </Field>
+            <Field id={id("mode")} label="Payment mode" error={errors.mode}>
+              <select
+                id={id("mode")}
+                value={v.mode}
+                onChange={(e) => patch({ mode: e.target.value })}
+                className={input}
+              >
+                {v.modes.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
               id={id("accountId")}
-              value={v.accountId ?? ""}
-              onChange={(e) => patch({ accountId: e.target.value || null })}
-              className={input}
+              label="Paid from"
+              error={errors.accountId}
             >
-              {v.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-              <option value="">Not recorded</option>
-            </select>
-          </Field>
-          <div className="sm:col-span-2">
+              <select
+                id={id("accountId")}
+                value={v.accountId ?? ""}
+                onChange={(e) => patch({ accountId: e.target.value || null })}
+                className={input}
+              >
+                {v.accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+                <option value="">Not recorded</option>
+              </select>
+            </Field>
             <Field
               id={id("reference")}
               label="Reference (optional)"
@@ -307,40 +347,38 @@ export function ExpenseForm({ initial }: { initial: ExpenseFormValues }) {
                 className={input}
               />
             </Field>
+            <GivenField
+              label="Expense number"
+              value={v.id ? v.number : `${v.number}, when saved`}
+            />
+            <div className="sm:col-span-2">
+              <Field id={id("notes")} label="Notes" error={errors.notes}>
+                <textarea
+                  id={id("notes")}
+                  rows={2}
+                  maxLength={1000}
+                  value={v.notes}
+                  onChange={(e) => patch({ notes: e.target.value })}
+                  className={area}
+                />
+              </Field>
+            </div>
           </div>
-          <div className="sm:col-span-2">
-            <Field id={id("notes")} label="Notes" error={errors.notes}>
-              <textarea
-                id={id("notes")}
-                rows={2}
-                maxLength={1000}
-                value={v.notes}
-                onChange={(e) => patch({ notes: e.target.value })}
-                className={area}
-              />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
+        </FormSection>
+
+        {/* The list's "Add receipt" comes here */}
+        <div id="receipt" className="scroll-mt-24">
+          <FormSection title="Receipt">
             <PrivateFilePicker
-              label="Receipt"
+              label="Photo or PDF"
               upload={upload}
               current={v.fileName}
             />
-          </div>
+          </FormSection>
         </div>
-      </FormSection>
 
-      <SaveBar
-        error={state.error}
-        pending={busy}
-        dirty={dirty}
-        label={v.id ? "Save changes" : "Record expense"}
-      >
-        <span className="font-semibold text-foreground tabular-nums">
-          {formatMoney(v.amount, TAKA)}
-        </span>
-        {v.category ? ` · ${v.category}` : ""}
-      </SaveBar>
+        {children}
+      </FormLayout>
     </form>
   );
 }
@@ -348,7 +386,7 @@ export function ExpenseForm({ initial }: { initial: ExpenseFormValues }) {
 export function DeleteExpense({ id, number }: { id: string; number: string }) {
   return (
     <DeleteRecord title="Delete expense" onDelete={() => deleteExpense(id)}>
-      Delete expense <span className="font-mono">{number}</span> and its
+      Delete expense <span className="font-semibold">{number}</span> and its
       receipt? This can&apos;t be undone.
     </DeleteRecord>
   );

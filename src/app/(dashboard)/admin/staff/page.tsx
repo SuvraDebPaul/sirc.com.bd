@@ -1,15 +1,21 @@
 // src/app/(dashboard)/admin/staff/page.tsx
-import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import {
+  LineContact,
+  LineGroup,
+  LineStep,
+  ListLine,
+} from "@/components/admin/list-line";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { StaffAvatar } from "@/components/admin/profile-forms";
+import { roles } from "@/components/admin/staff-roles";
 import { primary, successNotice } from "@/components/admin/styles";
-import { PageHeader, Pill, TableFrame } from "@/components/admin/ui";
-import { formatAgo, formatDateTime } from "@/lib/admin/format";
-import { listStaff } from "@/lib/admin/staff";
-import { cn } from "@/lib/utils";
+import { ListCard, ListToolbar, Panel } from "@/components/admin/ui";
+import { formatAgo } from "@/lib/admin/format";
+import { listStaff, missingFromProfile } from "@/lib/admin/staff";
+import { plural } from "@/lib/todo/todo";
 
 export const metadata: Metadata = { title: "Staff" };
 
@@ -19,20 +25,11 @@ type Props = {
 
 export default function StaffPage(props: Props) {
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        section="/admin/staff"
-        title="Staff"
-        description="Who can sign in to the back office, and what they can do."
-        actions={
-          <Link href="/admin/staff/new" className={primary}>
-            <Plus className="size-4" aria-hidden="true" />
-            Add staff
-          </Link>
-        }
-      />
+    <div className="mx-auto max-w-[88rem]">
+      {/* The top bar shows the page name */}
+      <h1 className="sr-only">Staff</h1>
       {/* The session (admins only) and searchParams are read inside <Suspense> */}
-      <Suspense fallback={<AdminPageSkeleton />}>
+      <Suspense fallback={<AdminPageSkeleton cards />}>
         <StaffView {...props} />
       </Suspense>
     </div>
@@ -42,100 +39,107 @@ export default function StaffPage(props: Props) {
 async function StaffView({ searchParams }: Props) {
   const [{ me, rows }, sp] = await Promise.all([listStaff(), searchParams]);
   const now = Date.now();
+  const groups = [
+    { title: "Can sign in", rows: rows.filter((s) => s.isActive) },
+    { title: "Switched off", rows: rows.filter((s) => !s.isActive) },
+  ].filter((g) => g.rows.length);
+  const waiting = groups[0].rows.filter((s) => s.mustChangePassword).length;
 
   return (
-    <>
+    <div className="space-y-5">
       {sp.deleted === "1" ? (
         <p className={successNotice}>Account deleted.</p>
       ) : null}
-      <TableFrame>
-        <thead>
-          <tr>
-            <th scope="col">Name</th>
-            <th scope="col">Role</th>
-            <th scope="col">Status</th>
-            <th scope="col">Last sign-in</th>
-            <th scope="col" className="text-right">
-              Signed in on
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((s) => (
-            <tr
-              key={s.id}
-              className={cn("relative", !s.isActive && "text-muted-foreground")}
-            >
-              <td>
-                <span className="flex items-center gap-3">
-                  <StaffAvatar name={s.name} url={s.avatarUrl} size={36} />
-                  <span className="min-w-0">
-                    <Link
-                      href={`/admin/staff/${s.id}`}
-                      className="font-medium after:absolute after:inset-0 hover:text-primary"
-                    >
-                      {s.name}
-                    </Link>
-                    {s.id === me.id ? (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        (you)
-                      </span>
-                    ) : null}
-                    <span className="block text-xs text-muted-foreground">
-                      {[s.designation, s.username && `@${s.username}`, s.email]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    {!s.designation || !s.phone || !s.signatureUrl ? (
-                      <span className="block text-xs text-amber-700">
-                        Profile incomplete:{" "}
-                        {[
-                          !s.designation && "designation",
-                          !s.phone && "mobile",
-                          !s.signatureUrl && "signature",
-                        ]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </span>
-                    ) : null}
-                  </span>
-                </span>
-              </td>
-              <td>
-                <Pill tone={s.role === "ADMIN" ? "violet" : "blue"}>
-                  {s.role === "ADMIN" ? "Admin" : "Staff"}
-                </Pill>
-              </td>
-              <td>
-                {!s.isActive ? (
-                  <Pill tone="gray">Deactivated</Pill>
-                ) : s.mustChangePassword ? (
-                  <Pill tone="amber">Waiting for first sign-in</Pill>
-                ) : (
-                  <Pill tone="green">Active</Pill>
-                )}
-              </td>
-              <td className="whitespace-nowrap">
-                {s.lastLoginAt ? (
-                  <time
-                    dateTime={s.lastLoginAt.toISOString()}
-                    title={formatDateTime(s.lastLoginAt)}
+      <ListCard>
+        <ListToolbar>
+          <p className="px-3 text-sm text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              {plural(rows.length, "account")}
+            </span>
+            {waiting ? `, ${waiting} waiting for a first sign-in` : null}
+          </p>
+          <Link href="/admin/staff/new" className={primary}>
+            Add staff
+          </Link>
+        </ListToolbar>
+        <div className="@container border-t border-border/60">
+          {groups.map((g) => (
+            <LineGroup key={g.title} title={g.title} count={g.rows.length}>
+              {g.rows.map((s) => {
+                const self = s.id === me.id;
+                const missing = s.isActive ? missingFromProfile(s) : [];
+                const role = s.role === "ADMIN" ? "Admin" : "Staff";
+                const href = self ? "/admin/account" : `/admin/staff/${s.id}`;
+                return (
+                  <ListLine
+                    key={s.id}
+                    href={`/admin/staff/${s.id}`}
+                    title={self ? `${s.name} (you)` : s.name}
+                    tile={
+                      <StaffAvatar name={s.name} url={s.avatarUrl} size={40} />
+                    }
+                    label={
+                      s.isActive && s.mustChangePassword
+                        ? "Hasn't signed in yet"
+                        : role
+                    }
+                    tone={
+                      !s.isActive
+                        ? "gray"
+                        : s.mustChangePassword
+                          ? "amber"
+                          : s.role === "ADMIN"
+                            ? "violet"
+                            : "blue"
+                    }
+                    detail={[
+                      s.isActive && s.mustChangePassword && role,
+                      s.designation,
+                      s.username ?? s.email,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    more={
+                      missing.length ? (
+                        <p className="mt-1 text-[13px] text-amber-800">
+                          Still to add for documents: {missing.join(", ")}
+                        </p>
+                      ) : null
+                    }
+                    when={
+                      s.lastLoginAt
+                        ? `Signed in ${formatAgo(s.lastLoginAt, now)}`
+                        : "Never signed in"
+                    }
                   >
-                    {formatAgo(s.lastLoginAt, now)}
-                  </time>
-                ) : (
-                  <span className="text-muted-foreground">Never</span>
-                )}
-              </td>
-              <td className="text-right tabular-nums">
-                {s._count.sessions
-                  ? `${s._count.sessions} device${s._count.sessions === 1 ? "" : "s"}`
-                  : "—"}
-              </td>
-            </tr>
+                    <LineStep
+                      href={href}
+                      label={self ? "Your account" : "Open"}
+                      title={s.name}
+                    />
+                    <LineContact
+                      phone={self ? null : s.phone}
+                      email={self ? null : s.email}
+                      message={`Hi ${s.name},`}
+                      title={s.name}
+                    />
+                  </ListLine>
+                );
+              })}
+            </LineGroup>
           ))}
-        </tbody>
-      </TableFrame>
-    </>
+        </div>
+      </ListCard>
+      <Panel title="What each role can do">
+        <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
+          {roles.map((r) => (
+            <div key={r.value}>
+              <dt className="font-semibold">{r.label}</dt>
+              <dd className="mt-0.5 text-muted-foreground">{r.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </Panel>
+    </div>
   );
 }

@@ -16,6 +16,8 @@ import {
   orderStatuses,
   orderStatusName,
 } from "./labels";
+import type { Db } from "./stock-levels";
+import { hold, inTurn, refuse } from "./turns";
 
 export type AdminActionState = { ok?: boolean; error?: string };
 
@@ -48,23 +50,19 @@ export async function setOrderStatus(
     };
   }
 
-  if (to === "CANCELLED") {
-    const challans = await prisma.delivery.count({
-      where: { orderId: id.data, status: { not: "CANCELLED" } },
+  const done = await inTurn(async (tx) => {
+    await hold(tx, "order", id.data);
+    if (to === "CANCELLED") await checkOrderCanGo(tx, id.data);
+    // Only if nobody changed it in the meantime
+    const { count } = await tx.order.updateMany({
+      where: { id: id.data, status: order.status },
+      data: { status: to },
     });
-    if (challans)
-      return {
-        error: `This order has ${challans} delivery challan${challans === 1 ? "" : "s"}. Cancel ${challans === 1 ? "it" : "them"} first.`,
-      };
-  }
-
-  // Only update if nobody changed it in the meantime
-  const { count } = await prisma.order.updateMany({
-    where: { id: id.data, status: order.status },
-    data: { status: to },
+    if (!count)
+      refuse("Someone else just changed this order. Reload to see it.");
+    return {};
   });
-  if (!count)
-    return { error: "Someone else just changed this order. Reload to see it." };
+  if ("refused" in done) return { error: done.refused.error };
 
   await logActivity(
     "ORDER",
@@ -76,6 +74,29 @@ export async function setOrderStatus(
   sendLater(() => emailOrderStatus(id.data));
   refresh();
   return { ok: true };
+}
+
+/** Goods or money still on an order would be left hanging if it was cancelled. */
+async function checkOrderCanGo(tx: Db, orderId: string) {
+  const [challans, invoices] = await Promise.all([
+    tx.delivery.count({ where: { orderId, status: { not: "CANCELLED" } } }),
+    tx.invoice.findMany({
+      where: {
+        status: { not: "VOID" },
+        OR: [{ orderId }, { quotation: { orderId } }],
+      },
+      select: { number: true, total: true, credited: true },
+    }),
+  ]);
+  if (challans)
+    refuse(
+      `This order has ${challans} delivery challan${challans === 1 ? "" : "s"}. Cancel ${challans === 1 ? "it" : "them"} first.`,
+    );
+  const open = invoices.find((i) => i.total > i.credited);
+  if (open)
+    refuse(
+      `Invoice ${open.number} still charges the customer for this order. Void it, or make a credit note for it, first.`,
+    );
 }
 
 /* ----------------------------------------------------------------- leads */
@@ -134,6 +155,8 @@ export async function addNote(
       "SUPPLIER_PAYMENT",
       "CREDIT_NOTE",
       "REFUND",
+      "WARRANTY",
+      "REPAIR",
     ])
     .safeParse(formData.get("subject"));
   const note = noteSchema.safeParse(formData.get("note"));
@@ -154,6 +177,8 @@ export async function addNote(
     SUPPLIER_PAYMENT: () => prisma.supplierPayment.count(where),
     CREDIT_NOTE: () => prisma.creditNote.count(where),
     REFUND: () => prisma.refund.count(where),
+    WARRANTY: () => prisma.warrantyCertificate.count(where),
+    REPAIR: () => prisma.repairJob.count(where),
   }[subject.data]();
   if (!exists) return { error: "This record no longer exists." };
 

@@ -69,7 +69,7 @@ async function main() {
   if (username && !USERNAME_PATTERN.test(username)) {
     throw new Error(`--username: ${USERNAME_HINT}`);
   }
-  if (email && !/^[^s@]+@[^s@]+.[^s@]+$/.test(email)) {
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Pass a valid --email.");
   }
   const role = args.role?.toUpperCase();

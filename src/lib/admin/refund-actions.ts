@@ -21,9 +21,9 @@ import { logActivity } from "./activity-log";
 import { advancesOf } from "./credit-source";
 import { type DocSaveState, dayField, parsePayload } from "./document-input";
 import { nextDocumentNumber } from "./numbering";
+import { hold, TX } from "./turns";
 
 const idSchema = z.string().uuid();
-const TX = { maxWait: 10_000, timeout: 20_000 };
 
 const saveSchema = z.object({
   id: z.string().uuid().nullable(),
@@ -124,9 +124,7 @@ export async function saveRefund(
     try {
       id = await prisma.$transaction(async (tx) => {
         // One refund at a time for each customer or supplier
-        await (customer
-          ? tx.$queryRaw`SELECT id FROM customers WHERE id = ${v.partyId} FOR UPDATE`
-          : tx.$queryRaw`SELECT id FROM suppliers WHERE id = ${v.partyId} FOR UPDATE`);
+        await hold(tx, customer ? "customer" : "supplier", v.partyId);
         // Out of the oldest advances, none of them paid after the refund
         const advances = (await advancesOf(v.kind, v.partyId, v.id, tx)).filter(
           (a) => a.currency === currency && a.day <= v.date,

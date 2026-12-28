@@ -99,6 +99,7 @@ model Product {
   quotationItems QuotationItem[]
   invoiceItems   InvoiceItem[]
   deliveryItems  DeliveryItem[]
+  warranties     WarrantyCertificate[]
   purchaseItems  PurchaseItem[]
   stockChanges   StockAdjustment[]
   serials        StockSerial[]

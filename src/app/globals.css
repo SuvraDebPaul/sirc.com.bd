@@ -203,6 +203,19 @@
   }
 }
 
+/* The back office's white card: no line around it, a soft shadow lifts it off the page. */
+@utility admin-card {
+  border-radius: 1.125rem;
+  background-color: var(--background);
+  box-shadow:
+    0 0 0 1px rgb(45 15 12 / 0.05),
+    0 1px 2px rgb(45 15 12 / 0.06),
+    0 10px 28px -14px rgb(45 15 12 / 0.14);
+  @media print {
+    box-shadow: 0 0 0 1px rgb(45 15 12 / 0.15);
+  }
+}
+
 /* Dark parts of the back office: swaps the colours for everything inside, so buttons,
    badges and links need no dark versions of their own. */
 .admin-dark {

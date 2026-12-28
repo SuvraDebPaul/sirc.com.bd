@@ -3,7 +3,7 @@
 // section, an amount box, a search-and-pick box, and the save bar.
 "use client";
 
-import { Check, Loader2, type LucideIcon, Search, Trash2 } from "lucide-react";
+import { Loader2, type LucideIcon, Search, Trash2 } from "lucide-react";
 import {
   type InputHTMLAttributes,
   type ReactNode,
@@ -14,7 +14,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { DeleteDialog } from "./content-form-parts";
-import { btn, card, cardHeader, input, primary } from "./styles";
+import { btn, card, cardHeader, input } from "./styles";
 
 export function FormSection({
   title,
@@ -30,7 +30,7 @@ export function FormSection({
   return (
     // Not overflow-hidden: the pick lists hang over the edge of the card
     <section className={card}>
-      <div className={cn(cardHeader, "flex-wrap rounded-t-2xl")}>
+      <div className={cn(cardHeader, "flex-wrap")}>
         <div className="min-w-0">
           <h2 className="font-heading text-base font-semibold">{title}</h2>
           {description ? (
@@ -61,8 +61,13 @@ export function AmountInput({
   negative?: boolean;
   max?: number;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "max">) {
+  // Whole amounts are taka, so they group in lakhs
   const show = (n: number) =>
-    n ? n.toLocaleString("en-US", { maximumFractionDigits: decimals }) : "";
+    n
+      ? n.toLocaleString(decimals ? "en-US" : "en-IN", {
+          maximumFractionDigits: decimals,
+        })
+      : "";
   const [text, setText] = useState(show(value));
   const [seen, setSeen] = useState(value);
   // Follow outside changes without fighting the typing
@@ -323,59 +328,6 @@ export function PickedRow({
           Change
         </button>
       ) : null}
-    </div>
-  );
-}
-
-/** Sticks to the bottom of a form: the total, unsaved changes or the error, and Save. */
-export function SaveBar({
-  children,
-  error,
-  pending,
-  dirty,
-  disabled,
-  label,
-}: {
-  children: ReactNode;
-  error?: string;
-  pending: boolean;
-  dirty: boolean;
-  disabled?: boolean;
-  label: string;
-}) {
-  return (
-    <div className="sticky bottom-4 z-20">
-      <div
-        className={cn(
-          "flex flex-wrap items-center gap-3 rounded-2xl border bg-background/95 px-4 py-3 shadow-lg backdrop-blur sm:px-5",
-          dirty && "border-amber-500/40",
-        )}
-      >
-        <div className="mr-auto min-w-0 text-sm">
-          {error && !pending ? (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
-          ) : (
-            <p className="text-muted-foreground">
-              {children}
-              {dirty ? " · unsaved changes" : ""}
-            </p>
-          )}
-        </div>
-        <button
-          type="submit"
-          disabled={pending || disabled}
-          className={primary}
-        >
-          {pending ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Check className="size-4" aria-hidden="true" />
-          )}
-          {pending ? "Saving…" : label}
-        </button>
-      </div>
     </div>
   );
 }

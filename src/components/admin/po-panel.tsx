@@ -1,6 +1,6 @@
 // src/components/admin/po-panel.tsx
 // The customer's purchase order on a quotation or sales order page. Server component.
-import { Banknote, ClipboardCheck, FileText } from "lucide-react";
+import { Banknote, FileText } from "lucide-react";
 import Link from "next/link";
 import { type PoRef, poFileHref } from "@/lib/customer-po/po";
 import { formatDay } from "@/lib/quotations/dates";
@@ -23,7 +23,6 @@ export function PoPanel({
       <Panel
         id="po"
         title="Customer PO"
-        icon={ClipboardCheck}
         className="print:hidden"
         description="This was ordered without a purchase order."
       >
@@ -31,12 +30,7 @@ export function PoPanel({
       </Panel>
     );
   return (
-    <Panel
-      id="po"
-      title="Customer PO"
-      icon={ClipboardCheck}
-      className="print:hidden"
-    >
+    <Panel id="po" title="Customer PO" className="print:hidden">
       <DetailList
         items={[
           {
@@ -79,7 +73,7 @@ export const poDetail = (po: PoRef | null) => ({
   label: "Customer PO",
   value: po ? (
     <>
-      <span className="font-mono text-[13px]">{po.number}</span>
+      <span className="tabular-nums">{po.number}</span>
       <span className="block text-xs font-normal text-muted-foreground">
         Dated {formatDay(po.date)}
         {po.fileName ? (

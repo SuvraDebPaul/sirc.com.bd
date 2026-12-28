@@ -34,7 +34,7 @@ const summarySelect = {
 
 /** Published activities in display order. */
 export async function getPublishedActivities(): Promise<ActivitySummary[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("activities");
 
@@ -48,7 +48,7 @@ export async function getPublishedActivities(): Promise<ActivitySummary[]> {
 export async function getPublishedActivity(
   slug: string,
 ): Promise<ActivityDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("activities", `activity:${slug}`);
 

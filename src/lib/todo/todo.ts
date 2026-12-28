@@ -3,6 +3,7 @@
 // Pure rules shared by the list, the overview and the morning email. No database access here.
 import { daysBetween } from "@/lib/invoices/terms";
 import { addDays, formatDay } from "@/lib/quotations/dates";
+import type { RepairStage } from "@/lib/repairs/repairs";
 import type { TodoKind } from "../../../generated/prisma/enums";
 
 /** Kinds with a stored reminder, plus customers, whose follow-up date is on their record. */
@@ -11,8 +12,11 @@ export type TodoGroupKey = "CUSTOMER" | TodoKind;
 /** In the order they're listed: what customers are waiting for, then money, then stock. */
 export const todoGroups: {
   key: TodoGroupKey;
-  /** The anchor on the to-do page. */
+  /** In the to-do page's address: ?show=invoices. */
   id: string;
+  tab: string;
+  /** What one line is. */
+  noun: string;
   title: string;
   /** Under the title: what puts something here. */
   hint: (days: number) => string;
@@ -22,6 +26,8 @@ export const todoGroups: {
   {
     key: "CUSTOMER",
     id: "customers",
+    tab: "Follow-ups",
+    noun: "Follow-up",
     title: "Customers to follow up",
     hint: () => "Their follow-up date is today or has passed.",
     one: "customer to follow up",
@@ -30,6 +36,8 @@ export const todoGroups: {
   {
     key: "ORDER",
     id: "orders",
+    tab: "Orders",
+    noun: "Order",
     title: "Orders to confirm",
     hint: () => "Call the customer, then confirm or cancel the order.",
     one: "order to confirm",
@@ -38,6 +46,8 @@ export const todoGroups: {
   {
     key: "LEAD",
     id: "leads",
+    tab: "Leads",
+    noun: "Lead",
     title: "Leads waiting",
     hint: (days) =>
       `New ones, and those contacted ${plural(days, "day")} ago or more with no quotation yet.`,
@@ -47,6 +57,8 @@ export const todoGroups: {
   {
     key: "QUOTATION",
     id: "quotations",
+    tab: "Quotations",
+    noun: "Quotation",
     title: "Quotations to chase",
     hint: (days) =>
       `No answer after ${plural(days, "day")}, about to expire, or accepted and waiting for the next step.`,
@@ -54,8 +66,20 @@ export const todoGroups: {
     many: "quotations to chase",
   },
   {
+    key: "REPAIR",
+    id: "repairs",
+    tab: "Repairs",
+    noun: "Repair",
+    title: "Repairs waiting for us",
+    hint: () => "Equipment to check, quote, repair or give back.",
+    one: "repair waiting for us",
+    many: "repairs waiting for us",
+  },
+  {
     key: "INVOICE",
     id: "invoices",
+    tab: "Invoices",
+    noun: "Invoice",
     title: "Invoices to collect",
     hint: () => `Overdue, or due in the next ${SOON} days.`,
     one: "invoice to collect",
@@ -64,6 +88,8 @@ export const todoGroups: {
   {
     key: "BILL",
     id: "bills",
+    tab: "Bills",
+    noun: "Supplier bill",
     title: "Supplier bills to pay",
     hint: () => `Past their pay-by date, or due in the next ${SOON} days.`,
     one: "supplier bill to pay",
@@ -72,6 +98,8 @@ export const todoGroups: {
   {
     key: "STOCK",
     id: "stock",
+    tab: "Stock",
+    noun: "Stock",
     title: "Stock running low",
     hint: () => "At or below the reorder level set on the product.",
     one: "product running low",
@@ -110,6 +138,10 @@ export type TodoItem = {
   note: string | null;
   /** What's owed, or the offer's value. */
   amount: string | null;
+  /** The same in taka, for adding up. */
+  taka: number | null;
+  /** A product's photo. */
+  image: string | null;
   phone: string | null;
   /** Opens in WhatsApp, for staff to check and send. */
   message: string | null;
@@ -127,6 +159,46 @@ export type Todo = {
   count: number;
   later: LaterItem[];
 };
+
+const rank: Record<TodoTone, number> = { red: 0, amber: 1, gray: 2 };
+
+/** The most pressing first, then the oldest; stock has no date, so it goes last. */
+export const byUrgency = (a: TodoItem, b: TodoItem) =>
+  rank[a.reason.tone] - rank[b.reason.tone] ||
+  Number(a.kind === "STOCK") - Number(b.kind === "STOCK") ||
+  a.reason.day.localeCompare(b.reason.day) ||
+  a.title.localeCompare(b.title);
+
+/** Where a line is dealt with: the form for it, else its own page. */
+export function nextStep(i: Pick<TodoItem, "kind" | "id" | "href">) {
+  switch (i.kind) {
+    case "LEAD":
+      return {
+        href: `/admin/quotations/new?lead=${i.id}`,
+        label: "Make quotation",
+      };
+    case "INVOICE":
+      return {
+        href: `/admin/payments/new?invoice=${i.id}`,
+        label: "Record payment",
+      };
+    case "BILL":
+      return {
+        href: `/admin/supplier-payments/new?purchase=${i.id}`,
+        label: "Record payment",
+      };
+    case "ORDER":
+      return { href: i.href, label: "Open order" };
+    case "QUOTATION":
+      return { href: i.href, label: "Open quotation" };
+    case "CUSTOMER":
+      return { href: i.href, label: "Open customer" };
+    case "STOCK":
+      return { href: i.href, label: "Check stock" };
+    case "REPAIR":
+      return { href: i.href, label: "Open job" };
+  }
+}
 
 /** A sent or accepted quotation; null when there's nothing to do about it yet. */
 export function quotationReason(
@@ -222,6 +294,44 @@ export function billReason(
         day: b.since,
       }
     : null;
+}
+
+/** Equipment here for repair; null while the customer decides about the price. */
+export function repairReason(
+  r: {
+    stage: RepairStage;
+    receivedOn: string;
+    finishedOn: string | null;
+    promisedOn: string | null;
+  },
+  today: string,
+  days: number,
+): Reason | null {
+  const what = {
+    CHECK: "To check",
+    QUOTE: "Checked, price to send",
+    REPAIR: "To repair",
+    DECLINED: "Price declined, to give back",
+    READY: "Ready to give back",
+    ANSWER: null,
+    RETURNED: null,
+  }[r.stage];
+  if (!what) return null;
+  const left = r.promisedOn ? daysBetween(today, r.promisedOn) : null;
+  const since =
+    r.stage === "READY" && r.finishedOn ? r.finishedOn : r.receivedOn;
+  if (left !== null && left <= 1)
+    return {
+      text: `${what}, promised ${left < 0 ? `for ${formatDay(r.promisedOn as string)}` : left === 0 ? "for today" : "for tomorrow"}`,
+      tone: left <= 0 ? "red" : "amber",
+      day: r.promisedOn as string,
+    };
+  const waited = daysBetween(since, today);
+  return {
+    text: waited > 0 ? `${what}, ${plural(waited, "day")} so far` : what,
+    tone: waited >= days ? "amber" : "gray",
+    day: since,
+  };
 }
 
 /** Someone asked to be reminded, and nothing else puts it on the list. */

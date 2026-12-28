@@ -1,12 +1,11 @@
 // src/app/(dashboard)/admin/vat/new/page.tsx
 // Issue a Mushak 6.3 for ?invoice= or a Mushak 6.7 for ?credit=.
-import { Landmark } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { btn } from "@/components/admin/styles";
+import { btn, card } from "@/components/admin/styles";
 import { EmptyState, PageHeader } from "@/components/admin/ui";
 import { VatIssueForm } from "@/components/admin/vat-form";
 import { getVatSettings, vatFormValues } from "@/lib/admin/vat";
@@ -22,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewVatFormPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewVatFormView {...props} />
     </Suspense>
   );
@@ -52,31 +51,32 @@ async function NewVatFormView({ searchParams }: Props) {
       ? { title: "Can't issue this form", text: initial.error }
       : null;
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={back}
         title={
           invoice ? "Tax invoice (Mushak 6.3)" : "VAT credit note (Mushak 6.7)"
         }
-        description={`For ${invoice ? "invoice" : "credit note"} ${number}.`}
+        description={`For ${invoice ? "invoice" : "credit note"} ${number}`}
       />
       {problem || "error" in initial ? (
-        <EmptyState
-          icon={Landmark}
-          title={problem?.title ?? ""}
-          text={problem?.text}
-          action={
-            settings.ready ? (
-              <Link href={back.href} className={btn}>
-                Back to {number}
-              </Link>
-            ) : (
-              <Link href="/admin/vat#details" className={btn}>
-                Open the VAT page
-              </Link>
-            )
-          }
-        />
+        <div className={card}>
+          <EmptyState
+            title={problem?.title ?? ""}
+            text={problem?.text}
+            action={
+              settings.ready ? (
+                <Link href={back.href} className={btn}>
+                  Back to {number}
+                </Link>
+              ) : (
+                <Link href="/admin/vat#details" className={btn}>
+                  Open the VAT page
+                </Link>
+              )
+            }
+          />
+        </div>
       ) : (
         <VatIssueForm initial={initial} />
       )}

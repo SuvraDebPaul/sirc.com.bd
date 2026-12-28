@@ -19,8 +19,9 @@ model Delivery {
   number String         @unique
   status DeliveryStatus @default(DRAFT)
 
-  orderId    String
-  order      Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  /// Null for repaired (or unrepaired) equipment going back without a sales order.
+  orderId    String?
+  order      Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
@@ -46,8 +47,9 @@ model Delivery {
   /// The person who received the goods at the customer's end.
   receivedBy   String?
 
-  items   DeliveryItem[]
-  serials StockSerial[]
+  items      DeliveryItem[]
+  serials    StockSerial[]
+  warranties WarrantyCertificate[]
 
   createdById String?
   createdBy   Staff?  @relation("DeliveryCreator", fields: [createdById], references: [id], onDelete: SetNull)
@@ -80,6 +82,9 @@ model DeliveryItem {
   inTheBox    String?
   /// Serial numbers, one per line (for instruments and warranty).
   serials     String?
+
+  /// The customer's own equipment on this line, going back after repair.
+  repairJobs RepairJob[]
 
   @@index([deliveryId])
   @@index([orderItemId])

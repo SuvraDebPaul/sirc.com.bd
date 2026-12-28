@@ -1,13 +1,15 @@
 // src/lib/catalog/search.ts
 // Site search without a database round trip per query.
 //
-// getSearchIndex() reads every active product once (cached like the rest of the catalogue,
-// refreshed by updateTag("catalog")). Each search then scores that in-memory list on the
-// server. ~2,000 products × a few hundred bytes is tiny, and Neon is never touched by
-// visitors typing queries.
+// getSearchIndex() lists every active product once (refreshed by updateTag("catalog") or
+// "search"). Each search then scores that in-memory list on the server, so Neon is never
+// touched by visitors typing queries. Two layers: the product rows sit in the host's shared
+// cache, and each server keeps the prepared list in its own memory while it runs, because
+// every read of the shared cache counts towards its monthly limit.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { webUrl } from "./data";
 import type { ProductCard, StockStatus } from "./types";
 
 type Entry = {
@@ -30,12 +32,12 @@ const wordsOf = (s: string) =>
     .replace(/[^a-z0-9.+/]+/g, " ")
     .trim();
 
-export async function getSearchIndex(): Promise<Entry[]> {
-  "use cache";
+async function getSearchRows() {
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "search");
 
-  const rows = await prisma.product.findMany({
+  return prisma.product.findMany({
     where: { status: "ACTIVE" },
     select: {
       slug: true,
@@ -57,7 +59,14 @@ export async function getSearchIndex(): Promise<Entry[]> {
       images: { select: { url: true }, orderBy: { sortOrder: "asc" }, take: 1 },
     },
   });
+}
 
+export async function getSearchIndex(): Promise<Entry[]> {
+  "use cache";
+  cacheLife("max");
+  cacheTag("catalog", "search");
+
+  const rows = await getSearchRows();
   return rows.map((p) => {
     const haystack = [
       p.name,
@@ -80,7 +89,7 @@ export async function getSearchIndex(): Promise<Entry[]> {
         price: p.price,
         compareAtPrice: p.compareAtPrice,
         stockStatus: p.stockStatus as StockStatus,
-        image: p.images[0]?.url ?? null,
+        image: p.images[0] ? webUrl(p.images[0].url) : null,
       },
       text: wordsOf(haystack),
       compact: compactOf(haystack),

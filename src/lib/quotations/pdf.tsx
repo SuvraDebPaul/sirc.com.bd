@@ -1,6 +1,6 @@
 // src/lib/quotations/pdf.tsx
 // Every document SIRC sends, as an A4 PDF in one design: quotation, invoice, money receipt,
-// delivery challan and purchase order. Two styles:
+// delivery challan, purchase order, warranty certificate and the two repair papers. Two styles:
 //   "letterhead": the uploaded letterhead artwork (or a built-in drawing) behind each page;
 //   "pad": the same layout without it, for paper that has the letterhead already printed.
 // The clear space at the top and bottom comes from Settings (pad margins) in both.
@@ -27,6 +27,14 @@ import type { DeliveryDoc } from "../deliveries/document";
 import type { DocSigner } from "../documents/signer";
 import type { ReceiptDoc } from "../payments/document";
 import type { PurchaseDoc } from "../purchases/document";
+import { type RepairDoc, reportRows } from "../repairs/document";
+import { equipmentName } from "../repairs/repairs";
+import {
+  type WarrantyDoc,
+  warrantyLead,
+  warrantyRows,
+} from "../warranty/document";
+import { periodText, warrantyTitle } from "../warranty/warranty";
 import { formatDay } from "./dates";
 import type { QuotationDoc } from "./document";
 import { pdfThumbUrl } from "./form";
@@ -145,6 +153,14 @@ const s = StyleSheet.create({
   // Title, beside the letterhead's logo
   titleBlock: { position: "absolute", left: PAD_LEFT, top: 40 },
   title: { fontSize: 24, letterSpacing: 4, color: BRAND, lineHeight: 1 },
+  titleOver: {
+    fontFamily: "Helvetica-Bold",
+    fontSize: 8.5,
+    letterSpacing: 2.4,
+    color: MUTED,
+    lineHeight: 1,
+    marginBottom: 6,
+  },
   titleRule: { width: 34, height: 2, backgroundColor: ACCENT, marginTop: 7 },
   number: {
     fontFamily: "Helvetica-Bold",
@@ -331,6 +347,21 @@ const s = StyleSheet.create({
     borderLeftWidth: 0.75,
     borderLeftColor: "#ecd9b6",
     paddingLeft: 14,
+  },
+  // Warranty certificate
+  detailName: { width: 104, color: MUTED },
+  detailValue: { flex: 1, fontFamily: "Helvetica-Bold" },
+  void: {
+    position: "absolute",
+    top: 330,
+    left: 110,
+    fontFamily: "Helvetica-Bold",
+    fontSize: 130,
+    letterSpacing: 14,
+    lineHeight: 1,
+    color: "#c62828",
+    opacity: 0.16,
+    transform: "rotate(-28deg)",
   },
   // Sign-off
   signRow: {
@@ -577,89 +608,109 @@ function TotalLine({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Page frame every document shares: letterhead, title, later-page marker, page numbers. */
-function DocFrame({
-  kind,
-  number,
-  subject,
-  seller,
-  pad,
-  letterhead,
-  style,
-  children,
-}: {
+type PageProps = {
   kind: string;
+  /** A long title in two parts: a small line, then the title. */
+  title?: { over?: string; text: string; size: number };
   number: string;
-  subject: string;
-  seller: QuotationDoc["seller"];
   pad: QuotationDoc["pad"];
   letterhead?: string | null;
   style: QuotationPdfStyle;
   children: ReactNode;
-}) {
+};
+
+/** One document in a file of its own. */
+function DocFrame({
+  subject,
+  seller,
+  ...page
+}: PageProps & { subject: string; seller: QuotationDoc["seller"] }) {
+  return (
+    <Document
+      title={`${page.kind} ${page.number}`}
+      author={seller.name}
+      subject={subject}
+      creator={seller.name}
+      producer={seller.name}
+    >
+      <DocPage {...page} />
+    </Document>
+  );
+}
+
+/**
+ * The page every document shares: letterhead, title, later-page marker, page numbers (which
+ * start again when a file holds several documents).
+ */
+function DocPage({
+  kind,
+  title,
+  number,
+  pad,
+  letterhead,
+  style,
+  children,
+}: PageProps) {
   // The letterhead's clear area, the same with or without the artwork
   const top = Math.max(20, pad.topMm * MM);
   const bottom = Math.max(28, pad.bottomMm * MM);
   // With room above the content, the title sits up beside the logo
   const titleUp = top >= 100;
   return (
-    <Document
-      title={`${kind} ${number}`}
-      author={seller.name}
-      subject={subject}
-      creator={seller.name}
-      producer={seller.name}
+    <Page
+      size="A4"
+      style={[
+        s.page,
+        {
+          paddingTop: top,
+          paddingBottom: bottom,
+          paddingLeft: PAD_LEFT,
+          paddingRight: PAD_RIGHT,
+        },
+      ]}
     >
-      <Page
-        size="A4"
-        style={[
-          s.page,
-          {
-            paddingTop: top,
-            paddingBottom: bottom,
-            paddingLeft: PAD_LEFT,
-            paddingRight: PAD_RIGHT,
-          },
-        ]}
-      >
-        {style === "letterhead" ? <LetterheadLayer image={letterhead} /> : null}
+      {style === "letterhead" ? <LetterheadLayer image={letterhead} /> : null}
 
-        {/* Title: up beside the logo on page one; a quiet marker on later pages */}
-        <View style={titleUp ? s.titleBlock : { marginBottom: 18 }}>
-          <Text style={s.title}>{kind.toUpperCase()}</Text>
-          <View style={s.titleRule} />
-          <Text style={s.number}>{number}</Text>
-        </View>
-        {titleUp ? (
-          <View fixed style={[s.continued, { top: top - 28 }]}>
-            <Text
-              render={({ pageNumber }) =>
-                pageNumber > 1
-                  ? `${kind.toUpperCase()} ${number}  ·  CONTINUED`
-                  : ""
-              }
-            />
-          </View>
+      {/* Title: up beside the logo on page one; a quiet marker on later pages */}
+      <View style={titleUp ? s.titleBlock : { marginBottom: 18 }}>
+        {title?.over ? (
+          <Text style={s.titleOver}>{title.over.toUpperCase()}</Text>
         ) : null}
-
-        {children}
-
-        {/* Page numbers, just above the letterhead's footer */}
-        <View
-          fixed
-          style={[s.pageNo, { top: PAGE_H - Math.max(14, bottom - 22) - 10 }]}
-        >
-          <Text>
-            {kind} {number}
-          </Text>
+        <Text style={[s.title, title ? { fontSize: title.size } : {}]}>
+          {(title?.text ?? kind).toUpperCase()}
+        </Text>
+        <View style={s.titleRule} />
+        <Text style={s.number}>{number}</Text>
+      </View>
+      {titleUp ? (
+        <View fixed style={[s.continued, { top: top - 28 }]}>
           <Text
-            render={({ pageNumber, totalPages }) =>
-              `Page ${pageNumber} of ${totalPages}`
+            render={({ subPageNumber }) =>
+              subPageNumber > 1
+                ? `${kind.toUpperCase()} ${number}  ·  CONTINUED`
+                : ""
             }
           />
         </View>
-      </Page>
-    </Document>
+      ) : null}
+
+      {children}
+
+      {/* Page numbers, just above the letterhead's footer */}
+      <View
+        fixed
+        style={[s.pageNo, { top: PAGE_H - Math.max(14, bottom - 22) - 10 }]}
+      >
+        <Text>
+          {kind} {number}
+        </Text>
+        <Text
+          render={({ subPageNumber, subPageTotalPages }) =>
+            `Page ${subPageNumber} of ${subPageTotalPages}`
+          }
+        />
+      </View>
+    </Page>
   );
 }
 
@@ -859,45 +910,46 @@ function PricedPdf({ q, style }: { q: PrintDoc; style: QuotationPdfStyle }) {
           <Text style={[s.th, s.cUnit]}>Unit price</Text>
           <Text style={[s.th, s.cAmt]}>Amount</Text>
         </View>
-        {q.items.map((item, i) => (
-          <View
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            key={i}
-            style={s.tRow}
-            wrap={lineCount(item) > 16}
-            minPresenceAhead={60}
-          >
-            <Text style={[s.cNo, s.quiet]}>
-              {String(i + 1).padStart(2, "0")}
-            </Text>
-            {/* The photo sits in the left padding, so text keeps its indent on the next page */}
+        {q.items.map((item, i) => {
+          const photo = pdfThumbUrl(item.imageUrl);
+          return (
             <View
-              style={[
-                s.cDesc,
-                item.imageUrl ? { paddingLeft: 50, minHeight: 40 } : {},
-              ]}
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+              key={i}
+              style={s.tRow}
+              wrap={lineCount(item) > 16}
+              minPresenceAhead={60}
             >
-              {item.imageUrl ? (
-                <Image src={pdfThumbUrl(item.imageUrl)} style={s.thumb} />
-              ) : null}
-              <Text style={s.itemName}>{item.name}</Text>
-              <ItemDetails item={item} />
+              <Text style={[s.cNo, s.quiet]}>
+                {String(i + 1).padStart(2, "0")}
+              </Text>
+              {/* The photo sits in the left padding, so text keeps its indent on the next page */}
+              <View
+                style={[
+                  s.cDesc,
+                  photo ? { paddingLeft: 50, minHeight: 40 } : {},
+                ]}
+              >
+                {photo ? <Image src={photo} style={s.thumb} /> : null}
+                <Text style={s.itemName}>{item.name}</Text>
+                <ItemDetails item={item} />
+              </View>
+              <Text style={s.cOrigin}>
+                {item.origin?.trim() || DEFAULT_ORIGIN}
+              </Text>
+              <View style={s.cQty}>
+                <Text>{item.quantity ? qtyShort(item.quantity) : "-"}</Text>
+                {item.unit && item.quantity ? (
+                  <Text style={s.unit}>{item.unit}</Text>
+                ) : null}
+              </View>
+              <Text style={s.cUnit}>
+                {item.quantity ? money2(item.unitPrice) : "-"}
+              </Text>
+              <Text style={[s.cAmt, s.bold]}>{money2(item.lineTotal)}</Text>
             </View>
-            <Text style={s.cOrigin}>
-              {item.origin?.trim() || DEFAULT_ORIGIN}
-            </Text>
-            <View style={s.cQty}>
-              <Text>{item.quantity ? qtyShort(item.quantity) : "-"}</Text>
-              {item.unit && item.quantity ? (
-                <Text style={s.unit}>{item.unit}</Text>
-              ) : null}
-            </View>
-            <Text style={s.cUnit}>
-              {item.quantity ? money2(item.unitPrice) : "-"}
-            </Text>
-            <Text style={[s.cAmt, s.bold]}>{money2(item.lineTotal)}</Text>
-          </View>
-        ))}
+          );
+        })}
       </View>
 
       {/* Amount in words and totals */}
@@ -1242,7 +1294,9 @@ function DeliveryPdf({
         cells={[
           ["Challan Date", formatDay(d.date)],
           ["Challan Number", d.number],
-          ["Sales Order", d.orderNumber],
+          ...(d.orderNumber
+            ? [["Sales Order", d.orderNumber] as [string, string]]
+            : []),
           ...(d.quotation
             ? [["Quotation Number", d.quotation.number] as [string, string]]
             : []),
@@ -1285,6 +1339,12 @@ function DeliveryPdf({
                     ? item.serials.join(", ")
                     : "_____________________________"}
                 </Text>
+                {item.repairs.length ? (
+                  <Text style={{ color: INK }}>
+                    <Text style={s.bold}>Repair Job: </Text>
+                    {item.repairs.map((r) => r.number).join(", ")}
+                  </Text>
+                ) : null}
                 {item.includes.length ? (
                   <>
                     <Text style={s.detailHead}>Includes</Text>
@@ -1378,6 +1438,329 @@ export function renderDeliveryPdf(
   style: QuotationPdfStyle = "letterhead",
 ) {
   return renderToBuffer(<DeliveryPdf d={d} style={style} />);
+}
+
+/* -------------------------------------------------- warranty certificate */
+
+const partTitle = {
+  PRODUCT: { text: "Warranty Certificate", size: 21 },
+  REPAIR: { over: "Repair Service", text: "Warranty Certificate", size: 21 },
+};
+
+function WarrantyPage({
+  w,
+  style,
+}: {
+  w: WarrantyDoc;
+  style: QuotationPdfStyle;
+}) {
+  const repair = w.kind === "REPAIR";
+  const cells: [string, string | null][] = [
+    ["Certificate Number", w.number],
+    ["Issue Date", formatDay(w.issueDate)],
+    ["Delivery Challan", w.challanNumber],
+    ["Purchase Order No", w.poNumber],
+    ["Repair Date", w.serviceDate && formatDay(w.serviceDate)],
+    ["Job Reference", w.jobRef],
+  ];
+  return (
+    <DocPage
+      kind={warrantyTitle[w.kind]}
+      title={partTitle[w.kind]}
+      number={w.number}
+      pad={w.pad}
+      letterhead={w.letterhead}
+      style={style}
+    >
+      <MetaStrip
+        cells={cells.filter((c): c is [string, string] => Boolean(c[1]))}
+      />
+      <Parties
+        label="Issued To"
+        to={w.to}
+        contactName={w.to.company ? w.to.name : null}
+        signer={w.signer}
+        seller={w.seller}
+      />
+      <Text style={[s.body, { marginTop: 18 }]}>{warrantyLead(w)}</Text>
+
+      <View style={[s.table, { marginTop: 14 }]}>
+        <View style={s.tHead} minPresenceAhead={40}>
+          <Text style={s.th}>
+            {repair ? "Equipment & repair" : "Product details"}
+          </Text>
+        </View>
+        {warrantyRows(w).map(([label, value]) => (
+          <View
+            key={label}
+            style={[s.tRow, { paddingVertical: 6 }]}
+            wrap={value.length > 400}
+          >
+            <Text style={s.detailName}>{label}</Text>
+            <Text style={s.detailValue}>{value}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={[s.attn, { marginTop: 16 }]} wrap={false}>
+        <View style={s.attnCell}>
+          <Text style={[s.label, { color: BRAND }]}>Warranty Period</Text>
+          <Text style={s.attnName}>{periodText(w.months)}</Text>
+        </View>
+        <View style={[s.attnCell, s.attnRule]}>
+          <Text style={s.label}>Valid From</Text>
+          <Text style={s.attnName}>{formatDay(w.startDate)}</Text>
+        </View>
+        <View style={[s.attnCell, s.attnRule]}>
+          <Text style={s.label}>Valid Until</Text>
+          <Text style={s.attnName}>{formatDay(w.endDate)}</Text>
+        </View>
+      </View>
+
+      <View style={s.section}>
+        <Text style={s.label}>Warranty Terms</Text>
+        <View style={s.terms}>
+          <TermsText text={w.terms} />
+        </View>
+      </View>
+
+      <View style={s.signRow} wrap={false}>
+        <SignBlock
+          width={200}
+          image={w.signer?.signatureUrl}
+          name={`For ${w.seller.name}`}
+          lines={[w.signer?.name, w.signer?.designation]}
+        />
+      </View>
+      {w.voided ? (
+        <Text fixed style={s.void}>
+          VOID
+        </Text>
+      ) : null}
+    </DocPage>
+  );
+}
+
+/** One certificate, or all of a challan's in one file, each on a page of its own. */
+export function renderWarrantyPdf(
+  docs: WarrantyDoc[],
+  style: QuotationPdfStyle = "letterhead",
+) {
+  const [first] = docs;
+  return renderToBuffer(
+    <Document
+      title={
+        docs.length > 1
+          ? `Warranty certificates ${first.challanNumber ?? ""}`
+          : `${warrantyTitle[first.kind]} ${first.number}`
+      }
+      author={first.seller.name}
+      subject={`Warranty for ${first.to.company || first.to.name}`}
+      creator={first.seller.name}
+      producer={first.seller.name}
+    >
+      {docs.map((w) => (
+        <WarrantyPage key={w.id} w={w} style={style} />
+      ))}
+    </Document>,
+  );
+}
+
+/* --------------------------------------------------------- repair papers */
+
+/** What the customer gets when leaving equipment: everything from that visit. */
+function RepairReceiptPdf({
+  r,
+  style,
+}: {
+  r: RepairDoc;
+  style: QuotationPdfStyle;
+}) {
+  const [first] = r.visit;
+  const promised = [...new Set(r.visit.map((j) => j.promisedOn))];
+  const samePromise = promised.length === 1 ? promised[0] : null;
+  return (
+    <DocFrame
+      kind="Repair Receipt"
+      number={first.number}
+      subject={`Equipment received from ${r.to.company || r.to.name}`}
+      seller={r.seller}
+      pad={r.pad}
+      letterhead={r.letterhead}
+      style={style}
+    >
+      <MetaStrip
+        cells={(
+          [
+            ["Received On", formatDay(r.receivedOn)],
+            ["Receipt Number", first.number],
+            ["Promised For", samePromise && formatDay(samePromise)],
+            ["Brought By", r.broughtBy],
+          ] as [string, string | null][]
+        ).filter((c): c is [string, string] => Boolean(c[1]))}
+      />
+      <Parties
+        label="Received From"
+        to={r.to}
+        contactName={r.to.company ? r.to.name : null}
+        signer={r.receivedBy}
+        seller={r.seller}
+      />
+      <View style={s.table}>
+        <View style={s.tHead} fixed>
+          <Text style={[s.th, s.cNo]}>#</Text>
+          <Text style={[s.th, s.cDesc]}>Equipment &amp; problem</Text>
+          <Text style={[s.th, s.cCount]}>Repair job</Text>
+        </View>
+        {r.visit.map((j, i) => (
+          <View
+            key={j.id}
+            style={[s.tRow, { paddingVertical: 7 }]}
+            wrap={j.problem.length + (j.condition?.length ?? 0) > 700}
+          >
+            <Text style={[s.cNo, s.quiet]}>
+              {String(i + 1).padStart(2, "0")}
+            </Text>
+            <View style={s.cDesc}>
+              <Text style={s.itemName}>{j.product.name}</Text>
+              <View style={s.itemDetails}>
+                <ModelBrand item={j.product} inline />
+                <Text style={{ marginTop: 2, color: INK }}>
+                  <Text style={s.bold}>Serial No: </Text>
+                  {j.serial ?? "Not given"}
+                </Text>
+                {(
+                  [
+                    ["Problem", j.problem],
+                    ["Came with", j.accessories.join(", ")],
+                    ["Condition", j.condition],
+                    [
+                      "Promised for",
+                      samePromise || !j.promisedOn
+                        ? null
+                        : formatDay(j.promisedOn),
+                    ],
+                  ] as [string, string | null][]
+                ).map(([label, value]) =>
+                  value ? (
+                    <Text key={label} style={{ marginTop: 2 }}>
+                      <Text style={[s.bold, { color: INK }]}>{label}: </Text>
+                      {value}
+                    </Text>
+                  ) : null,
+                )}
+              </View>
+            </View>
+            <Text style={[s.cCount, s.bold]}>{j.number}</Text>
+          </View>
+        ))}
+      </View>
+      <View wrap={false}>
+        {r.receiptNote ? (
+          <Text style={[s.body, { marginTop: 16 }]}>{r.receiptNote}</Text>
+        ) : null}
+        <View style={[s.signRow, { marginTop: 14 }]}>
+          <SignBlock
+            width={200}
+            image={r.receivedBy?.signatureUrl}
+            name={`For ${r.seller.name}`}
+            lines={[r.receivedBy?.name, r.receivedBy?.designation]}
+          />
+          <SignBlock
+            width={200}
+            name="Handed over by"
+            lines={["Name & signature", "Date:"]}
+          />
+        </View>
+      </View>
+    </DocFrame>
+  );
+}
+
+/** Goes back with the equipment: what was wrong and what was done. */
+function ServiceReportPdf({
+  r,
+  style,
+}: {
+  r: RepairDoc;
+  style: QuotationPdfStyle;
+}) {
+  const { job } = r;
+  const cells: [string, string | null][] = [
+    ["Repair Job", job.number],
+    ["Received On", formatDay(r.receivedOn)],
+    ["Finished On", job.finishedOn && formatDay(job.finishedOn)],
+    ["Quotation Number", job.quotationNumber],
+    ["Warranty Certificate", job.certificateNumber],
+  ];
+  return (
+    <DocFrame
+      kind="Service Report"
+      number={job.number}
+      subject={`Repair of ${equipmentName({ ...job.product, productName: job.product.name })}`}
+      seller={r.seller}
+      pad={r.pad}
+      letterhead={r.letterhead}
+      style={style}
+    >
+      <MetaStrip
+        cells={cells.filter((c): c is [string, string] => Boolean(c[1]))}
+      />
+      <Parties
+        label="Customer"
+        to={r.to}
+        contactName={r.to.company ? r.to.name : null}
+        signer={job.signer}
+        seller={r.seller}
+      />
+      <View style={s.table}>
+        <View style={s.tHead} minPresenceAhead={40}>
+          <Text style={s.th}>Equipment &amp; repair</Text>
+        </View>
+        {reportRows(r).map(([label, value]) => (
+          <View
+            key={label}
+            style={[s.tRow, { paddingVertical: 6 }]}
+            wrap={value.length > 400}
+          >
+            <Text style={s.detailName}>{label}</Text>
+            <Text style={s.detailValue}>{value}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={[s.signRow, { marginTop: 30 }]} wrap={false}>
+        <SignBlock
+          width={200}
+          image={job.signer?.signatureUrl}
+          name={`For ${r.seller.name}`}
+          lines={[job.signer?.name, job.signer?.designation]}
+        />
+        <SignBlock
+          width={200}
+          name="Received by"
+          lines={
+            job.returnedTo && job.returnedOn
+              ? [job.returnedTo, formatDay(job.returnedOn)]
+              : ["Name & signature", "Date:"]
+          }
+        />
+      </View>
+    </DocFrame>
+  );
+}
+
+export function renderRepairPdf(
+  r: RepairDoc,
+  paper: "receipt" | "report",
+  style: QuotationPdfStyle = "letterhead",
+) {
+  return renderToBuffer(
+    paper === "receipt" ? (
+      <RepairReceiptPdf r={r} style={style} />
+    ) : (
+      <ServiceReportPdf r={r} style={style} />
+    ),
+  );
 }
 
 /* -------------------------------------------------------- purchase order */

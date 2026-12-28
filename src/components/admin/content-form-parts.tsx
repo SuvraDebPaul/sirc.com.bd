@@ -49,7 +49,7 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5" data-invalid={error ? true : undefined}>
       <label htmlFor={id} className="block text-sm font-medium">
         {label}
       </label>
@@ -95,7 +95,7 @@ export function StatusCard({
     </output>
   );
   return (
-    <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
+    <section className="space-y-3 admin-card p-5">
       <div className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Status</h2>
         <span
@@ -206,7 +206,7 @@ export function CoverField({
   };
 
   return (
-    <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
+    <section className="space-y-3 admin-card p-5">
       <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
         Cover photo (optional)
       </h2>

@@ -145,6 +145,21 @@ export async function deleteOtherSessions(staffId: string) {
   });
 }
 
+/** Where an account is signed in, the newest first; `current` is this browser. */
+export async function listDevices(staffId: string) {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const mine = token ? hashToken(token) : null;
+  const rows = await prisma.staffSession.findMany({
+    where: { staffId, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, userAgent: true, createdAt: true, tokenHash: true },
+  });
+  return rows.map(({ tokenHash, ...s }) => ({
+    ...s,
+    current: tokenHash === mine,
+  }));
+}
+
 /** Admin-only pages and actions: staff are sent back to the dashboard. */
 export async function requireAdmin() {
   const staff = await requireStaff();

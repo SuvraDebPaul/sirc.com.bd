@@ -14,6 +14,7 @@ import {
   Upload,
 } from "lucide-react";
 import {
+  startTransition,
   useActionState,
   useEffect,
   useId,
@@ -33,8 +34,9 @@ import {
   uploadToCloudinary,
 } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
-import { Field } from "./content-form-parts";
+import { Field, useLeaveWarning } from "./content-form-parts";
 import { Dialog } from "./dialog";
+import { useFirstError } from "./form-layout";
 import { btn, input, primary } from "./styles";
 
 export type StaffProfile = {
@@ -206,7 +208,7 @@ export function AvatarEditor({ staff }: { staff: StaffProfile }) {
         >
           {img.error ??
             img.status ??
-            "A clear, square photo of the face works best. JPG or PNG, up to 10 MB."}
+            "Seen by your colleagues only. JPG or PNG, up to 10 MB."}
         </p>
       </div>
     </div>
@@ -214,6 +216,35 @@ export function AvatarEditor({ staff }: { staff: StaffProfile }) {
 }
 
 /* ---------------------------------------------------------- the details */
+
+/** What came of a save, beside the button. */
+export function SaveNote({
+  state,
+  pending,
+  dirty,
+  done = "Saved",
+}: {
+  state: { ok?: boolean; error?: string; fieldErrors?: object };
+  pending: boolean;
+  dirty: boolean;
+  done?: string;
+}) {
+  if (pending) return null;
+  if (state.error || state.fieldErrors)
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {state.error ?? "Please fix the highlighted fields."}
+      </p>
+    );
+  if (dirty)
+    return <p className="text-sm text-muted-foreground">Not saved yet</p>;
+  return state.ok ? (
+    <output className="flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+      <Check className="size-4" aria-hidden="true" />
+      {done}
+    </output>
+  ) : null;
+}
 
 export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
   const uid = useId();
@@ -223,12 +254,14 @@ export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
     {},
   );
   const errors = state.fieldErrors ?? {};
-  const [saved, setSaved] = useState(false);
+  const form = useFirstError(state);
+  const [dirty, setDirty] = useState(false);
   const [last, setLast] = useState(state);
   if (state !== last) {
     setLast(state);
-    setSaved(Boolean(state.ok));
+    if (state.ok) setDirty(false);
   }
+  useLeaveWarning(dirty && !pending);
   const text = (
     name:
       | "name"
@@ -256,8 +289,14 @@ export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
   };
   return (
     <form
-      action={action}
-      onChange={() => setSaved(false)}
+      ref={form}
+      onChange={() => setDirty(true)}
+      // Not `action`: that would empty the boxes when something has to be fixed
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
       noValidate
       className="space-y-4"
     >
@@ -267,26 +306,17 @@ export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
           {text("name", "Full name", {
             maxLength: 100,
             autoComplete: "name",
-            hint: "As it should print under the signature, e.g. Md. Rahim Uddin.",
+            hint: "As it prints under the signature, e.g. Md. Rahim Uddin.",
           })}
         </div>
         {text("designation", "Designation", {
           maxLength: 80,
           placeholder: "e.g. Sales Manager",
         })}
-        {text("department", "Department", {
-          maxLength: 80,
-          placeholder: "e.g. Sales & Service",
-        })}
         {text("phone", "Mobile", {
           type: "tel",
           maxLength: 30,
           placeholder: "01712-345678",
-          hint: "Printed as “Contact No.” on documents.",
-        })}
-        {text("officePhone", "Office phone / extension", {
-          type: "tel",
-          maxLength: 30,
         })}
         <div className="sm:col-span-2">
           {text("workEmail", "Email on documents", {
@@ -294,10 +324,18 @@ export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
             maxLength: 200,
             placeholder: staff.email ?? "sales@…",
             hint: staff.email
-              ? `Leave empty to use the sign-in email (${staff.email}).`
-              : "Printed under the signature.",
+              ? "Leave empty to use the sign-in email."
+              : undefined,
           })}
         </div>
+        {text("department", "Department (optional)", {
+          maxLength: 80,
+          placeholder: "e.g. Sales & Service",
+        })}
+        {text("officePhone", "Office phone (optional)", {
+          type: "tel",
+          maxLength: 30,
+        })}
       </div>
       <label className="flex items-start gap-2.5 text-sm">
         <input
@@ -308,25 +346,17 @@ export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
         />
         <span>
           Print the signature on quotations, invoices and money receipts
-          {staff.signatureUrl ? "" : " (once one is added below)"}
+          {staff.signatureUrl ? "" : ", once there is one"}
         </span>
       </label>
       <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-        <button type="submit" disabled={pending} className={primary}>
+        <button type="submit" disabled={pending || !dirty} className={primary}>
           {pending ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Check className="size-4" aria-hidden="true" />
-          )}
+          ) : null}
           {pending ? "Saving…" : "Save profile"}
         </button>
-        {state.error && !pending ? (
-          <p role="alert" className="text-sm text-destructive">
-            {state.error}
-          </p>
-        ) : saved ? (
-          <p className="text-sm text-emerald-700">Saved.</p>
-        ) : null}
+        <SaveNote state={state} pending={pending} dirty={dirty} />
       </div>
     </form>
   );
@@ -406,7 +436,7 @@ export function SignatureEditor({ staff }: { staff: StaffProfile }) {
       >
         {img.error ??
           img.status ??
-          "Sign with the mouse or finger, or upload a scan: dark ink on white or a transparent PNG. Blank edges are trimmed automatically."}
+          "Draw it with the mouse or a finger, or upload a photo of it in dark ink on white paper."}
       </p>
       {drawing ? (
         <SignaturePad

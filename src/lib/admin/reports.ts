@@ -28,6 +28,7 @@ import {
   stockCosts,
 } from "./purchase-costs";
 import { listStock } from "./stock";
+import { supplierPeople } from "./suppliers";
 
 const date = (d: string) => new Date(`${d}T00:00:00Z`);
 const between = (from: string, to: string) => ({
@@ -513,7 +514,15 @@ export const payables = cache(async () => {
         credited: true,
         amountPaid: true,
         paidTaka: true,
-        supplier: { select: { id: true, name: true } },
+        supplier: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+            email: true,
+            contacts: true,
+          },
+        },
       },
     }),
     prisma.supplierPayment.findMany({
@@ -529,6 +538,7 @@ export const payables = cache(async () => {
     .filter((p) => purchaseIsPayable(p))
     .map((p) => {
       const foreign = purchaseDue(p);
+      const [main] = supplierPeople(p.supplier.contacts);
       return {
         id: p.id,
         number: p.number,
@@ -541,6 +551,9 @@ export const payables = cache(async () => {
         currency: p.currency,
         /** In the bill's own currency. */
         foreign,
+        person: main?.name ?? null,
+        phone: main?.phone || p.supplier.phone,
+        email: main?.email || p.supplier.email,
       } satisfies OpenItem & Record<string, unknown>;
     })
     .filter((p) => p.foreign > 0);

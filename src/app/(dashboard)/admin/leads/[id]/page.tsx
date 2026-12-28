@@ -1,10 +1,7 @@
 // src/app/(dashboard)/admin/leads/[id]/page.tsx
-
+// One lead: who and what, how far the deal is, and everything said and done about it.
 import {
-  AlarmClock,
-  Check,
   FilePlus2,
-  FileSignature,
   Mail,
   MessageCircle,
   PencilLine,
@@ -15,18 +12,26 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DealFlowPanel } from "@/components/admin/deal-flow";
+import { DocRow, DocRows } from "@/components/admin/doc-rows";
+import { NameTile } from "@/components/admin/list-line";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { NoteForm, StatusButtons } from "@/components/admin/record-forms";
-import { btn, primary, successNotice } from "@/components/admin/styles";
+import {
+  Facts,
+  heroButton,
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/record-hero";
+import { successNotice } from "@/components/admin/styles";
 import { Timeline } from "@/components/admin/timeline";
 import { ReminderBox } from "@/components/admin/todo-forms";
+import { DetailList, Panel, StatusBadge } from "@/components/admin/ui";
 import {
-  DetailList,
-  PageHeader,
-  Panel,
-  StatusBadge,
-} from "@/components/admin/ui";
-import { formatDateTime, formatPhone, whatsappTo } from "@/lib/admin/format";
+  formatDateTime,
+  formatPhone,
+  leadMessage,
+  whatsappTo,
+} from "@/lib/admin/format";
 import {
   contactPreferenceName,
   leadKindName,
@@ -36,8 +41,14 @@ import {
   quotationState,
   quotationStatusName,
 } from "@/lib/admin/labels";
-import { getActivities, getLead, otherLeadsFor } from "@/lib/admin/queries";
+import {
+  getActivities,
+  getLead,
+  leadTopics,
+  otherLeadsFor,
+} from "@/lib/admin/queries";
 import { reminderFor } from "@/lib/admin/todo";
+import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { prisma } from "@/lib/prisma";
 import { dhakaToday, formatDay } from "@/lib/quotations/dates";
@@ -51,24 +62,10 @@ export const metadata: Metadata = { title: "Lead" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A core service or solution area (drafts included), else the raw value. */
-async function serviceName(slug: string) {
-  const service = await prisma.service.findUnique({
-    where: { slug },
-    select: { title: true },
-  });
-  if (service) return service.title;
-  const solution = await prisma.solution.findUnique({
-    where: { slug },
-    select: { name: true },
-  });
-  return solution?.name ?? slug;
-}
-
 export default function LeadPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <LeadView {...props} />
     </Suspense>
   );
@@ -77,62 +74,63 @@ export default function LeadPage(props: Props) {
 async function LeadView({ params, searchParams }: Props) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!UUID.test(id)) notFound();
-  const lead = await getLead(id);
+  const [staff, lead] = await Promise.all([requireStaff(), getLead(id)]);
   if (!lead) notFound();
 
-  const [activities, reminder, others, service, quotations] = await Promise.all(
-    [
-      getActivities("LEAD", lead.id),
-      reminderFor("LEAD", lead.id),
-      otherLeadsFor(lead.phone, lead.id),
-      lead.service ? serviceName(lead.service) : null,
-      prisma.quotation.findMany({
-        where: { quoteRequestId: lead.id },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          number: true,
-          status: true,
-          total: true,
-          validUntil: true,
-          orderId: true,
-        },
-      }),
-    ],
-  );
+  const [activities, reminder, others, topics, quotations] = await Promise.all([
+    getActivities("LEAD", lead.id),
+    reminderFor("LEAD", lead.id),
+    otherLeadsFor(lead.phone, lead.id),
+    leadTopics([lead]),
+    prisma.quotation.findMany({
+      where: { quoteRequestId: lead.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        total: true,
+        validUntil: true,
+        orderId: true,
+      },
+    }),
+  ]);
 
+  const { service, category } = topics(lead);
   const website = lead.source === "WEBSITE";
+  const open = lead.status === "NEW" || lead.status === "CONTACTED";
+  const latest = quotations[0];
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       {sp.saved ? <p className={successNotice}>Lead saved.</p> : null}
-      <PageHeader
-        section="/admin/leads/x"
+      <RecordHero
         back={{ href: "/admin/leads", label: "Leads" }}
-        title={
-          <span className="flex flex-wrap items-center gap-3">
-            <span className="font-mono">{lead.reference}</span>
-            <StatusBadge
-              status={lead.status}
-              label={leadStatusName[lead.status]}
-            />
-          </span>
+        title={lead.company || lead.name}
+        badge={
+          <StatusBadge
+            status={lead.status}
+            label={leadStatusName[lead.status]}
+          />
         }
-        description={`${leadKindName[lead.kind]} lead · ${leadSourceName[lead.source]} · ${website ? "received" : `logged by ${lead.createdBy?.name ?? "staff"}`} ${formatDateTime(lead.createdAt)}`}
+        description={[
+          lead.reference,
+          lead.company && lead.name,
+          leadKindName[lead.kind],
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <>
-            <a href={`tel:${lead.phone}`} className={btn}>
+            <a href={`tel:${lead.phone}`} className={heroButton}>
               <Phone className="size-4" aria-hidden="true" />
               Call
             </a>
             <a
-              href={whatsappTo(
-                lead.phone,
-                `Hello ${lead.name}, this is SIRC Engineering about your quotation request ${lead.reference}.`,
-              )}
+              href={whatsappTo(lead.phone, leadMessage(lead, staff.name))}
               target="_blank"
               rel="noopener noreferrer"
-              className={btn}
+              className={heroButton}
             >
               <MessageCircle className="size-4" aria-hidden="true" />
               WhatsApp
@@ -140,183 +138,182 @@ async function LeadView({ params, searchParams }: Props) {
             {lead.email ? (
               <a
                 href={`mailto:${lead.email}?subject=${encodeURIComponent(`Your quotation request ${lead.reference}`)}`}
-                className={btn}
+                className={heroButton}
               >
                 <Mail className="size-4" aria-hidden="true" />
                 Email
               </a>
             ) : null}
-            <Link href={`/admin/leads/${lead.id}/edit`} className={btn}>
+            <Link href={`/admin/leads/${lead.id}/edit`} className={heroButton}>
               <PencilLine className="size-4" aria-hidden="true" />
               Edit
             </Link>
             <Link
               href={`/admin/quotations/new?lead=${lead.id}`}
-              className={quotations.length ? btn : primary}
+              className={latest ? heroButton : heroPrimary}
             >
               <FilePlus2 className="size-4" aria-hidden="true" />
-              {quotations.length ? "Another quotation" : "Create quotation"}
+              {latest ? "Another quotation" : "Create quotation"}
             </Link>
           </>
         }
+        facts={[
+          {
+            label: website ? "Received" : "Logged",
+            value: formatDateTime(lead.createdAt),
+          },
+          {
+            label: "Came from",
+            value: `${leadSourceName[lead.source]}${lead.sourceDetail ? `: ${lead.sourceDetail}` : ""}`,
+          },
+          {
+            label: "Salesperson",
+            value: lead.assignedTo?.name ?? "Not assigned",
+          },
+          {
+            label: "Quoted",
+            value: latest ? formatPrice(latest.total) : "Not yet",
+          },
+        ]}
       />
 
-      <DealFlowPanel anchor={{ lead: lead.id }} className="mb-6" />
+      <DealFlowPanel
+        anchor={{ lead: lead.id }}
+        className="mb-5"
+        skip={["/admin/quotations/new"]}
+      />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          <Panel title="Status">
-            <StatusButtons
-              kind="lead"
-              id={lead.id}
-              current={lead.status}
-              options={leadStatuses.map((s) => ({
-                value: s,
-                label: leadStatusName[s],
-                danger: s === "SPAM",
-              }))}
-            />
-          </Panel>
-
-          <Panel title="Enquiry">
-            {lead.items.length ? (
-              <ul className="divide-y rounded-xl border">
-                {lead.items.map((i) => (
-                  <li
-                    key={i.id}
-                    className="flex items-start justify-between gap-4 px-4 py-3 text-sm"
-                  >
-                    <span className="min-w-0">
-                      {i.product ? (
-                        <Link
-                          href={`/product/${i.product.slug}`}
-                          target="_blank"
-                          className="font-medium hover:text-primary hover:underline"
-                        >
-                          {i.productName}
-                        </Link>
-                      ) : (
-                        <span className="font-medium">
-                          {i.productName}{" "}
-                          <span className="font-normal text-muted-foreground">
-                            (removed)
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-5">
+          <Panel title="What they need">
+            <div className="space-y-5">
+              {lead.items.length ? (
+                <ul className="-mx-3 -mt-2">
+                  {lead.items.map((i) => (
+                    <li
+                      key={i.id}
+                      className="flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-sm"
+                    >
+                      <NameTile
+                        name={i.productName}
+                        image={i.product?.images[0]?.url}
+                        className="size-12 ring-1 ring-border/70"
+                      />
+                      <span className="min-w-0 flex-1">
+                        {i.product ? (
+                          <Link
+                            href={`/product/${i.product.slug}`}
+                            target="_blank"
+                            className="font-semibold underline-offset-4 hover:text-primary hover:underline"
+                          >
+                            {i.productName}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold">
+                            {i.productName}{" "}
+                            <span className="font-normal text-muted-foreground">
+                              (removed)
+                            </span>
                           </span>
+                        )}
+                        <span className="mt-0.5 block text-[13px] text-muted-foreground">
+                          {[
+                            i.product?.brand?.name,
+                            i.product?.sku && `SKU ${i.product.sku}`,
+                            i.product?.priceMode === "FIXED" && i.product.price
+                              ? `List ${formatPrice(i.product.price)}`
+                              : i.product
+                                ? "Price on request"
+                                : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </span>
-                      )}
-                      <span className="block text-xs text-muted-foreground">
-                        {[
-                          i.product?.brand?.name,
-                          i.product?.sku && `SKU ${i.product.sku}`,
-                          i.product?.priceMode === "FIXED" && i.product.price
-                            ? `List ${formatPrice(i.product.price)}`
-                            : i.product
-                              ? "Price on request"
-                              : null,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
                       </span>
-                    </span>
-                    <span className="shrink-0 font-semibold tabular-nums">
-                      × {i.quantity}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            <div className={lead.items.length ? "mt-5" : undefined}>
-              <DetailList
-                items={[
-                  {
-                    label: "Service",
-                    value: service,
-                  },
-                  {
-                    label: "Category",
-                    value: lead.categorySlug ? (
-                      <Link
-                        href={`/category/${lead.categorySlug}`}
-                        target="_blank"
-                        className="hover:text-primary hover:underline"
-                      >
-                        {lead.categorySlug}
-                      </Link>
-                    ) : null,
-                  },
-                  {
-                    label: "Calibration",
-                    value: lead.needsCalibration ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Check
-                          className="size-4 text-emerald-600"
-                          aria-hidden="true"
-                        />
-                        Certificate requested
+                      <span className="shrink-0 rounded-lg bg-[#f3eeed] px-2.5 py-1 text-[13px] font-semibold tabular-nums">
+                        <span className="sr-only">Quantity </span>× {i.quantity}
                       </span>
-                    ) : null,
-                  },
-                  {
-                    label: "Source",
-                    value: `${leadSourceName[lead.source]}${lead.sourceDetail ? `: ${lead.sourceDetail}` : ""}`,
-                  },
-                  { label: "Sent from", value: lead.sourcePath },
-                ]}
-              />
-            </div>
-
-            {lead.message ? (
-              <div className="mt-5">
-                <h3 className="text-sm text-muted-foreground">Message</h3>
-                <p className="mt-1.5 rounded-xl border bg-muted/30 px-4 py-3 text-sm whitespace-pre-wrap">
-                  {lead.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {service || lead.categorySlug || lead.needsCalibration ? (
+                <DetailList
+                  items={[
+                    { label: "Service", value: service },
+                    {
+                      label: "Category",
+                      value: lead.categorySlug ? (
+                        <Link
+                          href={`/category/${lead.categorySlug}`}
+                          target="_blank"
+                          className="hover:text-primary hover:underline"
+                        >
+                          {category}
+                        </Link>
+                      ) : null,
+                    },
+                    {
+                      label: "Calibration",
+                      value: lead.needsCalibration
+                        ? "Certificate requested"
+                        : null,
+                    },
+                  ]}
+                />
+              ) : null}
+              {lead.message ? (
+                <figure>
+                  <figcaption className="text-[13px] text-muted-foreground">
+                    Their message
+                  </figcaption>
+                  <blockquote className="mt-1.5 rounded-xl bg-[#f7f5f5] px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap">
+                    {lead.message}
+                  </blockquote>
+                </figure>
+              ) : null}
+              {lead.items.length ||
+              service ||
+              lead.categorySlug ||
+              lead.message ? null : (
+                <p className="text-sm text-muted-foreground">
+                  Nothing specific yet. Ask them, then add it with Edit.
                 </p>
-              </div>
-            ) : null}
+              )}
+            </div>
           </Panel>
 
           {quotations.length ? (
-            <Panel title="Quotations" icon={FileSignature}>
-              <ul className="-my-2 divide-y">
+            <Panel title="Quotations" bodyClassName="p-2">
+              <DocRows>
                 {quotations.map((q) => {
                   const state = quotationState(q.status, q.validUntil);
                   return (
-                    <li
+                    <DocRow
                       key={q.id}
-                      className="relative flex items-center justify-between gap-4 py-2.5 text-sm"
+                      href={`/admin/quotations/${q.id}`}
+                      title={q.number}
+                      note={`Valid until ${formatDay(q.validUntil)}`}
                     >
-                      <span className="min-w-0">
-                        <Link
-                          href={`/admin/quotations/${q.id}`}
-                          className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
-                        >
-                          {q.number}
-                        </Link>
-                        <span className="block text-xs text-muted-foreground">
-                          Valid until {formatDay(q.validUntil)}
-                        </span>
+                      <StatusBadge
+                        status={state}
+                        label={
+                          q.orderId ? "Ordered" : quotationStatusName[state]
+                        }
+                      />
+                      <span className="font-semibold tabular-nums">
+                        {formatPrice(q.total)}
                       </span>
-                      <span className="flex shrink-0 items-center gap-3">
-                        <span className="font-medium tabular-nums">
-                          {formatPrice(q.total)}
-                        </span>
-                        <StatusBadge
-                          status={state}
-                          label={
-                            q.orderId ? "Ordered" : quotationStatusName[state]
-                          }
-                        />
-                      </span>
-                    </li>
+                    </DocRow>
                   );
                 })}
-              </ul>
+              </DocRows>
             </Panel>
           ) : null}
 
-          <Panel title="Activity">
+          <Panel title="Notes and activity">
             <NoteForm subject="LEAD" id={lead.id} />
-            <div className="mt-6 border-t pt-6">
+            <div className="mt-6 border-t border-border/60 pt-6">
               <Timeline
                 entries={activities}
                 created={
@@ -332,9 +329,22 @@ async function LeadView({ params, searchParams }: Props) {
           </Panel>
         </div>
 
-        <div className="space-y-6">
-          {lead.status === "NEW" || lead.status === "CONTACTED" ? (
-            <Panel title="Reminder" icon={AlarmClock}>
+        <div className="min-w-0 space-y-5">
+          <Panel title="Status">
+            <StatusButtons
+              kind="lead"
+              id={lead.id}
+              current={lead.status}
+              options={leadStatuses.map((s) => ({
+                value: s,
+                label: leadStatusName[s],
+                danger: s === "SPAM",
+              }))}
+            />
+          </Panel>
+
+          {open ? (
+            <Panel title="Reminder">
               <ReminderBox
                 kind="LEAD"
                 id={lead.id}
@@ -350,29 +360,23 @@ async function LeadView({ params, searchParams }: Props) {
               lead.customerId ? (
                 <Link
                   href={`/admin/customers/${lead.customerId}`}
-                  className="text-sm font-medium text-primary hover:underline"
+                  className="rounded text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
                 >
                   Customer record
                 </Link>
               ) : null
             }
           >
-            <DetailList
+            <Facts
               items={[
                 { label: "Name", value: lead.name },
                 { label: "Company", value: lead.company },
-                {
-                  label: "Salesperson",
-                  value: lead.assignedTo
-                    ? `${lead.assignedTo.name}${lead.assignedTo.designation ? `, ${lead.assignedTo.designation}` : ""}`
-                    : "Not assigned",
-                },
                 {
                   label: "Phone",
                   value: (
                     <a
                       href={`tel:${lead.phone}`}
-                      className="hover:text-primary"
+                      className="tabular-nums hover:text-primary"
                     >
                       {formatPhone(lead.phone)}
                     </a>
@@ -394,35 +398,38 @@ async function LeadView({ params, searchParams }: Props) {
                   label: "Prefers",
                   value: contactPreferenceName[lead.preferredContact],
                 },
+                {
+                  label: "Logged by",
+                  value: website ? null : (lead.createdBy?.name ?? "Staff"),
+                },
+                { label: "Sent from", value: lead.sourcePath },
               ]}
             />
           </Panel>
+
           {lead.notes ? (
             <Panel title="Earlier notes">
               <p className="text-sm whitespace-pre-wrap">{lead.notes}</p>
             </Panel>
           ) : null}
+
           {others.length ? (
-            <Panel title="Other leads from this number">
-              <ul className="space-y-2 text-sm">
+            <Panel title="Other leads from this number" bodyClassName="p-2">
+              <DocRows>
                 {others.map((o) => (
-                  <li
+                  <DocRow
                     key={o.id}
-                    className="flex items-center justify-between gap-2"
+                    href={`/admin/leads/${o.id}`}
+                    title={o.reference}
+                    note={formatDay(dhakaToday(o.createdAt))}
                   >
-                    <Link
-                      href={`/admin/leads/${o.id}`}
-                      className="font-mono text-[13px] text-primary hover:underline"
-                    >
-                      {o.reference}
-                    </Link>
                     <StatusBadge
                       status={o.status}
                       label={leadStatusName[o.status]}
                     />
-                  </li>
+                  </DocRow>
                 ))}
-              </ul>
+              </DocRows>
             </Panel>
           ) : null}
         </div>

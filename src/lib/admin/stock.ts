@@ -6,6 +6,7 @@ import { requireStaff } from "@/lib/auth/session";
 import { serialList } from "@/lib/deliveries/form";
 import { prisma } from "@/lib/prisma";
 import {
+  available,
   isLow,
   type LineStock,
   type StockLevel,
@@ -21,10 +22,11 @@ import { inHouse, levelOf, onShelf, stockLevels } from "./stock-levels";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
-export const stockViews = ["IN", "LOW", "FIX"] as const;
+export const stockViews = ["IN", "WAY", "LOW", "FIX"] as const;
 export type StockView = (typeof stockViews)[number];
 export const stockViewName: Record<StockView, string> = {
   IN: "In stock",
+  WAY: "On the way",
   LOW: "Running low",
   FIX: "Needs fixing",
 };
@@ -172,9 +174,11 @@ export async function listStock(params: {
   const inView = (r: (typeof all)[number], v: StockView) =>
     v === "IN"
       ? r.level.counted && r.level.onHand > 0
-      : v === "LOW"
-        ? r.low
-        : r.problems.length > 0;
+      : v === "WAY"
+        ? r.level.incoming > 0
+        : v === "LOW"
+          ? r.low
+          : r.problems.length > 0;
 
   let rows = all;
   if (term) {
@@ -222,10 +226,14 @@ export async function listStock(params: {
     all: all.length,
     counts: {
       IN: stocked.length,
+      WAY: all.filter((r) => inView(r, "WAY")).length,
       LOW: all.filter((r) => r.low).length,
       FIX: all.filter((r) => r.problems.length).length,
     },
     units: stocked.reduce((n, r) => n + r.level.onHand, 0),
+    /** Products in stock with every unit already promised to customers. */
+    allPromised: stocked.filter((r) => available(r.level) <= 0).length,
+    incoming: all.reduce((n, r) => n + r.level.incoming, 0),
     value,
     serials: term ? await findSerials(term) : [],
   };
@@ -270,6 +278,8 @@ const addMonths = (d: Date, months: number) => {
   return out;
 };
 
+type UnitCertificate = { id: string; number: string; endDate: Date };
+
 function toUnit(u: UnitRow) {
   const state: UnitState = u.delivery
     ? u.delivery.status === "DRAFT"
@@ -297,6 +307,8 @@ function toUnit(u: UnitRow) {
       u.delivery?.deliveredAt && u.product.warrantyMonths
         ? addMonths(u.delivery.deliveredAt, u.product.warrantyMonths)
         : null,
+    /** Set by findSerials. */
+    certificate: null as UnitCertificate | null,
   };
 }
 
@@ -350,9 +362,40 @@ async function findSerials(term: string): Promise<StockUnit[]> {
           l.delivery.deliveredAt && l.product?.warrantyMonths
             ? addMonths(l.delivery.deliveredAt, l.product.warrantyMonths)
             : null,
+        certificate: null,
       });
     }
-  return out.slice(0, 12);
+  return withCertificates(out.slice(0, 12), key);
+}
+
+/** The certificate that runs longest for each unit; a repair one too. */
+async function withCertificates(units: StockUnit[], key: string) {
+  if (!units.length) return units;
+  const rows = await prisma.warrantyCertificate.findMany({
+    where: {
+      voidedAt: null,
+      serials: { contains: key, mode: "insensitive" },
+    },
+    orderBy: { endDate: "desc" },
+    take: 200,
+    select: {
+      id: true,
+      number: true,
+      endDate: true,
+      kind: true,
+      productId: true,
+      serials: true,
+    },
+  });
+  return units.map((u) => ({
+    ...u,
+    certificate:
+      rows.find(
+        (w) =>
+          (w.kind === "REPAIR" || w.productId === u.product.id) &&
+          serialKeys(w.serials).includes(u.serial),
+      ) ?? null,
+  }));
 }
 
 /* --------------------------------------------------------- one product */

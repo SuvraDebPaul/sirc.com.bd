@@ -4,12 +4,12 @@
 // it must only be called from there.
 import "server-only";
 import { io } from "next/cache";
-import { siteConfig } from "@/config/site";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { prisma } from "@/lib/prisma";
 import { formatMoney, purchaseDue } from "@/lib/purchases/money";
 import { addDays, dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { equipmentName } from "@/lib/repairs/repairs";
 import { available, isLow } from "@/lib/stock/stock";
 import {
   billReason,
@@ -20,6 +20,7 @@ import {
   quotationReason,
   type Reason,
   reminderReason,
+  repairReason,
   SOON,
   type Todo,
   type TodoGroupKey,
@@ -28,7 +29,16 @@ import {
 } from "@/lib/todo/todo";
 import type { TodoKind } from "../../../generated/prisma/client";
 import { startOfTomorrowDhaka } from "./dhaka";
+import {
+  greeting,
+  invoiceMessage,
+  leadMessage,
+  orderMessage,
+  quotationMessage,
+  repairMessage,
+} from "./format";
 import { purchaseIsPayable } from "./labels";
+import { openRepairs, repairLineSelect, toRepairLine } from "./repairs";
 import { levelOf, stockLevels } from "./stock-levels";
 
 const dateOf = (day: string) => new Date(`${day}T00:00:00Z`);
@@ -36,7 +46,11 @@ const dateOf = (day: string) => new Date(`${day}T00:00:00Z`);
 export const DEFAULT_REMINDER_DAYS = 4;
 
 /** An item before it's known whether it's for today, for later, or not at all. */
-type Draft = Omit<TodoItem, "reason" | "note"> & { reason: Reason | null };
+type Draft = Omit<TodoItem, "reason" | "note" | "taka" | "image"> & {
+  reason: Reason | null;
+  taka?: number;
+  image?: string | null;
+};
 
 export async function getTodo(): Promise<Todo> {
   const staff = await requireStaff();
@@ -77,6 +91,7 @@ export async function collectTodo(sender?: string): Promise<Todo> {
     purchases,
     levels,
     stocked,
+    repairs,
   ] = await Promise.all([
     prisma.customer.findMany({
       where: { followUpAt: { not: null } },
@@ -154,6 +169,7 @@ export async function collectTodo(sender?: string): Promise<Todo> {
         name: true,
         company: true,
         phone: true,
+        status: true,
         total: true,
         credited: true,
         amountPaid: true,
@@ -177,6 +193,7 @@ export async function collectTodo(sender?: string): Promise<Todo> {
         orderDate: true,
         dueDate: true,
         currency: true,
+        exchangeRate: true,
         total: true,
         credited: true,
         amountPaid: true,
@@ -192,15 +209,20 @@ export async function collectTodo(sender?: string): Promise<Todo> {
         model: true,
         reorderLevel: true,
         brand: { select: { name: true } },
+        images: {
+          orderBy: { sortOrder: "asc" },
+          take: 1,
+          select: { url: true },
+        },
       },
     }),
+    prisma.repairJob.findMany({ where: openRepairs, select: repairLineSelect }),
   ]);
   const contacted = await contactedDays(
     leads.filter((l) => l.status === "CONTACTED"),
   );
 
-  const hello = (name: string) =>
-    `Dear ${name}, this is ${sender ? `${sender} from ` : ""}${siteConfig.name}.`;
+  const hello = (name: string) => greeting(name, sender);
   const say = (text: string) => (sender ? text : null);
 
   const drafts: Record<TodoKind, Draft[]> = {
@@ -217,9 +239,7 @@ export async function collectTodo(sender?: string): Promise<Todo> {
       },
       amount: formatPrice(o.total),
       phone: o.phone,
-      message: say(
-        `${hello(o.name)} We'd like to confirm your order ${o.number}.`,
-      ),
+      message: say(orderMessage({ ...o, status: "PENDING" }, sender)),
     })),
     LEAD: leads.map((l) => ({
       kind: "LEAD",
@@ -244,14 +264,11 @@ export async function collectTodo(sender?: string): Promise<Todo> {
       ),
       amount: null,
       phone: l.phone,
-      message: say(
-        `${hello(l.name)} We're writing about your quotation request ${l.reference}.`,
-      ),
+      message: say(leadMessage(l, sender)),
     })),
     QUOTATION: quotations.map((q) => {
       const accepted = q.status === "ACCEPTED";
       const since = accepted ? (q.acceptedAt ?? q.sentAt) : q.sentAt;
-      const sent = q.sentAt ? dhakaToday(q.sentAt) : dayOf(q.quoteDate);
       return {
         kind: "QUOTATION",
         id: q.id,
@@ -274,17 +291,15 @@ export async function collectTodo(sender?: string): Promise<Todo> {
           days,
         ),
         amount: formatPrice(q.total),
+        taka: q.total,
         phone: q.phone,
-        message: say(
-          accepted
-            ? `${hello(q.name)} Thank you for accepting our quotation ${q.number}. We'd like to arrange the next steps with you.`
-            : `${hello(q.name)} We sent you quotation ${q.number} on ${formatDay(sent)}. Have you had a chance to look at it? We're happy to answer any questions.`,
-        ),
+        message: say(quotationMessage(q, q.status, sender)),
       };
     }),
     INVOICE: invoices.map((i) => {
       const due = dayOf(i.dueDate);
-      const owed = formatPrice(i.total - i.credited - i.amountPaid);
+      const left = i.total - i.credited - i.amountPaid;
+      const owed = formatPrice(left);
       return {
         kind: "INVOICE",
         id: i.id,
@@ -299,10 +314,9 @@ export async function collectTodo(sender?: string): Promise<Todo> {
           .join(" · "),
         reason: dueReason(due, today),
         amount: owed,
+        taka: left,
         phone: i.phone,
-        message: say(
-          `${hello(i.name)} A gentle reminder about invoice ${i.number} of ${formatDay(i.invoiceDate)}: ${owed} ${due < today ? "was" : "is"} due on ${formatDay(due)}. If you've already paid, please let us know.`,
-        ),
+        message: say(invoiceMessage(i, today, sender)),
       };
     }),
     BILL: purchases.filter(purchaseIsPayable).map((p) => ({
@@ -321,8 +335,26 @@ export async function collectTodo(sender?: string): Promise<Todo> {
         today,
       ),
       amount: formatMoney(purchaseDue(p), p.currency),
+      taka: Math.round(purchaseDue(p) * Number(p.exchangeRate)),
       phone: p.supplier.phone,
       message: null,
+    })),
+    REPAIR: repairs.map(toRepairLine).map((r) => ({
+      kind: "REPAIR",
+      id: r.id,
+      href: `/admin/repairs/${r.id}`,
+      title: r.company || r.name,
+      detail: [
+        r.number,
+        equipmentName(r),
+        r.engineer && `with ${r.engineer.name}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      reason: repairReason(r, today, days),
+      amount: null,
+      phone: r.phone,
+      message: say(repairMessage(r, sender)),
     })),
     STOCK: stocked
       .filter((p) => isLow(levelOf(levels, p.id), p.reorderLevel))
@@ -349,6 +381,7 @@ export async function collectTodo(sender?: string): Promise<Todo> {
             day: String(Math.max(0, free)).padStart(10, "0"),
           },
           amount: null,
+          image: p.images[0]?.url ?? null,
           phone: null,
           message: null,
         };
@@ -359,7 +392,12 @@ export async function collectTodo(sender?: string): Promise<Todo> {
   const lists = new Map<TodoGroupKey, TodoItem[]>();
   for (const [kind, list] of Object.entries(drafts) as [TodoKind, Draft[]][]) {
     const now: TodoItem[] = [];
-    for (const { reason, message, ...item } of list) {
+    for (const { reason, message, ...draft } of list) {
+      const item = {
+        ...draft,
+        taka: draft.taka ?? null,
+        image: draft.image ?? null,
+      };
       const set = reminderOf.get(`${kind}:${item.id}`);
       if (set && set.on > today)
         later.push({ ...item, note: set.note, on: set.on });
@@ -383,6 +421,8 @@ export async function collectTodo(sender?: string): Promise<Todo> {
       detail: c.company ? c.name : "",
       note: c.followUpNote,
       amount: null,
+      taka: null,
+      image: null,
       phone: c.phone,
     };
     if (c.followUpAt >= tomorrow) later.push({ ...item, on });

@@ -31,7 +31,7 @@ export type CatalogMenuItem = {
 const TOP_BRANDS = 5;
 
 export async function getCatalogMenu(): Promise<CatalogMenuItem[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "categories");
 

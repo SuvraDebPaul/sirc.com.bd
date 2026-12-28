@@ -112,7 +112,7 @@ export function GalleryForm({
     >
       {album ? <input type="hidden" name="id" value={album.id} /> : null}
 
-      <div className="min-w-0 space-y-5 rounded-2xl border bg-background p-5 shadow-xs sm:p-6">
+      <div className="min-w-0 space-y-5 admin-card p-5 sm:p-6">
         <Field id={id("title")} label="Album title" error={errors.title}>
           <input
             id={id("title")}

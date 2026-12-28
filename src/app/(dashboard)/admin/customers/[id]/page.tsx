@@ -1,56 +1,41 @@
 // src/app/(dashboard)/admin/customers/[id]/page.tsx
-// One customer: follow-up reminder, quotations, orders and quote requests, notes, and
-// their contact details.
-
-import {
-  Banknote,
-  BellRing,
-  Building2,
-  ChevronDown,
-  ClipboardCheck,
-  FilePlus2,
-  FileSignature,
-  FileText,
-  Mail,
-  MessageCircle,
-  MessagesSquare,
-  Phone,
-  ReceiptText,
-  ShoppingBag,
-  Truck,
-  Undo2,
-  UserRound,
-  Users,
-  Wallet,
-} from "lucide-react";
+// One customer: what they owe, their purchase orders and documents, the follow-up reminder,
+// their details and contact persons, and the notes.
+import { Banknote, Mail, MessageCircle, Phone, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { type ReactNode, Suspense } from "react";
+import { Suspense } from "react";
+import { ActionMenu } from "@/components/admin/action-menu";
 import {
   ContactPersons,
-  CustomerDetailsForm,
+  EditCustomerButton,
   FollowUpPanel,
 } from "@/components/admin/customer-forms";
+import { DocTab } from "@/components/admin/doc-rows";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { NoteForm } from "@/components/admin/record-forms";
-import { btn, primary, successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
 import {
-  DetailList,
-  PageHeader,
-  Panel,
-  StatusBadge,
-} from "@/components/admin/ui";
+  Facts,
+  heroButton,
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/record-hero";
+import { RecordTabs } from "@/components/admin/record-tabs";
+import { successNotice } from "@/components/admin/styles";
+import { Timeline } from "@/components/admin/timeline";
+import { hrefWith, Panel, Pill, StatusBadge } from "@/components/admin/ui";
 import { getCustomer } from "@/lib/admin/customers";
 import { followUpStatus } from "@/lib/admin/follow-up";
 import {
+  customerMessage,
   formatAgo,
   formatDateTime,
   formatPhone,
   whatsappTo,
 } from "@/lib/admin/format";
 import {
+  customerState,
   deliveryStatusName,
   invoiceState,
   invoiceStatusName,
@@ -61,11 +46,24 @@ import {
   quotationStatusName,
 } from "@/lib/admin/labels";
 import { getActivities } from "@/lib/admin/queries";
-import { formatCount, formatPrice } from "@/lib/catalog/format";
+import { formatPrice } from "@/lib/catalog/format";
 import { poFileHref } from "@/lib/customer-po/po";
 import { invoiceDue } from "@/lib/invoices/terms";
-import { formatDay, formatDhakaDay } from "@/lib/quotations/dates";
-import { cn } from "@/lib/utils";
+import {
+  dayOf,
+  dhakaToday,
+  formatDay,
+  formatDhakaDay,
+} from "@/lib/quotations/dates";
+import {
+  equipmentName,
+  repairStage,
+  stageName,
+  stageTone,
+} from "@/lib/repairs/repairs";
+import { getPaymentTerms } from "@/lib/settings";
+import { plural } from "@/lib/todo/todo";
+import { warrantyState } from "@/lib/warranty/warranty";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -79,441 +77,505 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function CustomerPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <CustomerView {...props} />
     </Suspense>
   );
 }
 
-/** A compact list of linked records with a status on the right. */
-function RecordList({
-  rows,
-  empty,
+type Customer = NonNullable<Awaited<ReturnType<typeof getCustomer>>>;
+
+/** How much of a purchase order is done, as a bar. */
+const Progress = ({
+  label,
+  text,
+  done,
+  of,
 }: {
-  rows: {
-    key: string;
-    href: string;
-    title: string;
-    sub: ReactNode;
-    right: ReactNode;
-  }[];
-  empty: string;
-}) {
-  if (!rows.length)
-    return <p className="text-sm text-muted-foreground">{empty}</p>;
+  label: string;
+  text: string;
+  done: number;
+  of: number;
+}) => {
+  const share = of > 0 ? Math.min(1, done / of) : 0;
   return (
-    <ul className="-my-2 divide-y">
-      {rows.map((r) => (
-        <li
-          key={r.key}
-          className="relative flex items-center justify-between gap-4 py-2.5"
-        >
+    <div className="min-w-0">
+      <p className="flex flex-wrap justify-between gap-x-2 text-[13px]">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-medium tabular-nums">{text}</span>
+      </p>
+      <span
+        aria-hidden="true"
+        className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-foreground/[0.07]"
+      >
+        <span
+          className={`block h-full rounded-full ${share === 1 ? "bg-emerald-600" : "bg-[#f47230]"}`}
+          style={{ width: `${share * 100}%` }}
+        />
+      </span>
+    </div>
+  );
+};
+
+type Po = Customer["purchaseOrders"][number];
+
+const poFinished = (po: Po) =>
+  po.due <= 0 && po.ordered > 0 && po.delivered >= po.ordered;
+
+const PoList = ({ rows }: { rows: Po[] }) => (
+  <ul className="divide-y divide-border/60">
+    {rows.map((po) => (
+      <li key={po.id} className="py-4 first:pt-0 last:pb-0">
+        <div className="flex items-start justify-between gap-4 text-sm">
           <div className="min-w-0">
             <Link
-              href={r.href}
-              className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
+              href={
+                po.order
+                  ? `/admin/orders/${po.order.id}`
+                  : `/admin/quotations/${po.quotation.id}`
+              }
+              className="font-semibold break-words hover:text-primary hover:underline"
             >
-              {r.title}
+              {po.number}
             </Link>
-            <p className="truncate text-xs text-muted-foreground">{r.sub}</p>
+            <p className="text-[13px] text-muted-foreground tabular-nums">
+              {formatDay(po.date)} ·{" "}
+              <Link
+                href={`/admin/quotations/${po.quotation.id}`}
+                className="hover:text-primary hover:underline"
+              >
+                {po.quotation.number}
+              </Link>
+              {" · "}
+              {po.fileName ? (
+                <a
+                  href={poFileHref(po.id)}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-medium text-foreground hover:text-primary hover:underline"
+                >
+                  Open PO
+                </a>
+              ) : (
+                <span className="text-amber-700">No copy uploaded</span>
+              )}
+            </p>
           </div>
-          <div className="flex shrink-0 items-center gap-3 text-sm">
-            {r.right}
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
+          <p className="shrink-0 text-right tabular-nums">
+            <span className="block font-semibold">{formatPrice(po.total)}</span>
+            <span className="block text-[13px] text-muted-foreground">
+              {po.due > 0 ? `${formatPrice(po.due)} still due` : "Paid"}
+            </span>
+          </p>
+        </div>
+        <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-3">
+          <Progress
+            label="Delivered"
+            text={`${po.delivered} of ${po.ordered}`}
+            done={po.delivered}
+            of={po.ordered}
+          />
+          <Progress
+            label="Invoiced"
+            text={formatPrice(po.invoiced)}
+            done={po.invoiced}
+            of={po.total}
+          />
+          <Progress
+            label="Received"
+            text={formatPrice(po.received)}
+            done={po.received}
+            of={po.received + po.due}
+          />
+        </div>
+      </li>
+    ))}
+  </ul>
+);
+
+/** The tabs, in the order a sale goes. */
+function documentTabs(c: Customer) {
+  const all = (path: string) => hrefWith(path, { q: c.phone });
+  return [
+    {
+      key: "leads",
+      label: "Leads",
+      count: c._count.quoteRequests,
+      content: (
+        <DocTab
+          empty="No leads."
+          total={c._count.quoteRequests}
+          all={all("/admin/leads")}
+          add={{ href: `/admin/leads/new?customer=${c.id}`, label: "New lead" }}
+          rows={c.quoteRequests.map((r) => {
+            const more = r._count.items - r.items.length;
+            return {
+              key: r.id,
+              href: `/admin/leads/${r.id}`,
+              title: r.reference,
+              note: `${formatDhakaDay(r.createdAt)} · ${
+                r.items[0]
+                  ? `${r.items[0].productName}${more > 0 ? ` and ${more} more` : ""}`
+                  : "General enquiry"
+              }`,
+              status: (
+                <StatusBadge
+                  status={r.status}
+                  label={leadStatusName[r.status]}
+                />
+              ),
+            };
+          })}
+        />
+      ),
+    },
+    {
+      key: "quotations",
+      label: "Quotations",
+      count: c._count.quotations,
+      content: (
+        <DocTab
+          empty="No quotations yet."
+          total={c._count.quotations}
+          all={all("/admin/quotations")}
+          add={{
+            href: `/admin/quotations/new?customer=${c.id}`,
+            label: "New quotation",
+          }}
+          rows={c.quotations.map((q) => {
+            const state = quotationState(q.status, q.validUntil);
+            return {
+              key: q.id,
+              href: `/admin/quotations/${q.id}`,
+              title: q.number,
+              note: `${formatDhakaDay(q.createdAt)} · valid until ${formatDay(q.validUntil)}`,
+              amount: formatPrice(q.total),
+              status: (
+                <StatusBadge
+                  status={state}
+                  label={quotationStatusName[state]}
+                />
+              ),
+            };
+          })}
+        />
+      ),
+    },
+    {
+      key: "orders",
+      label: "Sales orders",
+      count: c._count.orders,
+      content: (
+        <DocTab
+          empty="No orders yet. An accepted quotation becomes one."
+          total={c._count.orders}
+          all={all("/admin/orders")}
+          rows={c.orders.map((o) => ({
+            key: o.id,
+            href: `/admin/orders/${o.id}`,
+            title: o.number,
+            note: `${formatDhakaDay(o.createdAt)} · ${plural(o._count.items, "item")}`,
+            amount: formatPrice(o.total),
+            status: (
+              <StatusBadge
+                status={o.status}
+                label={orderStatusName[o.status]}
+              />
+            ),
+          }))}
+        />
+      ),
+    },
+    {
+      key: "deliveries",
+      label: "Deliveries",
+      count: c._count.deliveries,
+      content: (
+        <DocTab
+          empty="No deliveries yet. They're made from a sales order."
+          total={c._count.deliveries}
+          all={all("/admin/deliveries")}
+          rows={c.deliveries.map((d) => ({
+            key: d.id,
+            href: `/admin/deliveries/${d.id}`,
+            title: d.number,
+            note: `${formatDay(d.date)} · ${d.order?.number ?? "After repair"} · ${plural(
+              d.items.reduce((n, i) => n + i.quantity, 0),
+              "unit",
+            )}`,
+            status: (
+              <StatusBadge
+                status={d.status}
+                label={deliveryStatusName[d.status]}
+              />
+            ),
+          }))}
+        />
+      ),
+    },
+    {
+      key: "invoices",
+      label: "Invoices",
+      count: c._count.invoices,
+      content: (
+        <DocTab
+          empty="No invoices yet."
+          total={c._count.invoices}
+          all={all("/admin/invoices")}
+          add={{
+            href: `/admin/invoices/new?customer=${c.id}`,
+            label: "New invoice",
+          }}
+          rows={c.invoices.map((inv) => {
+            const state = invoiceState(inv.status, inv.dueDate);
+            const due = invoiceDue(inv);
+            return {
+              key: inv.id,
+              href: `/admin/invoices/${inv.id}`,
+              title: inv.number,
+              note: `${formatDay(inv.invoiceDate)} · due ${formatDay(inv.dueDate)}${due > 0 && due < inv.total ? ` · ${formatPrice(due)} left` : ""}`,
+              amount: formatPrice(inv.total),
+              status: (
+                <StatusBadge status={state} label={invoiceStatusName[state]} />
+              ),
+            };
+          })}
+        />
+      ),
+    },
+    {
+      key: "payments",
+      label: "Payments",
+      count: c._count.payments,
+      content: (
+        <DocTab
+          empty="No payments yet."
+          total={c._count.payments}
+          all={all("/admin/payments")}
+          add={{
+            href: `/admin/payments/new?customer=${c.id}`,
+            label: "Record payment",
+          }}
+          rows={c.payments.map((p) => ({
+            key: p.id,
+            href: `/admin/payments/${p.id}`,
+            title: p.number,
+            note: `${formatDay(p.date)} · ${p.mode}`,
+            amount: formatPrice(p.amount),
+          }))}
+        />
+      ),
+    },
+    {
+      key: "repairs",
+      label: "Repairs",
+      count: c._count.repairJobs,
+      content: (
+        <DocTab
+          empty="No equipment in for repair yet."
+          total={c._count.repairJobs}
+          all={all("/admin/repairs")}
+          add={{
+            href: `/admin/repairs/new?customer=${c.id}`,
+            label: "Take in equipment",
+          }}
+          rows={c.repairJobs.map((r) => {
+            const stage = repairStage(r);
+            return {
+              key: r.id,
+              href: `/admin/repairs/${r.id}`,
+              title: r.number,
+              note: `${equipmentName(r)} · ${formatDay(r.receivedOn)}`,
+              status: <Pill tone={stageTone[stage]}>{stageName[stage]}</Pill>,
+            };
+          })}
+        />
+      ),
+    },
+    {
+      key: "warranties",
+      label: "Warranties",
+      count: c._count.warranties,
+      content: (
+        <DocTab
+          empty="No warranty certificates yet."
+          total={c._count.warranties}
+          all={all("/admin/warranties")}
+          add={{
+            href: `/admin/warranties/new?customer=${c.id}`,
+            label: "Repair warranty",
+          }}
+          rows={c.warranties.map((w) => {
+            const state = warrantyState(
+              { endDate: dayOf(w.endDate), voided: Boolean(w.voidedAt) },
+              dhakaToday(),
+            );
+            return {
+              key: w.id,
+              href: `/admin/warranties/${w.id}`,
+              title: w.number,
+              note: `${w.productName} · until ${formatDay(w.endDate)}`,
+              status: <Pill tone={state.tone}>{state.label}</Pill>,
+            };
+          })}
+        />
+      ),
+    },
+  ];
 }
 
 async function CustomerView({ params, searchParams }: Props) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [c, activities, sp] = await Promise.all([
+  const [c, activities, sp, terms] = await Promise.all([
     getCustomer(id),
     getActivities("CUSTOMER", id),
     searchParams,
+    getPaymentTerms(),
   ]);
   if (!c) notFound();
   const now = new Date();
   const follow = c.followUpAt ? followUpStatus(c.followUpAt, now) : null;
-  const title = c.company || c.name;
+  const state = customerState(c);
+  const tabs = documentTabs(c);
+  // Opens on the furthest step they've come to that says most
+  const start =
+    ["invoices", "orders", "quotations", "leads"].find(
+      (k) => tabs.find((t) => t.key === k)?.count,
+    ) ?? "quotations";
+  const openPos = c.purchaseOrders.filter((po) => !poFinished(po));
+  const donePos = c.purchaseOrders.filter(poFinished);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       {sp.existing ? (
         <p className={successNotice}>
           This number is already on file, so here is that customer.
         </p>
       ) : null}
-      <PageHeader
+      <RecordHero
         back={{ href: "/admin/customers", label: "Customers" }}
-        title={title}
-        description={
-          <>
-            {c.company
-              ? `${c.name}${c.designation ? `, ${c.designation}` : ""} · `
-              : ""}
-            {formatPhone(c.phone)} · customer since{" "}
-            {formatDhakaDay(c.createdAt)}
-          </>
-        }
+        title={c.company || c.name}
+        badge={<Pill tone={state.tone}>{state.label}</Pill>}
+        description={[
+          c.company && [c.name, c.designation].filter(Boolean).join(", "),
+          formatPhone(c.phone),
+          c.city,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         actions={
           <>
-            <a href={`tel:${c.phone}`} className={btn}>
+            <a href={`tel:${c.phone}`} className={heroButton}>
               <Phone className="size-4" aria-hidden="true" />
               Call
             </a>
             <a
-              href={whatsappTo(
-                c.phone,
-                `Hello ${c.name}, this is SIRC Engineering.`,
-              )}
+              href={whatsappTo(c.phone, customerMessage(c, c.staff.name))}
               target="_blank"
               rel="noopener noreferrer"
-              className={btn}
+              className={heroButton}
             >
               <MessageCircle className="size-4" aria-hidden="true" />
               WhatsApp
             </a>
             {c.email ? (
-              <a href={`mailto:${c.email}`} className={btn}>
+              <a href={`mailto:${c.email}`} className={heroButton}>
                 <Mail className="size-4" aria-hidden="true" />
                 Email
               </a>
             ) : null}
-            <details className="group relative">
-              <summary className={cn(primary, "cursor-pointer list-none")}>
-                <FilePlus2 className="size-4" aria-hidden="true" />
-                New transaction
-                <ChevronDown
-                  className="size-4 transition-transform group-open:rotate-180"
-                  aria-hidden="true"
-                />
-              </summary>
-              <div className="absolute right-0 z-30 mt-1.5 w-56 overflow-hidden rounded-xl border bg-background p-1 shadow-xl">
-                {(
-                  [
-                    [`/admin/leads/new?customer=${c.id}`, "Lead", FileText],
-                    [
-                      `/admin/quotations/new?customer=${c.id}`,
-                      "Quotation",
-                      FileSignature,
-                    ],
-                    [
-                      `/admin/invoices/new?customer=${c.id}`,
-                      "Invoice",
-                      ReceiptText,
-                    ],
-                    [
-                      `/admin/payments/new?customer=${c.id}`,
-                      "Payment received",
-                      Banknote,
-                    ],
-                  ] as const
-                ).map(([href, label, Icon]) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-muted"
-                  >
-                    <Icon
-                      className="size-4 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    {label}
-                  </Link>
-                ))}
-              </div>
-            </details>
+            {c.due > 0 ? (
+              <Link
+                href={`/admin/payments/new?customer=${c.id}`}
+                className={heroButton}
+              >
+                <Banknote className="size-4" aria-hidden="true" />
+                Record payment
+              </Link>
+            ) : null}
+            {c.advance > 0 ? (
+              <Link
+                href={`/admin/refunds/new?customer=${c.id}`}
+                className={heroButton}
+              >
+                <Undo2 className="size-4" aria-hidden="true" />
+                Refund
+              </Link>
+            ) : null}
+            <ActionMenu
+              label="New"
+              className={heroPrimary}
+              items={[
+                { href: `/admin/leads/new?customer=${c.id}`, label: "Lead" },
+                {
+                  href: `/admin/quotations/new?customer=${c.id}`,
+                  label: "Quotation",
+                },
+                {
+                  href: `/admin/invoices/new?customer=${c.id}`,
+                  label: "Invoice",
+                },
+                {
+                  href: `/admin/payments/new?customer=${c.id}`,
+                  label: "Payment received",
+                },
+              ]}
+            />
           </>
         }
+        facts={[
+          { label: "To pay", value: formatPrice(c.due) },
+          { label: "Advance with you", value: formatPrice(c.advance) },
+          {
+            label: "Bought",
+            value: c.delivered.count
+              ? `${formatPrice(c.delivered.total)} in ${plural(c.delivered.count, "order")}`
+              : "Nothing delivered yet",
+          },
+          {
+            label: "Follow-up",
+            value: (
+              <a href="#follow-up" className="hover:underline">
+                {follow?.label ?? "None planned"}
+              </a>
+            ),
+          },
+        ]}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-6">
-          <Panel
-            title="Follow-up"
-            icon={BellRing}
-            description="A reminder to get back to this customer. It shows on the overview and in the menu on the day."
-          >
-            <FollowUpPanel
-              id={c.id}
-              date={follow?.day ?? null}
-              note={c.followUpNote}
-              dueLabel={follow?.label ?? null}
-              overdue={follow?.overdue ?? false}
-            />
-          </Panel>
-
-          <Panel
-            title="Quotations"
-            icon={FileSignature}
-            actions={
-              <Link
-                href={`/admin/quotations/new?customer=${c.id}`}
-                className="text-sm font-medium text-primary hover:underline"
-              >
-                New
-              </Link>
-            }
-          >
-            <RecordList
-              empty="No quotations yet."
-              rows={c.quotations.map((q) => {
-                const state = quotationState(q.status, q.validUntil);
-                return {
-                  key: q.id,
-                  href: `/admin/quotations/${q.id}`,
-                  title: q.number,
-                  sub: `${formatDhakaDay(q.createdAt)} · valid until ${formatDay(q.validUntil)}`,
-                  right: (
-                    <>
-                      <span className="font-medium tabular-nums">
-                        {formatPrice(q.total)}
-                      </span>
-                      <StatusBadge
-                        status={state}
-                        label={quotationStatusName[state]}
-                      />
-                    </>
-                  ),
-                };
-              })}
-            />
-          </Panel>
-
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-5">
           {c.purchaseOrders.length ? (
             <Panel
               title="Purchase orders"
-              icon={ClipboardCheck}
               description="Received from this customer, and how far each one has come."
             >
-              <ul className="-my-2 divide-y">
-                {c.purchaseOrders.map((po) => (
-                  <li key={po.id} className="space-y-2 py-3">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                      <p className="min-w-0">
-                        <Link
-                          href={
-                            po.order
-                              ? `/admin/orders/${po.order.id}`
-                              : `/admin/quotations/${po.quotation.id}`
-                          }
-                          className="font-mono text-[13px] font-semibold text-primary hover:underline"
-                        >
-                          {po.number}
-                        </Link>
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          {formatDay(po.date)} ·{" "}
-                          <Link
-                            href={`/admin/quotations/${po.quotation.id}`}
-                            className="hover:text-primary hover:underline"
-                          >
-                            {po.quotation.number}
-                          </Link>
-                        </span>
-                      </p>
-                      {po.fileName ? (
-                        <a
-                          href={poFileHref(po.id)}
-                          target="_blank"
-                          rel="noopener"
-                          className="text-xs font-medium text-primary hover:underline"
-                        >
-                          Open PO
-                        </a>
-                      ) : (
-                        <span className="text-xs text-amber-700">
-                          No copy uploaded
-                        </span>
-                      )}
-                    </div>
-                    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-5">
-                      {(
-                        [
-                          ["PO amount", formatPrice(po.total)],
-                          ["Delivered", `${po.delivered} of ${po.ordered}`],
-                          ["Invoiced", formatPrice(po.invoiced)],
-                          ["Received", formatPrice(po.received)],
-                          ["Due", formatPrice(po.due)],
-                        ] as const
-                      ).map(([label, value]) => (
-                        <div key={label}>
-                          <dt className="text-xs text-muted-foreground">
-                            {label}
-                          </dt>
-                          <dd className="font-medium tabular-nums">{value}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </li>
-                ))}
-              </ul>
+              {openPos.length ? <PoList rows={openPos} /> : null}
+              {donePos.length ? (
+                <details
+                  className={
+                    openPos.length
+                      ? "mt-4 border-t border-border/60 pt-4"
+                      : undefined
+                  }
+                >
+                  <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+                    {donePos.length} delivered and paid
+                  </summary>
+                  <div className="mt-4">
+                    <PoList rows={donePos} />
+                  </div>
+                </details>
+              ) : null}
             </Panel>
           ) : null}
 
-          <Panel
-            title="Invoices"
-            icon={ReceiptText}
-            actions={
-              <Link
-                href={`/admin/invoices/new?customer=${c.id}`}
-                className="text-sm font-medium text-primary hover:underline"
-              >
-                New
-              </Link>
-            }
-          >
-            <RecordList
-              empty="No invoices yet."
-              rows={c.invoices.map((inv) => {
-                const st = invoiceState(inv.status, inv.dueDate);
-                const due = invoiceDue(inv);
-                return {
-                  key: inv.id,
-                  href: `/admin/invoices/${inv.id}`,
-                  title: inv.number,
-                  sub: `${formatDay(inv.invoiceDate)} · due ${formatDay(inv.dueDate)}${due > 0 && due < inv.total ? ` · ${formatPrice(due)} left` : ""}`,
-                  right: (
-                    <>
-                      <span className="font-medium tabular-nums">
-                        {formatPrice(inv.total)}
-                      </span>
-                      <StatusBadge status={st} label={invoiceStatusName[st]} />
-                    </>
-                  ),
-                };
-              })}
-            />
-          </Panel>
+          <RecordTabs label="Documents" start={start} tabs={tabs} />
 
-          <Panel
-            title="Payments received"
-            icon={Wallet}
-            actions={
-              <Link
-                href={`/admin/payments/new?customer=${c.id}`}
-                className="text-sm font-medium text-primary hover:underline"
-              >
-                Record
-              </Link>
-            }
-          >
-            <RecordList
-              empty="No payments yet."
-              rows={c.payments.map((p) => ({
-                key: p.id,
-                href: `/admin/payments/${p.id}`,
-                title: p.number,
-                sub: `${formatDay(p.date)} · ${p.mode}`,
-                right: (
-                  <span className="font-medium tabular-nums">
-                    {formatPrice(p.amount)}
-                  </span>
-                ),
-              }))}
-            />
-          </Panel>
-
-          {c.deliveries.length ? (
-            <Panel title="Deliveries" icon={Truck}>
-              <RecordList
-                empty="No deliveries yet."
-                rows={c.deliveries.map((d) => ({
-                  key: d.id,
-                  href: `/admin/deliveries/${d.id}`,
-                  title: d.number,
-                  sub: `${formatDay(d.date)} · order ${d.order.number} · ${d.items.reduce((n, i) => n + i.quantity, 0)} units`,
-                  right: (
-                    <StatusBadge
-                      status={d.status}
-                      label={deliveryStatusName[d.status]}
-                    />
-                  ),
-                }))}
-              />
-            </Panel>
-          ) : null}
-
-          <Panel title="Sales orders" icon={ShoppingBag}>
-            <RecordList
-              empty="No orders yet."
-              rows={c.orders.map((o) => ({
-                key: o.id,
-                href: `/admin/orders/${o.id}`,
-                title: o.number,
-                sub: `${formatDhakaDay(o.createdAt)} · ${o._count.items} ${o._count.items === 1 ? "item" : "items"}`,
-                right: (
-                  <>
-                    <span className="font-medium tabular-nums">
-                      {formatPrice(o.total)}
-                    </span>
-                    <StatusBadge
-                      status={o.status}
-                      label={orderStatusName[o.status]}
-                    />
-                  </>
-                ),
-              }))}
-            />
-          </Panel>
-
-          <Panel title="Leads" icon={FileText}>
-            <RecordList
-              empty="No leads."
-              rows={c.quoteRequests.map((r) => {
-                const more = r._count.items - r.items.length;
-                return {
-                  key: r.id,
-                  href: `/admin/leads/${r.id}`,
-                  title: r.reference,
-                  sub: [
-                    formatDhakaDay(r.createdAt),
-                    r.items[0]
-                      ? `${r.items[0].productName}${more > 0 ? ` +${more} more` : ""}`
-                      : "General enquiry",
-                  ].join(" · "),
-                  right: (
-                    <StatusBadge
-                      status={r.status}
-                      label={leadStatusName[r.status]}
-                    />
-                  ),
-                };
-              })}
-            />
-          </Panel>
-
-          <Panel
-            title="Customer details"
-            icon={Building2}
-            description="Printed on quotations and invoices. The mobile number links website orders and leads to this customer."
-          >
-            <CustomerDetailsForm
-              id={c.id}
-              values={{
-                type: c.type,
-                phone: c.phone,
-                name: c.name,
-                designation: c.designation,
-                company: c.company,
-                email: c.email,
-                workPhone: c.workPhone,
-                website: c.website,
-                taxId: c.taxId,
-                city: c.city,
-                address: c.address,
-                shippingAddress: c.shippingAddress,
-                paymentTermDays: c.paymentTermDays,
-                remarks: c.remarks,
-              }}
-            />
-          </Panel>
-
-          <Panel title="Notes and history" icon={MessagesSquare}>
+          <Panel title="Notes and history">
             <NoteForm subject="CUSTOMER" id={c.id} />
-            <div className="mt-6 border-t pt-6">
+            <div className="mt-6 border-t border-border/60 pt-6">
               <Timeline
                 entries={activities}
                 created={
@@ -526,73 +588,82 @@ async function CustomerView({ params, searchParams }: Props) {
           </Panel>
         </div>
 
-        <div className="space-y-6">
-          <Panel title="Receivables" icon={Wallet}>
-            <dl className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border bg-muted/20 px-3 py-2.5">
-                <dt className="text-xs text-muted-foreground">Outstanding</dt>
-                <dd
-                  className={cn(
-                    "mt-0.5 font-heading text-lg font-semibold tabular-nums",
-                    c.balance.outstanding > 0 && "text-primary",
-                  )}
-                >
-                  {formatPrice(c.balance.outstanding)}
-                </dd>
-              </div>
-              <div className="rounded-xl border bg-muted/20 px-3 py-2.5">
-                <dt className="text-xs text-muted-foreground">
-                  Unused credits
-                </dt>
-                <dd className="mt-0.5 font-heading text-lg font-semibold tabular-nums">
-                  {formatPrice(c.balance.unusedCredit)}
-                </dd>
-              </div>
-            </dl>
-            {c.balance.outstanding > 0 ? (
-              <Link
-                href={`/admin/payments/new?customer=${c.id}`}
-                className={cn(btn, "mt-3 w-full justify-center")}
-              >
-                <Banknote className="size-4" aria-hidden="true" />
-                Record payment
-              </Link>
-            ) : null}
-            {c.balance.unusedCredit > 0 ? (
-              <Link
-                href={`/admin/refunds/new?customer=${c.id}`}
-                className={cn(btn, "mt-2 w-full justify-center")}
-              >
-                <Undo2 className="size-4" aria-hidden="true" />
-                Refund the unused credit
-              </Link>
-            ) : null}
+        <div className="min-w-0 space-y-5">
+          <Panel
+            id="follow-up"
+            title="Follow-up"
+            description="Comes up on the To do page on the day."
+          >
+            <FollowUpPanel
+              id={c.id}
+              date={follow?.day ?? null}
+              note={c.followUpNote}
+              dueLabel={follow?.label ?? null}
+              overdue={follow?.overdue ?? false}
+            />
           </Panel>
 
-          <Panel title="Summary" icon={UserRound}>
-            <DetailList
+          <Panel
+            title="Details"
+            actions={
+              <EditCustomerButton
+                terms={terms}
+                id={c.id}
+                values={{
+                  type: c.type,
+                  phone: c.phone,
+                  name: c.name,
+                  designation: c.designation,
+                  company: c.company,
+                  email: c.email,
+                  workPhone: c.workPhone,
+                  website: c.website,
+                  taxId: c.taxId,
+                  city: c.city,
+                  address: c.address,
+                  shippingAddress: c.shippingAddress,
+                  paymentTermDays: c.paymentTermDays,
+                  remarks: c.remarks,
+                }}
+              />
+            }
+          >
+            <Facts
               items={[
                 {
-                  label: "Bought",
-                  value: `${formatPrice(c.delivered.total)} (${formatCount(c.delivered.count)} delivered)`,
+                  label: "Type",
+                  value: c.type === "BUSINESS" ? "Business" : "Individual",
                 },
-                { label: "Orders", value: formatCount(c.orders.length) },
-                {
-                  label: "Quotations",
-                  value: formatCount(c.quotations.length),
-                },
-                { label: "Invoices", value: formatCount(c.invoices.length) },
-                {
-                  label: "Leads",
-                  value: formatCount(c.quoteRequests.length),
-                },
-                ...(c.taxId ? [{ label: "Company ID", value: c.taxId }] : []),
+                { label: "Contact", value: c.company ? c.name : null },
+                { label: "Mobile", value: formatPhone(c.phone) },
+                { label: "Email", value: c.email },
+                { label: "Work phone", value: c.workPhone },
+                { label: "Website", value: c.website },
+                { label: "Company ID", value: c.taxId },
                 {
                   label: "Payment terms",
-                  value: paymentTermName(c.paymentTermDays),
+                  value: paymentTermName(c.paymentTermDays, terms),
                 },
                 {
-                  label: "Last contact",
+                  label: "Billing address",
+                  value: c.address ? (
+                    <span className="whitespace-pre-line">{c.address}</span>
+                  ) : null,
+                },
+                {
+                  label: "Delivery address",
+                  value: c.shippingAddress ? (
+                    <span className="whitespace-pre-line">
+                      {c.shippingAddress}
+                    </span>
+                  ) : null,
+                },
+                {
+                  label: "Customer since",
+                  value: formatDhakaDay(c.createdAt),
+                },
+                {
+                  label: "Last in touch",
                   value: (
                     <time
                       dateTime={c.lastSeenAt.toISOString()}
@@ -604,10 +675,15 @@ async function CustomerView({ params, searchParams }: Props) {
                 },
               ]}
             />
+            {c.remarks ? (
+              <p className="mt-5 border-l-2 border-amber-400 pl-3 text-sm whitespace-pre-wrap">
+                {c.remarks}
+              </p>
+            ) : null}
           </Panel>
+
           <Panel
             title="Contact persons"
-            icon={Users}
             description={
               c.contacts.length
                 ? "Orders and leads from their mobiles come here too."

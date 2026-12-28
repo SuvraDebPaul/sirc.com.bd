@@ -1,13 +1,15 @@
 // src/lib/admin/credit-notes.ts
 // Reads for the credit note pages. Every function checks the session itself.
 import "server-only";
+import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { dayOf } from "@/lib/quotations/dates";
+import { dayOf, dhakaToday } from "@/lib/quotations/dates";
 import type { Prisma } from "../../../generated/prisma/client";
 import type { PartyKind } from "../../../generated/prisma/enums";
-import { creditSource } from "./credit-source";
+import { creditSource, customerAdvances } from "./credit-source";
 import { PAGE_SIZE } from "./queries";
+import { activeForm } from "./vat";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -18,17 +20,75 @@ const nameOf = (c: { name: string; company: string | null }) =>
 const readPage = (page?: string) =>
   Math.max(1, Math.min(1000, Number.parseInt(page ?? "1", 10) || 1));
 
+/** Its invoice has a Mushak 6.3, so it needs a Mushak 6.7, and there's none yet. */
+const vatNeeded = {
+  kind: "CUSTOMER",
+  invoice: { is: { vatForms: { some: activeForm } } },
+  vatForms: { none: activeForm },
+} satisfies Prisma.CreditNoteWhereInput;
+
+/** The figures above the credit notes list. What they add up to is for admins only. */
+export async function getCreditFigures() {
+  const staff = await requireStaff();
+  await io();
+  const today = dhakaToday();
+  const [year, needed] = await Promise.all([
+    prisma.creditNote.findMany({
+      where: {
+        date: { gte: new Date(`${today.slice(0, 4)}-01-01T00:00:00Z`) },
+      },
+      select: {
+        kind: true,
+        date: true,
+        total: true,
+        purchase: { select: { exchangeRate: true } },
+      },
+    }),
+    prisma.creditNote.count({ where: vatNeeded }),
+  ]);
+  const figure = (kind: PartyKind) => {
+    const list = year.filter((c) => c.kind === kind);
+    return {
+      count: list.length,
+      /** Null for staff. */
+      taka:
+        staff.role === "ADMIN"
+          ? Math.round(
+              list.reduce(
+                (n, c) =>
+                  n + Number(c.total) * Number(c.purchase?.exchangeRate ?? 1),
+                0,
+              ),
+            )
+          : null,
+    };
+  };
+  return {
+    staff,
+    customers: figure("CUSTOMER"),
+    suppliers: figure("SUPPLIER"),
+    thisMonth: year.filter(
+      (c) => dayOf(c.date).slice(0, 7) === today.slice(0, 7),
+    ).length,
+    vatNeeded: needed,
+  };
+}
+
 export async function listCreditNotes(params: {
   q?: string;
   page?: string;
   status?: string;
+  /** "needed": only those waiting for their Mushak 6.7. */
+  vat?: string;
 }) {
   await requireStaff();
   const page = readPage(params.page);
   const kind = partyKinds.find((k) => k === params.status);
   const term = params.q?.trim().slice(0, 100);
   const like = { contains: term, mode: "insensitive" as const };
+  const vat = params.vat === "needed";
   const where: Prisma.CreditNoteWhereInput = {
+    ...(vat ? { AND: [vatNeeded] } : {}),
     ...(kind ? { kind } : {}),
     ...(term
       ? {
@@ -45,7 +105,7 @@ export async function listCreditNotes(params: {
         }
       : {}),
   };
-  const [rows, total, counts] = await Promise.all([
+  const [rows, total, counts, advances] = await Promise.all([
     prisma.creditNote.findMany({
       where,
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
@@ -59,20 +119,34 @@ export async function listCreditNotes(params: {
         reason: true,
         currency: true,
         total: true,
+        items: {
+          orderBy: { position: "asc" },
+          take: 2,
+          select: { name: true, quantity: true },
+        },
+        _count: { select: { items: true, vatForms: { where: activeForm } } },
         invoice: {
           select: {
             number: true,
-            customer: { select: { name: true, company: true } },
+            customer: {
+              select: { id: true, name: true, company: true, phone: true },
+            },
+            _count: { select: { vatForms: { where: activeForm } } },
           },
         },
         purchase: {
-          select: { number: true, supplier: { select: { name: true } } },
+          select: {
+            number: true,
+            supplier: { select: { id: true, name: true, phone: true } },
+          },
         },
       },
     }),
     prisma.creditNote.count({ where }),
     prisma.creditNote.groupBy({ by: ["kind"], _count: true }),
+    customerAdvances(),
   ]);
+  const holding = new Set(advances.map((a) => a.customerId));
   return {
     rows: rows.map(({ invoice, purchase, ...r }) => ({
       ...r,
@@ -80,12 +154,20 @@ export async function listCreditNotes(params: {
       party: invoice
         ? nameOf(invoice.customer)
         : (purchase?.supplier.name ?? ""),
+      partyId: invoice?.customer.id ?? purchase?.supplier.id ?? "",
+      /** The person, when the party is a company. */
+      contact: invoice?.customer.company ? invoice.customer.name : null,
+      phone: invoice?.customer.phone ?? purchase?.supplier.phone ?? null,
+      vatNeeded: Boolean(invoice?._count.vatForms && !r._count.vatForms),
+      /** The customer has money with us that can be paid back. */
+      advance: invoice ? holding.has(invoice.customer.id) : false,
       against: invoice?.number ?? purchase?.number ?? "",
     })),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     kind,
+    vat,
     counts: Object.fromEntries(
       counts.map((c) => [c.kind, c._count]),
     ) as Partial<Record<PartyKind, number>>,
@@ -107,14 +189,16 @@ export async function getCreditNote(id: string) {
         select: {
           id: true,
           number: true,
-          customer: { select: { id: true, name: true, company: true } },
+          customer: {
+            select: { id: true, name: true, company: true, phone: true },
+          },
         },
       },
       purchase: {
         select: {
           id: true,
           number: true,
-          supplier: { select: { id: true, name: true } },
+          supplier: { select: { id: true, name: true, phone: true } },
         },
       },
     },
@@ -122,8 +206,13 @@ export async function getCreditNote(id: string) {
   if (!n) return null;
   const source = n.invoice ?? n.purchase;
   const party = n.invoice
-    ? { id: n.invoice.customer.id, name: nameOf(n.invoice.customer) }
-    : n.purchase?.supplier;
+    ? {
+        id: n.invoice.customer.id,
+        name: nameOf(n.invoice.customer),
+        contact: n.invoice.customer.company ? n.invoice.customer.name : null,
+        phone: n.invoice.customer.phone,
+      }
+    : n.purchase && { ...n.purchase.supplier, contact: null };
   if (!source || !party) return null;
   return {
     id: n.id,

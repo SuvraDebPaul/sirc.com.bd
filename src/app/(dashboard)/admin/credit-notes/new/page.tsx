@@ -1,19 +1,20 @@
 // src/app/(dashboard)/admin/credit-notes/new/page.tsx
 // A new credit note against ?invoice= or ?purchase=; without one, a list to pick from.
 
-import { FileMinus2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CreditNoteForm } from "@/components/admin/credit-note-form";
+import { PickRow } from "@/components/admin/doc-rows";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { btn } from "@/components/admin/styles";
 import {
   EmptyState,
+  ListCard,
+  ListToolbar,
   PageHeader,
   SearchBox,
-  TableFrame,
 } from "@/components/admin/ui";
 import { creditable, creditFormSource } from "@/lib/admin/credit-notes";
 import { peekDocumentCounter } from "@/lib/admin/numbering";
@@ -32,7 +33,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewCreditNotePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewCreditNoteView {...props} />
     </Suspense>
   );
@@ -59,10 +60,9 @@ async function NewCreditNoteView({ searchParams }: Props) {
         : "Everything on it has been credited already.";
   if ("error" in source || problem)
     return (
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto max-w-[88rem]">
         <PageHeader back={back} title="New credit note" />
         <EmptyState
-          icon={FileMinus2}
           title="This can't be credited"
           text={problem ?? ""}
           action={
@@ -78,7 +78,7 @@ async function NewCreditNoteView({ searchParams }: Props) {
     customer ? "creditNote" : "supplierCredit",
   );
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ ...back, label: source.number }}
         title={customer ? "New credit note" : "Credit from a supplier"}
@@ -98,16 +98,22 @@ async function PickView({ q, status }: { q?: string; status?: string }) {
   const customer = kind === "CUSTOMER";
   const rows = await creditable(kind, q);
   const tab = (to: string, label: string, on: boolean) => (
-    <Link
-      href={to}
-      aria-current={on ? "page" : undefined}
-      className={cn(btn, on && "border-primary text-primary")}
-    >
-      {label}
-    </Link>
+    <li>
+      <Link
+        href={to}
+        aria-current={on ? "page" : undefined}
+        className={cn(
+          "flex h-9 items-center rounded-lg px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60",
+          on &&
+            "bg-primary/[0.09] text-primary hover:bg-primary/[0.09] hover:text-primary",
+        )}
+      >
+        {label}
+      </Link>
+    </li>
   );
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: "/admin/credit-notes", label: "Credit notes" }}
         title="New credit note"
@@ -117,71 +123,60 @@ async function PickView({ q, status }: { q?: string; status?: string }) {
             : "Pick the purchase the supplier is crediting. Its goods must have been received."
         }
       />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
-          {tab("/admin/credit-notes/new", "To a customer", customer)}
-          {tab(
-            "/admin/credit-notes/new?status=SUPPLIER",
-            "From a supplier",
-            !customer,
-          )}
-        </div>
-        <SearchBox
-          action="/admin/credit-notes/new"
-          q={q}
-          status={customer ? undefined : kind}
-          placeholder={
-            customer ? "Invoice or customer" : "Purchase or supplier"
-          }
-        />
-      </div>
-      {rows.length ? (
-        <TableFrame>
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">{customer ? "Invoice" : "Purchase"}</th>
-              <th scope="col">{customer ? "Customer" : "Supplier"}</th>
-              <th scope="col" className="text-right">
-                Total
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} className="relative">
-                <td className="whitespace-nowrap text-muted-foreground">
-                  {formatDay(r.day)}
-                </td>
-                <td>
-                  <Link
-                    href={`/admin/credit-notes/new?${customer ? "invoice" : "purchase"}=${r.id}`}
-                    className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
-                  >
-                    {r.number}
-                  </Link>
-                </td>
-                <td className="font-medium">{r.party}</td>
-                <td className="text-right whitespace-nowrap tabular-nums">
-                  {formatMoney(r.total, r.currency)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </TableFrame>
-      ) : (
-        <EmptyState
-          icon={FileMinus2}
-          title={q ? "Nothing matches" : "Nothing to credit yet"}
-          text={
-            q
-              ? "Try another search."
-              : customer
-                ? "Sent invoices show here."
-                : "Received purchases show here."
-          }
-        />
-      )}
+      <ListCard>
+        <ListToolbar>
+          <nav aria-label="Who the credit is for">
+            <ul className="flex gap-1">
+              {tab("/admin/credit-notes/new", "To a customer", customer)}
+              {tab(
+                "/admin/credit-notes/new?status=SUPPLIER",
+                "From a supplier",
+                !customer,
+              )}
+            </ul>
+          </nav>
+          <SearchBox
+            action="/admin/credit-notes/new"
+            q={q}
+            status={customer ? undefined : kind}
+            placeholder={
+              customer ? "Invoice or customer" : "Purchase or supplier"
+            }
+          />
+        </ListToolbar>
+        {rows.length ? (
+          <>
+            <ul className="border-t border-border/60 p-2">
+              {rows.map((r) => (
+                <PickRow
+                  key={r.id}
+                  href={`/admin/credit-notes/new?${customer ? "invoice" : "purchase"}=${r.id}`}
+                  name={r.party}
+                  note={`${r.number} · ${formatDay(r.day)}`}
+                  amount={formatMoney(r.total, r.currency)}
+                  step="Credit this"
+                />
+              ))}
+            </ul>
+            {rows.length === 20 ? (
+              <p className="border-t border-border/60 px-5 py-3 text-[13px] text-muted-foreground">
+                The latest 20. Search for an older one.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <EmptyState
+            title={q ? "Nothing matches" : "Nothing to credit yet"}
+            text={
+              q
+                ? "Try another search."
+                : customer
+                  ? "Sent invoices show here."
+                  : "Received purchases show here."
+            }
+          />
+        )}
+      </ListCard>
     </div>
   );
 }

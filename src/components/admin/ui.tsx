@@ -4,7 +4,6 @@
 import {
   ChevronLeft,
   ChevronRight,
-  FileText,
   Inbox,
   type LucideIcon,
   Printer,
@@ -16,11 +15,12 @@ import { adminSection } from "@/config/admin-nav";
 import { statusTone, toneClass } from "@/lib/admin/labels";
 import { DEFAULT_ORIGIN, missingOrigin } from "@/lib/quotations/text";
 import { cn } from "@/lib/utils";
-import { btn, card, cardHeader, input } from "./styles";
+import { PdfIcon } from "./pdf-icon";
+import { btn, card, cardHeader, heroCard, input } from "./styles";
 
 /**
- * Page title with the section's icon (from the menu) and, on list pages, the menu group
- * as an eyebrow. `section` is the page's URL; detail pages can rely on `back` instead.
+ * Page title, description and actions. The top bar already names the section, so a page
+ * titled the same keeps its title for screen readers only.
  */
 export function PageHeader({
   title,
@@ -35,13 +35,13 @@ export function PageHeader({
   back?: { href: string; label: string };
   actions?: ReactNode;
   section?: string;
-  /** Replaces the section icon, e.g. a product photo. */
+  /** Next to the title, e.g. a product photo. */
   media?: ReactNode;
 }) {
   const sec = adminSection(section ?? back?.href ?? "");
-  const Icon = sec?.icon;
+  const named = !back && title === sec?.label;
   return (
-    <div className="mb-6">
+    <div className="mb-5">
       {back ? (
         <Link
           href={back.href}
@@ -56,27 +56,24 @@ export function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
-          {media ? (
-            media
-          ) : Icon ? (
-            <span
-              aria-hidden="true"
-              className="grid size-11 shrink-0 place-items-center rounded-xl bg-linear-to-br from-primary/12 to-primary/4 text-primary ring-1 ring-primary/15 ring-inset"
-            >
-              <Icon className="size-5" />
-            </span>
-          ) : null}
+          {media}
           <div className="min-w-0">
-            {sec?.group && !back ? (
-              <p className="text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
-                {sec.group}
-              </p>
-            ) : null}
-            <h1 className="font-heading text-2xl leading-tight font-semibold tracking-tight">
+            <h1
+              className={
+                named
+                  ? "sr-only"
+                  : "font-heading text-2xl leading-tight font-semibold tracking-tight"
+              }
+            >
               {title}
             </h1>
             {description ? (
-              <div className="mt-0.5 text-sm text-muted-foreground">
+              <div
+                className={cn(
+                  "max-w-3xl text-sm text-muted-foreground",
+                  !named && "mt-0.5",
+                )}
+              >
                 {description}
               </div>
             ) : null}
@@ -91,7 +88,7 @@ export function PageHeader({
 }
 
 const badge =
-  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset";
+  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap";
 const dot = (
   <span
     aria-hidden="true"
@@ -149,15 +146,13 @@ export function Panel({
       className={cn(card, "overflow-hidden scroll-mt-24", className)}
     >
       {title ? (
-        <div className={cn(cardHeader, "rounded-t-2xl")}>
+        <div className={cardHeader}>
           <div className="flex min-w-0 items-center gap-2.5">
             {Icon ? (
-              <span
+              <Icon
                 aria-hidden="true"
-                className="grid size-7 shrink-0 place-items-center rounded-lg bg-background text-muted-foreground ring-1 ring-border"
-              >
-                <Icon className="size-4" />
-              </span>
+                className="size-4 shrink-0 text-muted-foreground"
+              />
             ) : null}
             <div className="min-w-0">
               <h2 className="font-heading text-base font-semibold">{title}</h2>
@@ -205,7 +200,90 @@ export const hrefWith = (base: string, query: Query) => {
   return qs ? `${base}?${qs}` : base;
 };
 
-/** Status filter as a segmented control, keeping the search term. */
+/**
+ * A list page's one card: a ListToolbar, then the table (or empty state) and the page
+ * numbers, which drop their own frames inside it.
+ */
+export const ListCard = ({ children }: { children: ReactNode }) => (
+  <section className={cn(card, "list-card overflow-hidden")}>
+    {children}
+  </section>
+);
+
+/** Top of a ListCard: tabs on the left, search on the right, on two lines when tight. */
+export const ListToolbar = ({ children }: { children: ReactNode }) => (
+  <div className="flex flex-wrap items-center justify-between gap-3 p-3">
+    {children}
+  </div>
+);
+
+type StatItem = {
+  label: ReactNode;
+  value: ReactNode;
+  note?: ReactNode;
+  tone?: "bad" | "warn";
+  href?: string;
+};
+
+/** One figure on a card; `lead` makes it the page's dark main card. */
+export function Stat({
+  label,
+  value,
+  note,
+  tone,
+  href,
+  lead,
+  className,
+}: StatItem & { lead?: boolean; className?: string }) {
+  return (
+    <div
+      className={cn(
+        lead ? heroCard : card,
+        "relative min-w-0 px-4 py-4 sm:px-5",
+        className,
+      )}
+    >
+      <p
+        className={cn(
+          "text-[13px] font-medium sm:text-sm",
+          lead ? "text-foreground/80" : "text-muted-foreground",
+        )}
+      >
+        {href ? (
+          <Link
+            href={href}
+            className="outline-none after:absolute after:inset-0 after:rounded-[1.125rem] hover:underline focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+          >
+            {label}
+          </Link>
+        ) : (
+          label
+        )}
+      </p>
+      <p
+        className={cn(
+          "mt-1.5 font-heading text-lg leading-7 font-semibold tracking-tight tabular-nums sm:text-[1.375rem] sm:leading-8",
+          tone === "bad" && "text-destructive",
+          tone === "warn" && (lead ? "text-amber-300" : "text-amber-700"),
+        )}
+      >
+        {value}
+      </p>
+      {note ? (
+        <p
+          className={cn(
+            "mt-0.5 text-[13px]",
+            lead ? "text-foreground/75" : "text-muted-foreground",
+          )}
+        >
+          {note}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Status filter tabs, keeping the search term. */
 export function StatusTabs<S extends string>({
   base,
   statuses,
@@ -215,6 +293,8 @@ export function StatusTabs<S extends string>({
   q,
   allCount,
   keep,
+  param = "status",
+  label = "Filter by status",
 }: {
   base: string;
   statuses: readonly S[];
@@ -226,6 +306,9 @@ export function StatusTabs<S extends string>({
   allCount?: number;
   /** Other filters to keep when switching tabs. */
   keep?: Query;
+  /** The name in the URL. */
+  param?: string;
+  label?: string;
 }) {
   const all =
     allCount ??
@@ -243,30 +326,28 @@ export function StatusTabs<S extends string>({
   ];
   return (
     <nav
-      aria-label="Filter by status"
-      className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+      aria-label={label}
+      className="max-w-full overflow-x-auto [scrollbar-width:none]"
     >
-      <ul className="flex w-max gap-1 rounded-xl border bg-background p-1 shadow-xs">
+      <ul className="flex w-max gap-1">
         {tabs.map((t) => {
           const active = t.key === current;
           return (
             <li key={t.label}>
               <Link
-                href={hrefWith(base, { ...keep, status: t.key, q })}
+                href={hrefWith(base, { ...keep, [param]: t.key, q })}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                  "flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset",
                   active &&
-                    "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
+                    "bg-primary/[0.09] text-primary hover:bg-primary/[0.09] hover:text-primary",
                 )}
               >
                 {t.label}
                 <span
                   className={cn(
                     "text-xs tabular-nums",
-                    active
-                      ? "text-primary-foreground/80"
-                      : "text-muted-foreground/70",
+                    active ? "text-primary/80" : "text-muted-foreground/80",
                   )}
                 >
                   {t.count.toLocaleString("en-US")}
@@ -296,7 +377,7 @@ export function SearchBox({
   keep?: Query;
 }) {
   return (
-    <search className="w-full sm:max-w-xs">
+    <search className="w-full sm:w-auto sm:max-w-sm sm:grow sm:basis-72">
       <form action={action} className="relative">
         {status ? <input type="hidden" name="status" value={status} /> : null}
         {Object.entries(keep ?? {}).map(([k, v]) =>
@@ -312,7 +393,10 @@ export function SearchBox({
           defaultValue={q}
           placeholder={placeholder}
           aria-label={placeholder}
-          className={cn(input, "pl-9")}
+          className={cn(
+            input,
+            "border-transparent bg-[#f7f5f5] pl-9 shadow-none hover:bg-[#f1eded] focus-visible:bg-background",
+          )}
         />
       </form>
     </search>
@@ -352,12 +436,12 @@ export function Pagination({
     hrefWith(base, { ...query, page: p > 1 ? String(p) : undefined });
   const square =
     "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-medium transition-colors";
-  const idle = "border bg-background shadow-xs hover:bg-muted/60";
+  const idle = "hover:bg-muted";
   const off = "aria-disabled:pointer-events-none aria-disabled:opacity-40";
   return (
     <nav
       aria-label="Pages"
-      className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"
+      className="mt-4 flex flex-wrap items-center justify-between gap-3 border-border/60 text-sm text-muted-foreground in-[.list-card]:mt-0 in-[.list-card]:border-t in-[.list-card]:px-5 in-[.list-card]:py-3"
     >
       <span>
         Page <span className="font-medium text-foreground">{page}</span> of{" "}
@@ -392,7 +476,7 @@ export function Pagination({
                 square,
                 "max-sm:hidden",
                 p === page
-                  ? "bg-primary text-primary-foreground shadow-sm"
+                  ? "bg-primary/[0.09] text-primary"
                   : cn(idle, "text-foreground"),
                 (p === page || p === 1 || p === pages) && "max-sm:inline-flex",
               )}
@@ -426,13 +510,12 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed bg-background/60 px-6 py-14 text-center">
-      <span
+    <div className="flex flex-col items-center rounded-[1.125rem] border border-dashed bg-background/60 px-6 py-14 text-center in-[.list-card]:rounded-none in-[.list-card]:border-0 in-[.list-card]:border-t in-[.list-card]:border-solid in-[.list-card]:border-border/60">
+      <Icon
         aria-hidden="true"
-        className="mb-4 grid size-14 place-items-center rounded-2xl bg-linear-to-br from-muted to-muted/40 text-muted-foreground ring-1 ring-border ring-inset"
-      >
-        <Icon className="size-6" />
-      </span>
+        className="mb-3 size-8 text-muted-foreground/70"
+        strokeWidth={1.5}
+      />
       <p className="font-heading font-semibold">{title}</p>
       {text ? (
         <p className="mt-1 max-w-sm text-sm text-muted-foreground">{text}</p>
@@ -445,8 +528,13 @@ export function EmptyState({
 /** Table wrapper that scrolls sideways on small screens. */
 export function TableFrame({ children }: { children: ReactNode }) {
   return (
-    <div className={cn(card, "overflow-x-auto")}>
-      <table className="w-full min-w-[44rem] text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_tbody_tr]:border-b [&_tbody_tr]:transition-colors [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-primary/[0.025] [&_th]:px-4 [&_th]:py-3 [&_th]:text-[11px] [&_th]:font-semibold [&_th]:tracking-wider [&_th]:text-muted-foreground [&_th]:uppercase [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_thead]:border-b [&_thead]:bg-muted/40">
+    <div
+      className={cn(
+        card,
+        "overflow-x-auto border-border/60 in-[.list-card]:rounded-none in-[.list-card]:border-t in-[.list-card]:shadow-none",
+      )}
+    >
+      <table className="w-full min-w-[44rem] max-sm:min-w-[54rem] text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_td:first-child]:pl-5 [&_td:last-child]:pr-5 [&_tbody_tr]:border-b [&_tbody_tr]:border-border/60 [&_tbody_tr]:transition-colors [&_tbody_tr:last-child]:border-0 [&_tbody_tr:hover]:bg-[#faf8f8] [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-[13px] [&_th]:font-medium [&_th]:text-muted-foreground [&_th:first-child]:pl-5 [&_th:last-child]:pr-5 [&_thead]:border-b [&_thead]:border-border/60">
         {children}
       </table>
     </div>
@@ -490,29 +578,41 @@ export function OriginWarning({
   );
 }
 
-/** The two versions every document prints in. `href` is the document's PDF route. */
-export function PdfButtons({ href }: { href: string }) {
+/**
+ * The two versions every document has: a PDF with the letterhead, to send, and one without
+ * it, to print on the pre-printed pad. `href` is the document's PDF route.
+ */
+export function PdfButtons({
+  href,
+  what,
+  className = btn,
+}: {
+  href: string;
+  /** The paper's name: "Invoice" gives Invoice PDF and PRINT Invoice. */
+  what: string;
+  className?: string;
+}) {
   return (
     <>
       <a
         href={href}
         target="_blank"
         rel="noopener"
-        className={btn}
+        className={className}
         title="With your letterhead, for sending or printing on plain paper"
       >
-        <FileText className="size-4" aria-hidden="true" />
-        PDF with pad
+        <PdfIcon className="size-[18px]" />
+        {what} PDF
       </a>
       <a
         href={`${href}?style=pad`}
         target="_blank"
         rel="noopener"
-        className={btn}
+        className={className}
         title="No letterhead, for printing on your pre-printed pad"
       >
         <Printer className="size-4" aria-hidden="true" />
-        PDF without pad
+        PRINT {what}
       </a>
     </>
   );

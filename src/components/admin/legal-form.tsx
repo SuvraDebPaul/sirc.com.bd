@@ -47,7 +47,7 @@ export function LegalForm({ doc }: { doc: LegalForEdit }) {
       className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]"
     >
       <input type="hidden" name="slug" value={doc.slug} />
-      <div className="min-w-0 space-y-5 rounded-2xl border bg-background p-5 shadow-xs sm:p-6">
+      <div className="min-w-0 space-y-5 admin-card p-5 sm:p-6">
         <Field id={id("title")} label="Title" error={errors.title}>
           <input
             id={id("title")}
@@ -100,7 +100,7 @@ export function LegalForm({ doc }: { doc: LegalForEdit }) {
       </div>
 
       <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-        <section className="space-y-3 rounded-2xl border bg-background p-5 shadow-xs">
+        <section className="space-y-3 admin-card p-5">
           <h2 className="-mx-5 -mt-5 mb-4 rounded-t-2xl border-b bg-muted/20 px-5 py-3 text-sm font-semibold">
             Save
           </h2>

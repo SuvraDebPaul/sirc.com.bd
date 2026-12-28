@@ -7,13 +7,14 @@ import { SupplierForm } from "@/components/admin/supplier-form";
 import { PageHeader } from "@/components/admin/ui";
 import { requireStaff } from "@/lib/auth/session";
 import { blankSupplier } from "@/lib/purchases/form";
+import { getPaymentTerms } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Add supplier" };
 
 export default function NewSupplierPage() {
   // The session is read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewSupplierView />
     </Suspense>
   );
@@ -21,14 +22,15 @@ export default function NewSupplierPage() {
 
 async function NewSupplierView() {
   await requireStaff();
+  const terms = await getPaymentTerms();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={{ href: "/admin/suppliers", label: "Suppliers" }}
         title="Add supplier"
         description="Only the name is needed. The rest can be filled in later."
       />
-      <SupplierForm initial={blankSupplier} />
+      <SupplierForm initial={blankSupplier} terms={terms} />
     </div>
   );
 }

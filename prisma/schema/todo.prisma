@@ -10,12 +10,13 @@ enum TodoKind {
   INVOICE
   BILL
   STOCK
+  REPAIR
 }
 
 model Reminder {
   id        String   @id @default(uuid(7))
   kind      TodoKind
-  /// The lead, order, quotation, invoice, purchase or product.
+  /// The lead, order, quotation, invoice, purchase, product or repair job.
   subjectId String
   /// Hidden from the list until this day (Bangladesh date), then shown again.
   remindAt  DateTime @db.Date

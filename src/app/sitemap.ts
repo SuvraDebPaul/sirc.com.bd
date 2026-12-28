@@ -35,6 +35,32 @@ const STATIC: [path: string, priority: number][] = [
   ["/terms", 0.1],
 ];
 
+/** Kept apart, so saving an article doesn't read every product again. */
+async function getProductPages() {
+  "use cache: remote";
+  cacheLife("max");
+  cacheTag("catalog");
+
+  return prisma.product.findMany({
+    where: { status: "ACTIVE" },
+    select: {
+      slug: true,
+      updatedAt: true,
+      brand: { select: { slug: true } },
+      category: {
+        select: { slug: true, parent: { select: { slug: true } } },
+      },
+      // The main photo, so product images can show in image search
+      images: {
+        orderBy: { sortOrder: "asc" },
+        take: 1,
+        select: { url: true },
+      },
+    },
+    orderBy: { slug: "asc" },
+  });
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   "use cache";
   cacheLife("max");
@@ -61,24 +87,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ] = await Promise.all([
     getCategoryTree(),
     getBrands(),
-    prisma.product.findMany({
-      where: { status: "ACTIVE" },
-      select: {
-        slug: true,
-        updatedAt: true,
-        brand: { select: { slug: true } },
-        category: {
-          select: { slug: true, parent: { select: { slug: true } } },
-        },
-        // The main photo, so product images can show in image search
-        images: {
-          orderBy: { sortOrder: "asc" },
-          take: 1,
-          select: { url: true },
-        },
-      },
-      orderBy: { slug: "asc" },
-    }),
+    getProductPages(),
     getPublishedPosts(),
     prisma.solution.findMany({
       where: { status: "PUBLISHED" },

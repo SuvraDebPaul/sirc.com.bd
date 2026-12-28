@@ -3,7 +3,7 @@
 // files on purpose: anything exported there can be called from the browser.
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import type { ActivitySubject } from "../../../generated/prisma/client";
+import type { ActivitySubject, Prisma } from "../../../generated/prisma/client";
 
 export function logActivity(
   subjectType: ActivitySubject,
@@ -17,3 +17,7 @@ export function logActivity(
     data: { subjectType, subjectId, staffId, action, detail },
   });
 }
+
+/** Several entries in one go. */
+export const logActivities = (rows: Prisma.ActivityCreateManyInput[]) =>
+  prisma.activity.createMany({ data: rows });

@@ -3,6 +3,7 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { webUrl } from "./data";
 import type { SpecRow } from "./types";
 
 export type HeroModel = {
@@ -130,7 +131,7 @@ const UNIT =
   /^(k?V|mV|m?A|kA|k?W|[kMG]?Hz|mm|cm|m|M|kg|g|Function|Digit|Digits|Channel|Channels|Count|Phase)$/i;
 
 export async function getHeroSlides(): Promise<HeroSlide[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("catalog", "hero");
 
@@ -189,7 +190,7 @@ export async function getHeroSlides(): Promise<HeroSlide[]> {
       label: modelLabel(p),
       name: p.name,
       brand: p.brand?.name ?? null,
-      image: p.images[0]?.url ?? null,
+      image: p.images[0] ? webUrl(p.images[0].url) : null,
     })),
     total: Math.max(totals[i], r.products.length),
   }));

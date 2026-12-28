@@ -48,3 +48,6 @@ next-env.d.ts
 agents.md
 docs
 .vercel
+
+# copies of the database (pnpm backup:save)
+/backups

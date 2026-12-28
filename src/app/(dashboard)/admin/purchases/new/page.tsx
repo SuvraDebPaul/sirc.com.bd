@@ -21,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewPurchasePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewPurchaseView {...props} />
     </Suspense>
   );
@@ -31,20 +31,23 @@ async function NewPurchaseView({ searchParams }: Props) {
   const sp = await searchParams;
   const supplier = one(sp.supplier);
   const order = one(sp.order);
+  const product = one(sp.product);
   const [initial, signers] = await Promise.all([
-    newPurchaseValues({ supplier, order }),
+    newPurchaseValues({ supplier, order, product }),
     quotationSigners(),
   ]);
   const deal = initial.lines.find((l) => l.forDeal)?.forDeal;
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         back={
           order
             ? { href: `/admin/orders/${order}`, label: "Sales order" }
             : supplier
               ? { href: `/admin/suppliers/${supplier}`, label: "Supplier" }
-              : { href: "/admin/purchases", label: "Purchases" }
+              : product
+                ? { href: `/admin/stock/${product}`, label: "Stock" }
+                : { href: "/admin/purchases", label: "Purchases" }
         }
         title="New purchase"
         description={

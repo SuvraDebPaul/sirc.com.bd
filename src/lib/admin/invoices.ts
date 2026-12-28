@@ -3,10 +3,11 @@
 // starting values (blank, from a quotation, an order or a customer). Every function checks
 // the session itself.
 import "server-only";
+import { io } from "next/cache";
 import { formatPhone } from "@/lib/admin/format";
 import { requireStaff } from "@/lib/auth/session";
 import { normalisePhone } from "@/lib/forms/fields";
-import { dueDateFor } from "@/lib/invoices/terms";
+import { dueDateFor, invoiceDue } from "@/lib/invoices/terms";
 import { prisma } from "@/lib/prisma";
 import {
   contactLabel,
@@ -23,7 +24,7 @@ import {
 import { getSalesSettings } from "@/lib/settings";
 import type { Prisma } from "../../../generated/prisma/client";
 import type { InvoiceStatus } from "../../../generated/prisma/enums";
-import { type InvoiceState, invoiceStatuses } from "./labels";
+import { type InvoiceState, invoiceDues, invoiceStatuses } from "./labels";
 import { PAGE_SIZE } from "./queries";
 import { choicesFrom, emptyLine } from "./quotations";
 
@@ -35,8 +36,59 @@ const openWhere = {
   status: { in: ["SENT", "PARTIALLY_PAID"] },
 } satisfies Prisma.InvoiceWhereInput;
 
+/** The figures above the invoices list. What they add up to is for admins only. */
+export async function getInvoiceFigures() {
+  const staff = await requireStaff();
+  await io();
+  const today = dhakaToday();
+  const in30 = addDays(today, 30);
+  const [rows, thisMonth] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { status: { in: ["DRAFT", "SENT", "PARTIALLY_PAID"] } },
+      orderBy: { dueDate: "asc" },
+      select: {
+        status: true,
+        dueDate: true,
+        total: true,
+        credited: true,
+        amountPaid: true,
+      },
+    }),
+    prisma.invoice.count({
+      where: { invoiceDate: { gte: day(`${today.slice(0, 7)}-01`) } },
+    }),
+  ]);
+  const figure = (list: typeof rows) => ({
+    count: list.length,
+    /** Still owed; null for staff. */
+    taka:
+      staff.role === "ADMIN"
+        ? list.reduce((n, i) => n + invoiceDue(i), 0)
+        : null,
+  });
+  const open = rows.filter((i) => i.status !== "DRAFT");
+  const overdue = open.filter((i) => dayOf(i.dueDate) < today);
+  const due30 = open.filter(
+    (i) => dayOf(i.dueDate) >= today && dayOf(i.dueDate) <= in30,
+  );
+  return {
+    staff,
+    open: figure(open),
+    overdue: figure(overdue),
+    /** The day the longest overdue one was due. */
+    oldest: overdue.length ? dayOf(overdue[0].dueDate) : null,
+    due30: figure(due30),
+    dueToday: due30.filter((i) => dayOf(i.dueDate) === today).length,
+    later: open.length - overdue.length - due30.length,
+    draft: figure(rows.filter((i) => i.status === "DRAFT")),
+    thisMonth,
+  };
+}
+
 export async function listInvoices(params: {
   status?: string;
+  /** Unpaid ones falling due within this many days. */
+  due?: string;
   q?: string;
   page?: string;
   customer?: string;
@@ -58,8 +110,22 @@ export async function listInvoices(params: {
       : status
         ? { status: status as InvoiceStatus }
         : {};
+  const due = invoiceDues.find((d) => d === params.due);
   const where: Prisma.InvoiceWhereInput = {
     ...statusWhere,
+    ...(due
+      ? {
+          AND: [
+            {
+              ...openWhere,
+              dueDate: {
+                gte: today,
+                lte: day(addDays(dhakaToday(), Number(due))),
+              },
+            },
+          ],
+        }
+      : {}),
     ...(params.customer && UUID.test(params.customer)
       ? { customerId: params.customer }
       : {}),
@@ -86,40 +152,46 @@ export async function listInvoices(params: {
       : {}),
   };
 
-  const in30 = day(addDays(dhakaToday(), 30));
-  const [rows, total, counts, overdueCount, open, dueToday, due30, overdue] =
-    await Promise.all([
-      prisma.invoice.findMany({
-        where,
-        orderBy: [{ invoiceDate: "desc" }, { number: "desc" }],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-        select: {
-          id: true,
-          number: true,
-          status: true,
-          invoiceDate: true,
-          dueDate: true,
-          orderNumber: true,
-          name: true,
-          company: true,
-          phone: true,
-          total: true,
-          credited: true,
-          amountPaid: true,
+  const [rows, total, counts, overdueCount] = await Promise.all([
+    prisma.invoice.findMany({
+      where,
+      orderBy: [{ invoiceDate: "desc" }, { number: "desc" }],
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      select: {
+        id: true,
+        number: true,
+        status: true,
+        invoiceDate: true,
+        dueDate: true,
+        orderNumber: true,
+        name: true,
+        company: true,
+        phone: true,
+        total: true,
+        credited: true,
+        amountPaid: true,
+        items: {
+          orderBy: { position: "asc" },
+          take: 2,
+          select: { name: true, quantity: true },
         },
-      }),
-      prisma.invoice.count({ where }),
-      prisma.invoice.groupBy({ by: ["status"], _count: true }),
-      prisma.invoice.count({ where: { ...openWhere, dueDate: { lt: today } } }),
-      sumOpen({}),
-      sumOpen({ dueDate: today }),
-      sumOpen({ dueDate: { gt: today, lte: in30 } }),
-      sumOpen({ dueDate: { lt: today } }),
-    ]);
+        _count: { select: { items: true } },
+      },
+    }),
+    prisma.invoice.count({ where }),
+    prisma.invoice.groupBy({ by: ["status"], _count: true }),
+    prisma.invoice.count({ where: { ...openWhere, dueDate: { lt: today } } }),
+  ]);
+  const saved = await prisma.reminder.findMany({
+    where: { kind: "INVOICE", subjectId: { in: rows.map((r) => r.id) } },
+    select: { subjectId: true, remindAt: true, note: true },
+  });
+  const reminders = new Map(saved.map((r) => [r.subjectId, r]));
 
   return {
-    rows,
+    due,
+    rows: rows.map((r) => ({ ...r, reminder: reminders.get(r.id) ?? null })),
     total,
     page,
     pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
@@ -128,19 +200,7 @@ export async function listInvoices(params: {
       ...Object.fromEntries(counts.map((c) => [c.status, c._count])),
       OVERDUE: overdueCount,
     } as Partial<Record<InvoiceState, number>>,
-    summary: { open, dueToday, due30, overdue },
   };
-}
-
-/** Balance still owed on sent, unpaid invoices matching `where`. */
-async function sumOpen(where: Prisma.InvoiceWhereInput) {
-  const r = await prisma.invoice.aggregate({
-    where: { ...openWhere, ...where },
-    _sum: { total: true, credited: true, amountPaid: true },
-  });
-  return (
-    (r._sum.total ?? 0) - (r._sum.credited ?? 0) - (r._sum.amountPaid ?? 0)
-  );
 }
 
 /* ------------------------------------------------------------- the editor */
@@ -307,8 +367,8 @@ export async function newInvoiceValues(from: {
         adjustmentLabel: q.adjustmentLabel ?? "",
         vatPercent: q.vatPercent,
         aitPercent: q.aitPercent,
-        // The quotation's terms carry over (Zoho does the same)
-        terms: q.terms || base.terms,
+        // The invoice's own terms; the quotation's only when Settings has none
+        terms: base.terms.trim() ? base.terms : (q.terms ?? ""),
         signedById: q.signedById ?? base.signedById,
         invoice: {
           ...(who?.invoice ?? baseInvoice),

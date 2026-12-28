@@ -6,9 +6,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import { PrintButton } from "@/components/admin/record-forms";
-import { Notice } from "@/components/admin/report-parts";
+import {
+  heroButton,
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/record-hero";
+import { money, Notice } from "@/components/admin/report-parts";
 import { successNotice } from "@/components/admin/styles";
-import { PageHeader, Pill } from "@/components/admin/ui";
+import { Pill } from "@/components/admin/ui";
 import { CancelVatForm } from "@/components/admin/vat-form";
 import { VatSheet } from "@/components/admin/vat-sheet";
 import { formatDateTime } from "@/lib/admin/format";
@@ -29,7 +34,7 @@ const printed = (d: Date) => issuedDay(d).split("-").reverse().join("/");
 export default function VatFormPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton record />}>
       <VatFormView {...props} />
     </Suspense>
   );
@@ -53,30 +58,49 @@ async function VatFormView({ params, searchParams }: Props) {
         }
       : { href: "/admin/vat", label: "VAT" };
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[88rem]">
       <div className="print:hidden">
         {sp.saved ? <p className={successNotice}>Form issued.</p> : null}
-        <PageHeader
+        <RecordHero
           back={back}
-          section="/admin/vat"
-          title={
-            <span className="flex flex-wrap items-center gap-3">
-              Mushak {sale ? "6.3" : "6.7"}
-              <span className="font-mono">{f.number}</span>
-              {f.cancelledAt ? <Pill tone="red">Cancelled</Pill> : null}
-            </span>
+          title={`Mushak ${sale ? "6.3" : "6.7"}, ${f.number}`}
+          badge={
+            f.cancelledAt ? (
+              <Pill tone="red">Cancelled</Pill>
+            ) : (
+              <Pill tone="green">Issued</Pill>
+            )
           }
-          description={`${f.buyerName} · issued ${formatDateTime(f.issuedAt)}${f.createdBy ? ` by ${f.createdBy.name}` : ""}`}
+          description={[
+            f.buyerName,
+            f.buyerBin ? `BIN ${f.buyerBin}` : "No BIN",
+            f.createdBy && `issued by ${f.createdBy.name}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           actions={
             <>
-              <PrintButton />
               {staff.role === "ADMIN" && !f.cancelledAt ? (
-                <CancelVatForm id={f.id} number={f.number} />
+                <CancelVatForm
+                  id={f.id}
+                  number={f.number}
+                  className={heroButton}
+                />
               ) : null}
+              <PrintButton className={heroPrimary} />
             </>
           }
+          facts={[
+            { label: "Issued", value: formatDateTime(f.issuedAt) },
+            {
+              label: sale ? "Value without VAT" : "Value taken off",
+              value: money(f.value),
+            },
+            { label: "VAT", value: money(f.vatAmount) },
+            { label: "With VAT", value: money(f.value + f.vatAmount) },
+          ]}
         />
-        <div className="mb-4 space-y-3 text-sm text-muted-foreground">
+        <div className="mb-4 space-y-3 px-1 text-sm text-muted-foreground">
           {f.cancelReason ? (
             <Notice>Cancelled: {f.cancelReason}</Notice>
           ) : (

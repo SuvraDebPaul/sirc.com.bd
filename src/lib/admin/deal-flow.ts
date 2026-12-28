@@ -6,6 +6,7 @@
 // what to do next. Website orders (no lead or quotation) only have the last four steps.
 import "server-only";
 import { requireStaff } from "@/lib/auth/session";
+import { formatPrice } from "@/lib/catalog/format";
 import { invoiceDue } from "@/lib/invoices/terms";
 import { unusedOf } from "@/lib/payments/unused";
 import { prisma } from "@/lib/prisma";
@@ -70,7 +71,7 @@ export type FlowAction = { label: string; href: string; primary?: boolean };
 
 export type DealFlow = { steps: FlowStep[]; actions: FlowAction[] };
 
-const money = (n: number) => `৳${n.toLocaleString("en-US")}`;
+const money = formatPrice;
 
 export async function getDealFlow(
   anchor: FlowAnchor,
@@ -94,7 +95,7 @@ export async function getDealFlow(
       where: { id: anchor.delivery },
       select: { orderId: true },
     });
-    if (!d) return null;
+    if (!d?.orderId) return null;
     oIds.add(d.orderId);
   } else if ("order" in anchor) oIds.add(anchor.order);
   else if ("quotation" in anchor) qIds.add(anchor.quotation);
@@ -501,7 +502,7 @@ export async function getDealFlow(
   if (draft && !liveOrders.length && !quoteReady.length)
     actions.push({
       label: `Send ${draft.number}`,
-      href: `/admin/quotations/${draft.id}`,
+      href: `/admin/quotations/${draft.id}#send`,
       primary: true,
     });
   const convertible = [...quoteReady].reverse().find((q) => !q.orderId);
@@ -527,13 +528,13 @@ export async function getDealFlow(
   if (inTransit)
     actions.push({
       label: `Confirm ${inTransit.number} delivered`,
-      href: `/admin/deliveries/${inTransit.id}`,
+      href: `/admin/deliveries/${inTransit.id}#status`,
     });
   const draftChallan = deliveries.find((d) => d.status === "DRAFT");
   if (draftChallan)
     actions.push({
       label: `Dispatch ${draftChallan.number}`,
-      href: `/admin/deliveries/${draftChallan.id}`,
+      href: `/admin/deliveries/${draftChallan.id}#status`,
     });
   const toInvoice = invoiced < orderTotal ? liveOrders[0] : null;
   if (toInvoice)
@@ -563,7 +564,7 @@ export async function getDealFlow(
   if (draftInvoice)
     actions.push({
       label: `Send ${draftInvoice.number}`,
-      href: `/admin/invoices/${draftInvoice.id}`,
+      href: `/admin/invoices/${draftInvoice.id}#send`,
     });
 
   const fulfilment = [orderStep, deliveryStep, invoiceStep, paymentStep];

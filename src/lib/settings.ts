@@ -18,9 +18,16 @@ import {
   socialNetworks,
   telNumber,
 } from "@/config/site";
+import { defaultPaymentTerms, type PaymentTerm } from "@/lib/admin/labels";
 import { sanitizePairs } from "@/lib/content/pairs";
 import { prisma } from "@/lib/prisma";
 import { defaultExpenseCategories } from "@/lib/purchases/form";
+import { DEFAULT_RECEIPT_NOTE } from "@/lib/repairs/repairs";
+import {
+  DEFAULT_REPAIR_TERMS,
+  DEFAULT_WARRANTY_TERMS,
+  MAX_REPAIR_MONTHS,
+} from "@/lib/warranty/warranty";
 import type { SiteSettings as SettingsRow } from "../../generated/prisma/client";
 
 export type SiteSettings = {
@@ -110,6 +117,8 @@ export type SalesSettings = {
   invoiceNotes: string;
   /** Days to pay (-1 end of month, -2 end of next month) for customers without their own. */
   invoiceTermDays: number;
+  /** Payment terms to pick from. */
+  paymentTerms: PaymentTerm[];
   /** Payment modes offered when recording a payment. */
   paymentModes: string[];
   /** Categories offered when recording an expense. */
@@ -120,12 +129,40 @@ export type SalesSettings = {
   deliveryMethods: string[];
   /** Printed above the signatures on delivery challans. */
   deliveryNote: string;
+  /** Warranty certificates: months and terms for new ones, products and repairs. */
+  warrantyMonths: number;
+  warrantyTerms: string;
+  repairWarrantyMonths: number;
+  repairWarrantyTerms: string;
+  /** Printed above the signatures on repair receipts. */
+  repairReceiptNote: string;
   /** Blank margins (mm) on "pad" prints. */
   padTopMm: number;
   padBottomMm: number;
   /** Full-page letterhead artwork, or null for the built-in drawing. */
   letterheadUrl: string | null;
 };
+
+/** The saved payment terms, or the built-in ones. */
+export function paymentTermsFrom(saved: unknown): PaymentTerm[] {
+  const list = (Array.isArray(saved) ? saved : []).flatMap((t) =>
+    typeof t?.days === "number" && typeof t?.label === "string" && t.label
+      ? [{ days: t.days, label: t.label }]
+      : [],
+  );
+  return list.length ? list : defaultPaymentTerms;
+}
+
+/** Only the payment terms, for pages that show or pick one. */
+export const getPaymentTerms = async () =>
+  paymentTermsFrom(
+    (
+      await prisma.siteSettings.findUnique({
+        where: { id: 1 },
+        select: { paymentTermOptions: true },
+      })
+    )?.paymentTermOptions,
+  );
 
 const emailList = (text: string | undefined) =>
   (text ?? "")
@@ -161,6 +198,7 @@ export function salesFromRow(row: SettingsRow | null): SalesSettings {
     invoiceTerms: row?.invoiceTerms ?? "",
     invoiceNotes: row?.invoiceNotes ?? "",
     invoiceTermDays: row?.invoiceTermDays ?? 0,
+    paymentTerms: paymentTermsFrom(row?.paymentTermOptions),
     paymentModes: lines(row?.paymentModes).length
       ? lines(row?.paymentModes)
       : ["Cash", "Cheque", "Bank transfer", "bKash", "Nagad", "Card"],
@@ -172,6 +210,11 @@ export function salesFromRow(row: SettingsRow | null): SalesSettings {
       ? lines(row?.deliveryMethods)
       : ["Own vehicle", "Courier", "Transport agency", "Customer pickup"],
     deliveryNote: row?.deliveryNote ?? "",
+    warrantyMonths: row?.warrantyMonths ?? 12,
+    warrantyTerms: row?.warrantyTerms || DEFAULT_WARRANTY_TERMS,
+    repairWarrantyMonths: row?.repairWarrantyMonths ?? MAX_REPAIR_MONTHS,
+    repairWarrantyTerms: row?.repairWarrantyTerms || DEFAULT_REPAIR_TERMS,
+    repairReceiptNote: row?.repairReceiptNote || DEFAULT_RECEIPT_NOTE,
     padTopMm: row?.padTopMm ?? 45,
     padBottomMm: row?.padBottomMm ?? 25,
     letterheadUrl: row?.letterheadUrl ?? null,
@@ -196,7 +239,7 @@ export function socialFromRow(row: SettingsRow | null) {
 }
 
 export async function getSiteSettings(): Promise<SiteSettings> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("settings");
 

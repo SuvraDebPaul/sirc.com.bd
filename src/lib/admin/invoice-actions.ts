@@ -20,7 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { dhakaToday } from "@/lib/quotations/dates";
 import { renderDocumentPdf } from "@/lib/quotations/pdf";
 import type { AdminActionState } from "./actions";
-import { logActivity } from "./activity-log";
+import { logActivities, logActivity } from "./activity-log";
 import { paidStatus } from "./billing";
 import {
   activeSigner,
@@ -32,7 +32,9 @@ import {
   docTotals,
   parsePayload,
 } from "./document-input";
-import { nextDocumentNumber } from "./numbering";
+import { nextDocumentNumber, withNumber } from "./numbering";
+import type { Db } from "./stock-levels";
+import { hold, inTurn, refuse, refuseField } from "./turns";
 
 const idSchema = z.string().uuid();
 const newToken = () => randomBytes(18).toString("base64url");
@@ -90,57 +92,59 @@ export async function saveInvoice(
   };
 
   if (v.id) {
-    const current = await prisma.invoice.findUnique({
-      where: { id: v.id },
-      select: {
-        status: true,
-        amountPaid: true,
-        credited: true,
-        customerId: true,
-        vatForms: { where: { cancelledAt: null }, select: { id: true } },
-      },
+    const id = v.id;
+    const was = await prisma.invoice.findUnique({
+      where: { id },
+      select: { customerId: true },
     });
-    if (!current) return { error: "This invoice no longer exists." };
-    if (current.status === "PAID" || current.status === "VOID")
-      return {
-        error:
-          current.status === "VOID"
-            ? "Void invoices can't be changed. Make a copy instead."
-            : "Paid invoices can't be changed. Remove the payment first.",
-      };
-    if (current.vatForms.length)
-      return {
-        error:
-          "This invoice has a Mushak 6.3, so it can't be changed. Make a credit note, or ask an admin to cancel the Mushak 6.3 first.",
-      };
-    if (current.credited > 0)
-      return {
-        error:
-          "This invoice has a credit note, so it can't be changed. Make another credit note, or a new invoice.",
-      };
-    if (totals.total < current.amountPaid)
-      return {
-        error: "Please fix the highlighted fields.",
-        fieldErrors: {
-          lines: `${current.amountPaid.toLocaleString("en-US")} taka has already been paid: the total can't be less.`,
+    if (!was) return { error: "This invoice no longer exists." };
+    const current = await inTurn(async (tx) => {
+      for (const c of [...new Set([was.customerId, customerId])].sort())
+        await hold(tx, "customer", c);
+      const now = await tx.invoice.findUnique({
+        where: { id },
+        select: {
+          status: true,
+          amountPaid: true,
+          credited: true,
+          customerId: true,
+          vatForms: { where: { cancelledAt: null }, select: { id: true } },
         },
-      };
-    if (current.amountPaid > 0 && customerId !== current.customerId)
-      return {
-        error:
+      });
+      if (!now) return refuse("This invoice no longer exists.");
+      if (now.status === "VOID")
+        refuse("Void invoices can't be changed. Make a copy instead.");
+      if (now.vatForms.length)
+        refuse(
+          "This invoice has a Mushak 6.3, so it can't be changed. Make a credit note, or ask an admin to cancel the Mushak 6.3 first.",
+        );
+      if (now.credited > 0)
+        refuse(
+          "This invoice has a credit note, so it can't be changed. Make another credit note, or a new invoice.",
+        );
+      if (now.status === "PAID")
+        refuse("Paid invoices can't be changed. Remove the payment first.");
+      if (totals.total < now.amountPaid)
+        refuseField(
+          "lines",
+          `${now.amountPaid.toLocaleString("en-US")} taka has already been paid: the total can't be less.`,
+        );
+      if (now.amountPaid > 0 && customerId !== now.customerId)
+        refuse(
           "Payments from this customer are applied to the invoice, so it can't move to another customer.",
-      };
-    await prisma.$transaction([
-      prisma.invoiceItem.deleteMany({ where: { invoiceId: v.id } }),
-      prisma.invoice.update({
-        where: { id: v.id },
+        );
+      await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
+      await tx.invoice.update({
+        where: { id },
         data: {
           ...data,
-          status: paidStatus(current.status, totals.total, current.amountPaid),
+          status: paidStatus(now.status, totals.total, now.amountPaid),
           items: { create: items },
         },
-      }),
-    ]);
+      });
+      return now;
+    });
+    if ("refused" in current) return current.refused;
     await logActivity(
       "INVOICE",
       v.id,
@@ -158,24 +162,35 @@ export async function saveInvoice(
     v.quotationId
       ? prisma.quotation.findUnique({
           where: { id: v.quotationId },
-          select: { id: true, number: true, status: true },
+          select: { id: true, number: true, orderId: true },
         })
       : null,
     v.orderId
       ? prisma.order.findUnique({
           where: { id: v.orderId },
-          select: { id: true, number: true, customerId: true },
+          select: { id: true, number: true },
         })
       : null,
   ]);
-
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const created = await prisma.invoice.create({
+  const saleId = order?.id ?? quotation?.orderId;
+  const created = await withNumber("invoice", () =>
+    inTurn(async (tx) => {
+      if (saleId) {
+        await hold(tx, "order", saleId);
+        const sale = await tx.order.findUnique({
+          where: { id: saleId },
+          select: { number: true, status: true },
+        });
+        if (sale?.status === "CANCELLED")
+          refuse(
+            `Order ${sale.number} is cancelled. Reopen it before invoicing it.`,
+          );
+      }
+      const row = await tx.invoice.create({
         select: { id: true, number: true },
         data: {
           ...data,
-          number: await nextDocumentNumber("invoice"),
+          number: await nextDocumentNumber("invoice", tx),
           publicToken: newToken(),
           quotationId: quotation?.id ?? null,
           orderId: order?.id ?? null,
@@ -183,53 +198,54 @@ export async function saveInvoice(
           items: { create: items },
         },
       });
-      const from = quotation
-        ? ` from quotation ${quotation.number}`
-        : order
-          ? ` from order ${order.number}`
-          : "";
-      await logActivity(
-        "INVOICE",
-        created.id,
-        staff.id,
-        "created",
-        `Created${from}`,
-      );
-      await logActivity(
-        "CUSTOMER",
-        customerId,
-        staff.id,
-        "invoice",
-        `Invoice ${created.number} created${from}`,
-      );
-      if (quotation) {
-        if (quotation.status !== "INVOICED")
-          await prisma.quotation.update({
-            where: { id: quotation.id },
-            data: { status: "INVOICED" },
-          });
-        await logActivity(
-          "QUOTATION",
-          quotation.id,
-          staff.id,
-          "invoice",
-          `Invoice ${created.number} created`,
-        );
-      }
-      if (order)
-        await logActivity(
-          "ORDER",
-          order.id,
-          staff.id,
-          "invoice",
-          `Invoice ${created.number} created`,
-        );
-      redirect(`/admin/invoices/${created.id}?saved=1`);
-    } catch (e) {
-      if (!isUniqueClash(e)) throw e;
-    }
-  }
-  return { error: "Couldn't save the invoice. Please try again." };
+      if (quotation)
+        await tx.quotation.updateMany({
+          where: { id: quotation.id, status: { not: "INVOICED" } },
+          data: { status: "INVOICED" },
+        });
+      return row;
+    }),
+  );
+  if ("refused" in created) return created.refused;
+  const from = quotation
+    ? ` from quotation ${quotation.number}`
+    : order
+      ? ` from order ${order.number}`
+      : "";
+  const by = { staffId: staff.id };
+  await logActivities([
+    {
+      ...by,
+      subjectType: "INVOICE",
+      subjectId: created.id,
+      action: "created",
+      detail: `Created${from}`,
+    },
+    {
+      ...by,
+      subjectType: "CUSTOMER",
+      subjectId: customerId,
+      action: "invoice",
+      detail: `Invoice ${created.number} created${from}`,
+    },
+    ...[
+      { subjectType: "QUOTATION" as const, subjectId: quotation?.id },
+      { subjectType: "ORDER" as const, subjectId: order?.id },
+    ].flatMap(({ subjectType, subjectId }) =>
+      subjectId
+        ? [
+            {
+              ...by,
+              subjectType,
+              subjectId,
+              action: "invoice",
+              detail: `Invoice ${created.number} created`,
+            },
+          ]
+        : [],
+    ),
+  ]);
+  redirect(`/admin/invoices/${created.id}?saved=1`);
 }
 
 /* ------------------------------------------------------- sending it out */
@@ -312,37 +328,60 @@ export async function voidInvoice(id: string): Promise<AdminActionState> {
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const inv = await prisma.invoice.findUnique({
     where: { id },
-    select: {
-      status: true,
-      amountPaid: true,
-      credited: true,
-      vatForms: { where: { cancelledAt: null }, select: { id: true } },
-    },
+    select: { customerId: true },
   });
   if (!inv) return { error: "This invoice no longer exists." };
-  if (inv.status === "VOID") return { ok: true };
-  if (inv.vatForms.length)
-    return {
-      error:
+  const done = await inTurn(async (tx) => {
+    await hold(tx, "customer", inv.customerId);
+    const now = await tx.invoice.findUnique({
+      where: { id },
+      select: {
+        status: true,
+        amountPaid: true,
+        credited: true,
+        quotationId: true,
+        vatForms: { where: { cancelledAt: null }, select: { id: true } },
+      },
+    });
+    if (!now) return refuse("This invoice no longer exists.");
+    if (now.status === "VOID") return { changed: false };
+    if (now.vatForms.length)
+      refuse(
         "This invoice has a Mushak 6.3. Make a credit note, or ask an admin to cancel the Mushak 6.3 first.",
-    };
-  if (inv.credited > 0)
-    return {
-      error:
+      );
+    if (now.credited > 0)
+      refuse(
         "This invoice has a credit note, so it can't be voided. Credit the rest of it instead.",
-    };
-  if (inv.amountPaid > 0)
-    return {
-      error:
+      );
+    if (now.amountPaid > 0)
+      refuse(
         "Payments are applied to this invoice. Remove them from the payments first.",
-    };
-  await prisma.invoice.update({
-    where: { id },
-    data: { status: "VOID", voidedAt: new Date() },
+      );
+    await tx.invoice.update({
+      where: { id },
+      data: { status: "VOID", voidedAt: new Date() },
+    });
+    await freeQuotation(tx, now.quotationId);
+    return { changed: true };
   });
-  await logActivity("INVOICE", id, staff.id, "status", "Voided");
+  if ("refused" in done) return { error: done.refused.error };
+  if (done.changed)
+    await logActivity("INVOICE", id, staff.id, "status", "Voided");
   refresh();
   return { ok: true };
+}
+
+/** A quotation whose invoices are all void or gone is accepted again, not invoiced. */
+async function freeQuotation(tx: Db, quotationId: string | null) {
+  if (!quotationId) return;
+  const others = await tx.invoice.count({
+    where: { quotationId, status: { not: "VOID" } },
+  });
+  if (!others)
+    await tx.quotation.updateMany({
+      where: { id: quotationId, status: "INVOICED" },
+      data: { status: "ACCEPTED" },
+    });
 }
 
 /** Makes a fresh draft with the same customer and lines, dated today. */
@@ -410,37 +449,33 @@ export async function deleteInvoice(id: string): Promise<AdminActionState> {
   if (!idSchema.safeParse(id).success) return { error: "Invalid request." };
   const inv = await prisma.invoice.findUnique({
     where: { id },
-    select: {
-      quotationId: true,
-      _count: { select: { allocations: true, creditNotes: true } },
-      vatForms: { where: { cancelledAt: null }, select: { id: true } },
-    },
+    select: { customerId: true },
   });
   if (!inv) redirect("/admin/invoices");
-  if (inv.vatForms.length)
-    return { error: "This invoice has a Mushak 6.3. Cancel that first." };
-  if (inv._count.creditNotes)
-    return { error: "This invoice has a credit note. Delete that first." };
-  if (inv._count.allocations)
-    return {
-      error: "Payments are applied to this invoice. Remove them first.",
-    };
-  await prisma.$transaction([
-    prisma.activity.deleteMany({
-      where: { subjectType: "INVOICE", subjectId: id },
-    }),
-    prisma.invoice.delete({ where: { id } }),
-  ]);
-  // The quotation goes back to accepted if this was its only invoice
-  if (inv.quotationId) {
-    const others = await prisma.invoice.count({
-      where: { quotationId: inv.quotationId },
+  const done = await inTurn(async (tx) => {
+    await hold(tx, "customer", inv.customerId);
+    const now = await tx.invoice.findUnique({
+      where: { id },
+      select: {
+        quotationId: true,
+        _count: { select: { allocations: true, creditNotes: true } },
+        vatForms: { where: { cancelledAt: null }, select: { id: true } },
+      },
     });
-    if (!others)
-      await prisma.quotation.updateMany({
-        where: { id: inv.quotationId, status: "INVOICED" },
-        data: { status: "ACCEPTED" },
-      });
-  }
+    if (!now) return {};
+    if (now.vatForms.length)
+      refuse("This invoice has a Mushak 6.3. Cancel that first.");
+    if (now._count.creditNotes)
+      refuse("This invoice has a credit note. Delete that first.");
+    if (now._count.allocations)
+      refuse("Payments are applied to this invoice. Remove them first.");
+    await tx.activity.deleteMany({
+      where: { subjectType: "INVOICE", subjectId: id },
+    });
+    await tx.invoice.delete({ where: { id } });
+    await freeQuotation(tx, now.quotationId);
+    return {};
+  });
+  if ("refused" in done) return { error: done.refused.error };
   redirect("/admin/invoices?deleted=1");
 }

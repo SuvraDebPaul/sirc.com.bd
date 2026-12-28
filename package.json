@@ -12,6 +12,12 @@
     "format": "biome format --write",
     "typecheck": "next typegen && tsc --noEmit",
     "staff:create": "tsx prisma/create-staff.ts",
+    "demo:seed": "tsx --conditions=react-server prisma/seed-demo.ts",
+    "demo:clear": "tsx --conditions=react-server prisma/seed-demo.ts --clear",
+    "backup:save": "tsx --conditions=react-server prisma/backup.ts save",
+    "backup:list": "tsx --conditions=react-server prisma/backup.ts list",
+    "backup:fetch": "tsx --conditions=react-server prisma/backup.ts fetch",
+    "backup:restore": "tsx --conditions=react-server prisma/backup.ts restore",
     "images:setup": "tsx --conditions=react-server prisma/cloudinary-setup.ts",
     "images:copy": "tsx --conditions=react-server prisma/copy-product-photos.ts"
   },

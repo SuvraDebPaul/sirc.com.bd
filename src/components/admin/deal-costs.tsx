@@ -1,7 +1,7 @@
 // src/components/admin/deal-costs.tsx
 // On a sales order: what was bought and spent for it (all staff), and what the deal earns
 // (admins only; the figures aren't even loaded for anyone else). Server components.
-import { ShoppingCart, TrendingUp, Wallet } from "lucide-react";
+import { ShoppingCart, Wallet } from "lucide-react";
 import Link from "next/link";
 import { expensesForOrder } from "@/lib/admin/expenses";
 import { purchaseStatusName } from "@/lib/admin/labels";
@@ -11,6 +11,7 @@ import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatDay } from "@/lib/quotations/dates";
 import { cn } from "@/lib/utils";
+import { DocRow, DocRows } from "./doc-rows";
 import { btn } from "./styles";
 import { Panel, StatusBadge } from "./ui";
 
@@ -30,7 +31,6 @@ export async function DealCostsPanel({
     <Panel
       id="costs"
       title="Buying and expenses"
-      icon={ShoppingCart}
       className="print:hidden"
       description={
         left && !cancelled
@@ -39,55 +39,39 @@ export async function DealCostsPanel({
       }
     >
       {purchases.length || expenses.length ? (
-        <ul className="-mt-2 mb-4 divide-y">
-          {purchases.map((p) => (
-            <li
-              key={p.id}
-              className="relative flex items-center justify-between gap-3 py-2.5 text-sm"
-            >
-              <div className="min-w-0">
-                <Link
-                  href={`/admin/purchases/${p.id}`}
-                  className="font-mono text-[13px] font-semibold text-primary after:absolute after:inset-0 hover:underline"
-                >
-                  {p.number}
-                </Link>
-                <p className="truncate text-xs text-muted-foreground">
-                  {p.units} {p.units === 1 ? "unit" : "units"} from{" "}
-                  {p.supplier.name}
-                  {p.status === "ORDERED" && p.expectedDate
+        <div className="-mx-3 -mt-3 mb-3">
+          <DocRows>
+            {purchases.map((p) => (
+              <DocRow
+                key={p.id}
+                href={`/admin/purchases/${p.id}`}
+                title={p.number}
+                note={`${p.units} ${p.units === 1 ? "unit" : "units"} from ${p.supplier.name}${
+                  p.status === "ORDERED" && p.expectedDate
                     ? ` · expected ${formatDay(p.expectedDate)}`
-                    : ""}
-                </p>
-              </div>
-              <StatusBadge
-                status={p.status}
-                label={purchaseStatusName[p.status]}
-              />
-            </li>
-          ))}
-          {expenses.map((e) => (
-            <li
-              key={e.id}
-              className="relative flex items-center justify-between gap-3 py-2.5 text-sm"
-            >
-              <div className="min-w-0">
-                <Link
-                  href={`/admin/expenses/${e.id}`}
-                  className="font-medium after:absolute after:inset-0 hover:text-primary hover:underline"
-                >
-                  {e.category}
-                </Link>
-                <p className="truncate text-xs text-muted-foreground">
-                  {[formatDay(e.date), e.payee].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              <span className="shrink-0 font-medium tabular-nums">
-                {formatPrice(e.amount)}
-              </span>
-            </li>
-          ))}
-        </ul>
+                    : ""
+                }`}
+              >
+                <StatusBadge
+                  status={p.status}
+                  label={purchaseStatusName[p.status]}
+                />
+              </DocRow>
+            ))}
+            {expenses.map((e) => (
+              <DocRow
+                key={e.id}
+                href={`/admin/expenses/${e.id}`}
+                title={e.category}
+                note={[formatDay(e.date), e.payee].filter(Boolean).join(" · ")}
+              >
+                <span className="font-semibold tabular-nums">
+                  {formatPrice(e.amount)}
+                </span>
+              </DocRow>
+            ))}
+          </DocRows>
+        </div>
       ) : null}
       {cancelled ? null : (
         <div className="flex flex-wrap gap-2">
@@ -129,7 +113,6 @@ export async function DealProfitPanel({ orderId }: { orderId: string }) {
   return (
     <Panel
       title="Profit"
-      icon={TrendingUp}
       className="print:hidden"
       description="Only admins see this."
     >

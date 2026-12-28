@@ -21,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default function NewLeadPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
   return (
-    <Suspense fallback={<AdminPageSkeleton />}>
+    <Suspense fallback={<AdminPageSkeleton form />}>
       <NewLeadView {...props} />
     </Suspense>
   );
@@ -36,7 +36,7 @@ async function NewLeadView({ searchParams }: Props) {
   ]);
   if (!initial) notFound();
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[88rem]">
       <PageHeader
         section="/admin/leads"
         back={
@@ -45,7 +45,7 @@ async function NewLeadView({ searchParams }: Props) {
             : { href: "/admin/leads", label: "Leads" }
         }
         title="New lead"
-        description="An enquiry that came in by phone, WhatsApp, email, a visit or a referral. It follows the same path as website leads: quotation, sales order, delivery, invoice and payment."
+        description="An enquiry that came in by phone, WhatsApp, email, a visit or a referral."
       />
       <LeadForm initial={initial} options={options} />
     </div>

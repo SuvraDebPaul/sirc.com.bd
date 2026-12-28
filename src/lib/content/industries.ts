@@ -68,7 +68,7 @@ const toSummary = (
 
 /** Published industries in menu order. */
 export async function getPublishedIndustries(): Promise<IndustrySummary[]> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("industries", "posts");
 
@@ -84,7 +84,7 @@ export async function getPublishedIndustries(): Promise<IndustrySummary[]> {
 export async function getPublishedIndustry(
   slug: string,
 ): Promise<IndustryDetail | null> {
-  "use cache";
+  "use cache: remote";
   cacheLife("max");
   cacheTag("industries", `industry:${slug}`, "posts");
 

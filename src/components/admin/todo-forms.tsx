@@ -4,7 +4,15 @@
 "use client";
 
 import { AlarmClock, Loader2, Mail } from "lucide-react";
-import { startTransition, useActionState, useId, useState } from "react";
+import { Popover } from "radix-ui";
+import {
+  type ReactNode,
+  startTransition,
+  useActionState,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   clearReminder,
   emailTodoNow,
@@ -23,6 +31,14 @@ import { btn, input, primary } from "./styles";
 
 type Target = { kind: TodoGroupKey; id: string };
 
+const shortDay = (day: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  }).format(new Date(`${day}T00:00:00Z`));
+
 function LaterFields({
   kind,
   id,
@@ -39,7 +55,8 @@ function LaterFields({
   onCancel?: () => void;
 }) {
   const uid = useId();
-  const [day, setDay] = useState(date ?? laterChoices(today)[1].day);
+  const form = useRef<HTMLFormElement>(null);
+  const choices = laterChoices(today);
   const [state, action, pending] = useActionState<ReminderState, FormData>(
     async (prev, data) => {
       const next = await remindLater(prev, data);
@@ -48,44 +65,25 @@ function LaterFields({
     },
     {},
   );
+  /** With a quick choice's day, or the one in the date field. */
+  const send = (day?: string) => {
+    if (!form.current) return;
+    const data = new FormData(form.current);
+    if (day) data.set("date", day);
+    startTransition(() => action(data));
+  };
   const errors = state.fieldErrors ?? {};
   return (
-    <form action={action} className="space-y-3">
+    <form
+      ref={form}
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+      className="space-y-4"
+    >
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
-      <fieldset className="flex flex-wrap gap-1.5">
-        <legend className="sr-only">Quick choices</legend>
-        {laterChoices(today).map((c) => (
-          <button
-            key={c.label}
-            type="button"
-            aria-pressed={day === c.day}
-            onClick={() => setDay(c.day)}
-            className={cn(
-              "h-8 rounded-full border px-3 text-xs font-medium transition-colors",
-              day === c.day
-                ? "border-primary bg-primary/10 text-primary"
-                : "bg-background hover:bg-muted",
-            )}
-          >
-            {c.label}
-          </button>
-        ))}
-      </fieldset>
-      <Field id={`${uid}-date`} label="Remind me on" error={errors.date}>
-        <input
-          id={`${uid}-date`}
-          name="date"
-          type="date"
-          required
-          min={laterChoices(today)[0].day}
-          max={lastReminderDay(today)}
-          value={day}
-          onChange={(e) => setDay(e.target.value)}
-          aria-invalid={Boolean(errors.date)}
-          className={input}
-        />
-      </Field>
       <Field id={`${uid}-note`} label="Note" error={errors.note}>
         <input
           id={`${uid}-note`}
@@ -97,68 +95,118 @@ function LaterFields({
           className={input}
         />
       </Field>
+      <fieldset disabled={pending} className="grid grid-cols-2 gap-2">
+        <legend className="mb-1.5 text-sm font-medium">Bring it back</legend>
+        {choices.map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            onClick={() => send(c.day)}
+            className="rounded-xl border bg-background px-3 py-2 text-left outline-none transition-colors hover:border-primary/40 hover:bg-primary/[0.05] focus-visible:ring-4 focus-visible:ring-primary/15 disabled:opacity-60"
+          >
+            <span className="block text-sm font-medium">{c.label}</span>
+            <span className="block text-xs text-muted-foreground">
+              {shortDay(c.day)}
+            </span>
+          </button>
+        ))}
+      </fieldset>
+      <Field
+        id={`${uid}-date`}
+        label="Or on a day you pick"
+        error={errors.date}
+      >
+        <div className="flex gap-2">
+          <input
+            id={`${uid}-date`}
+            name="date"
+            type="date"
+            required
+            min={choices[0].day}
+            max={lastReminderDay(today)}
+            defaultValue={date}
+            aria-invalid={Boolean(errors.date)}
+            className={cn(input, "min-w-0")}
+          />
+          <button
+            type="submit"
+            disabled={pending}
+            className={cn(primary, "shrink-0 px-4")}
+          >
+            {pending ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : null}
+            Set
+          </button>
+        </div>
+      </Field>
       {state.error && !Object.keys(errors).length ? (
         <p role="alert" className="text-sm text-destructive">
           {state.error}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
-        {onCancel ? (
-          <button type="button" onClick={onCancel} className={btn}>
-            Cancel
-          </button>
-        ) : null}
-        <button type="submit" disabled={pending} className={cn(primary, "h-9")}>
-          {pending ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : null}
-          Set reminder
+      {onCancel ? (
+        <button type="button" onClick={onCancel} className={btn}>
+          Cancel
         </button>
-      </div>
+      ) : null}
     </form>
   );
 }
 
-/** On a to-do line: a button that opens the date and note underneath the line. */
+/** On a to-do line: a small window with the quick choices, a date and a note. */
 export function RemindLater({
   title,
   note,
   today,
+  className,
   ...target
-}: Target & { title: string; note: string | null; today: string }) {
+}: Target & {
+  title: string;
+  note: string | null;
+  today: string;
+  className: string;
+}) {
   const [open, setOpen] = useState(false);
   return (
-    <>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={btn}
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        className={className}
+        aria-label={`Later: ${title}`}
+        title="Remind me later"
       >
         <AlarmClock className="size-4" aria-hidden="true" />
-        Later
-        <span className="sr-only">: {title}</span>
-      </button>
-      {open ? (
-        <div className="basis-full rounded-xl border bg-muted/20 p-4 text-left sm:ml-auto sm:max-w-md">
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          aria-label={`Remind me later about ${title}`}
+          className="z-50 max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border bg-background p-4 shadow-xl outline-none data-open:animate-in data-open:fade-in-0 data-open:slide-in-from-top-1"
+        >
+          <p className="font-heading font-semibold">Remind me later</p>
+          <p className="mb-4 truncate text-[13px] text-muted-foreground">
+            {title}
+          </p>
           <LaterFields
             {...target}
             today={today}
             note={note}
             onDone={() => setOpen(false)}
-            onCancel={() => setOpen(false)}
           />
-        </div>
-      ) : null}
-    </>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
 export function ClearReminder({
   title,
   label,
+  className = btn,
   ...target
-}: Target & { title?: string; label: string }) {
+}: Target & { title?: string; label: ReactNode; className?: string }) {
   const [state, action, pending] = useActionState<ReminderState, FormData>(
     clearReminder,
     {},
@@ -167,7 +215,7 @@ export function ClearReminder({
     <form action={action}>
       <input type="hidden" name="kind" value={target.kind} />
       <input type="hidden" name="id" value={target.id} />
-      <button type="submit" disabled={pending} className={btn}>
+      <button type="submit" disabled={pending} className={className}>
         {pending ? (
           <Loader2 className="size-4 animate-spin" aria-hidden="true" />
         ) : null}
