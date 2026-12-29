@@ -3,16 +3,14 @@
 // back office (/admin/industries) and loaded by lib/content/industries.ts.
 // Middle column = products for that industry; chips below = related solution areas.
 // Shared by server and client code; keep it to plain data and functions.
-import { Factory, type LucideIcon } from "lucide-react";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
-import { iconByName } from "@/config/category-icons";
+import { categoryPicture } from "@/config/showcase";
+import type { CatalogMenuItem } from "@/lib/catalog/menu";
 import {
   type FeatureKind,
   fallbackFeatures,
   type MenuFeature,
-} from "@/config/menu-features";
-import { categoryPicture } from "@/config/showcase";
-import type { CatalogMenuItem } from "@/lib/catalog/menu";
+} from "./menu-features";
 import { solutionHref } from "./solutions-menu";
 import type { MegaLink, MegaMenuConfig } from "./types";
 
@@ -38,9 +36,6 @@ export type IndustrySummary = {
 
 export const industryHref = (slug: string) => `/industries/${slug}`;
 
-export const industryIcon = (name: string | null): LucideIcon =>
-  iconByName(name, Factory);
-
 /** The label above a menu card, from where it links. */
 export const featureKindFor = (href: string): FeatureKind =>
   href.startsWith("/solutions/")
@@ -57,7 +52,7 @@ export const featureKindFor = (href: string): FeatureKind =>
  */
 export function productRefLinks(
   refs: string[],
-  catalog: CatalogMenuItem[],
+  catalog: Pick<CatalogMenuItem, "name" | "slug" | "count" | "subcategories">[],
 ): MegaLink[] {
   return refs.flatMap((ref) => {
     const [categorySlug, subSlug] = ref.split("/");
@@ -132,7 +127,7 @@ export function buildIndustriesMenu(
       return {
         slug: i.slug,
         name: i.name,
-        icon: industryIcon(i.icon),
+        icon: i.icon ?? "Factory",
         href: industryHref(i.slug),
         summary: i.summary,
         picture: categoryPicture(i.products[0]?.split("/")[0] ?? ""),

@@ -1,12 +1,15 @@
 // src/app/(dashboard)/admin/posts/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContentLines } from "@/components/admin/content-lines";
-import { FigureBox, FigureLink } from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { listPosts } from "@/lib/admin/posts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  FigureBox,
+  FigureLink,
+} from "@/components/admin/shared/lists/figure-cards";
+import { ContentLines } from "@/components/admin/website/content-lines";
+import { listPosts } from "@/lib/admin/website/posts";
 import { plural } from "@/lib/catalog/format";
-import { formatDhakaDay } from "@/lib/quotations/dates";
+import { formatDhakaDay } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Blog" };
 

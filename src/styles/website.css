@@ -1,0 +1,20 @@
+/* src/styles/website.css
+   The public website. Only classes used by its pages and components end up in this file. */
+@import "./theme.css";
+@import "./hero.css";
+
+@source "../";
+@source not "../app/(dashboard)";
+@source not "../components/admin";
+@source not "../lib/admin";
+
+/* Height of the sticky site header (top bar h-12 + main row h-14/h-16 + borders).
+   Other sticky bars (product tabs) sit right under it. Update if the header changes. */
+:root {
+  --header-h: 6.625rem;
+}
+@media (width >= 64rem) {
+  :root {
+    --header-h: 7.125rem;
+  }
+}

@@ -8,16 +8,16 @@ import {
   BuyingGuide,
   CategoryBrands,
 } from "@/components/catalog/listing-extras";
-import { ProductBrowser } from "@/components/catalog/product-browser";
+import { ProductListing } from "@/components/catalog/product-listing";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { Container } from "@/components/layout/container";
-import { ItemListJsonLd } from "@/components/seo/json-ld";
+import { ListJsonLd, productItems } from "@/components/seo/json-ld";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { distinctCount, listingIntro } from "@/lib/catalog/copy";
 import {
   findCategory,
   getCategoryProducts,
-  getCategoryTree,
+  getDirectory,
 } from "@/lib/catalog/data";
 import { openGraph, pageTitle } from "@/lib/seo";
 
@@ -30,8 +30,7 @@ export const instant = false;
 
 // Every sub-category (~110 pages) is prerendered at build
 export async function generateStaticParams() {
-  const tree = await getCategoryTree();
-  return tree.flatMap((top) =>
+  return (await getDirectory()).flatMap((top) =>
     top.children.map((sub) => ({ slug: top.slug, sub: sub.slug })),
   );
 }
@@ -98,16 +97,20 @@ export default async function SubcategoryPage({ params }: Props) {
         }
       />
       <Container className="py-8 lg:py-12">
-        <ProductBrowser products={products} facets={["brand"]} />
+        <ProductListing
+          products={products}
+          source={`/api/products/category/${top.slug}/${sub.slug}`}
+          facets={["brand"]}
+        />
         <AllProducts
           title={`All ${sub.name.toLowerCase()} by brand`}
           products={products}
         />
       </Container>
-      <ItemListJsonLd
+      <ListJsonLd
         name={`${sub.name} in Bangladesh`}
         path={subcategoryHref(top.slug, sub.slug)}
-        products={products}
+        items={productItems(products)}
       />
       <CategoryBrands name={sub.name} products={products} />
       <BuyingGuide

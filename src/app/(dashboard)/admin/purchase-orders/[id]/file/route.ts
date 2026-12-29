@@ -1,11 +1,11 @@
 // src/app/(dashboard)/admin/purchase-orders/[id]/file/route.ts
 // The uploaded copy of a customer's purchase order, for signed-in staff only. The file is
 // private at Cloudinary; it's fetched here so no working link to it ever leaves the server.
+
 import { requireStaff } from "@/lib/auth/session";
 import { servePrivateFile } from "@/lib/images/private-files";
 import { prisma } from "@/lib/prisma";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   _request: Request,

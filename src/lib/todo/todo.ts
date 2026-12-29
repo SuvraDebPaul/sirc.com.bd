@@ -1,10 +1,11 @@
 // src/lib/todo/todo.ts
 // What belongs on the to-do list and how it reads. Dates are Bangladesh days, "YYYY-MM-DD".
 // Pure rules shared by the list, the overview and the morning email. No database access here.
+
+import type { TodoKind } from "@db/enums";
+import { addDays, formatDay } from "@/lib/dates";
 import { daysBetween } from "@/lib/invoices/terms";
-import { addDays, formatDay } from "@/lib/quotations/dates";
 import type { RepairStage } from "@/lib/repairs/repairs";
-import type { TodoKind } from "../../../generated/prisma/enums";
 
 /** Kinds with a stored reminder, plus customers, whose follow-up date is on their record. */
 export type TodoGroupKey = "CUSTOMER" | TodoKind;

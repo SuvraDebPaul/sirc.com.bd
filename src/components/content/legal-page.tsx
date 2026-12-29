@@ -1,15 +1,39 @@
 // src/components/content/legal-page.tsx
+// The policy pages (/privacy, /terms, /returns): text edited by admins on /admin/legal.
+// Static; refreshed when it's saved.
+import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { Container } from "@/components/layout/container";
 import { legalLinks } from "@/config/site";
-import { formatPostDate } from "@/lib/content/dates";
-import type { LegalDoc } from "@/lib/content/legal";
+import { getLegalDoc, type LegalSlug } from "@/lib/content/legal";
+import { formatPostDate } from "@/lib/dates";
+import { openGraph, SITE_TITLE, withClosing } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 import { RichText } from "./rich-text";
 
-export async function LegalPage({ doc }: { doc: LegalDoc }) {
-  const { contact, company } = await getSiteSettings();
+export async function legalMetadata(slug: LegalSlug): Promise<Metadata> {
+  const doc = await getLegalDoc(slug);
+  return {
+    title: doc?.title ?? "Policy",
+    description: doc
+      ? withClosing(
+          doc.summary,
+          `${SITE_TITLE}, test instruments and calibration in Bangladesh.`,
+        )
+      : undefined,
+    alternates: { canonical: `/${slug}` },
+    openGraph: openGraph({ url: `/${slug}` }),
+  };
+}
+
+export async function LegalPage({ slug }: { slug: LegalSlug }) {
+  const [doc, { contact, company }] = await Promise.all([
+    getLegalDoc(slug),
+    getSiteSettings(),
+  ]);
+  if (!doc) notFound();
   return (
     <>
       <CatalogHero

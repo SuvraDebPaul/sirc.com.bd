@@ -1,9 +1,9 @@
 // src/app/(dashboard)/admin/staff/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NewStaffForm } from "@/components/admin/staff-forms";
-import { PageHeader } from "@/components/admin/ui";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { NewStaffForm } from "@/components/admin/settings/staff-forms";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
 import { requireAdmin } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Add staff" };

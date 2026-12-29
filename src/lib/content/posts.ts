@@ -3,7 +3,7 @@
 // unpublished or deleted in the back office (the "posts" tag), so the blog stays static.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import type { LivePosts, MenuFeature } from "@/config/menu-features";
+import type { LivePosts, MenuFeature } from "@/config/menus/menu-features";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
 import { prisma } from "@/lib/prisma";
 

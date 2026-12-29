@@ -1,38 +1,35 @@
 // src/app/(dashboard)/admin/leads/[id]/page.tsx
 // One lead: who and what, how far the deal is, and everything said and done about it.
 
-import {
-  FilePlus2,
-  Mail,
-  MessageCircle,
-  PencilLine,
-  Phone,
-} from "lucide-react";
+import { FilePlus2, Mail, PencilLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DealFlowPanel } from "@/components/admin/deal-flow";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { NameTile } from "@/components/admin/list-line";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm, StatusButtons } from "@/components/admin/record-forms";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DealFlowPanel } from "@/components/admin/sales/deal-flow";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { NameTile } from "@/components/admin/shared/lists/list-line";
+import { StatusBadge } from "@/components/admin/shared/page/badges";
+import { DetailList, Panel } from "@/components/admin/shared/page/panel";
+import {
+  NoteForm,
+  StatusButtons,
+} from "@/components/admin/shared/page/record-forms";
 import {
   Facts,
+  HeroCall,
+  HeroWhatsApp,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { ReminderBox } from "@/components/admin/todo-forms";
-import { DetailList, Panel, StatusBadge } from "@/components/admin/ui";
-import {
-  formatDateTime,
-  formatPhone,
-  leadMessage,
-  whatsappTo,
-} from "@/lib/admin/format";
+} from "@/components/admin/shared/page/record-hero";
+import { Timeline } from "@/components/admin/shared/page/timeline";
+import { successNotice } from "@/components/admin/shared/styles";
+import { ReminderBox } from "@/components/admin/todo/todo-forms";
+import { getLead, leadTopics, otherLeadsFor } from "@/lib/admin/sales/leads";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
 import {
   contactPreferenceName,
   leadKindName,
@@ -41,19 +38,16 @@ import {
   leadStatusName,
   quotationState,
   quotationStatusName,
-} from "@/lib/admin/labels";
-import {
-  getActivities,
-  getLead,
-  leadTopics,
-  otherLeadsFor,
-} from "@/lib/admin/queries";
-import { reminderFor } from "@/lib/admin/todo";
+} from "@/lib/admin/shared/labels";
+import { leadMessage, whatsappTo } from "@/lib/admin/shared/messages";
+import { reminderFor } from "@/lib/admin/todo/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { caps, shownItem } from "@/lib/catalog/naming";
+import { dhakaToday, formatDay } from "@/lib/dates";
+import { formatPhone } from "@/lib/forms/phone";
 import { prisma } from "@/lib/prisma";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { UUID } from "@/lib/search-params";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -61,8 +55,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Lead" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function LeadPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -124,19 +116,10 @@ async function LeadView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            <a href={`tel:${lead.phone}`} className={heroButton}>
-              <Phone className="size-4" aria-hidden="true" />
-              Call
-            </a>
-            <a
+            <HeroCall phone={lead.phone} />
+            <HeroWhatsApp
               href={whatsappTo(lead.phone, leadMessage(lead, staff.name))}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={heroButton}
-            >
-              <MessageCircle className="size-4" aria-hidden="true" />
-              WhatsApp
-            </a>
+            />
             {lead.email ? (
               <a
                 href={`mailto:${lead.email}?subject=${encodeURIComponent(`Your quotation request ${lead.reference}`)}`}

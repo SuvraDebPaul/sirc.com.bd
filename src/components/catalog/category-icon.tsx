@@ -1,14 +1,12 @@
 // src/components/catalog/category-icon.tsx
-// A category's icon by slug, anywhere on the storefront. Icons picked in the back office
-// come from the database via <CategoryIconsProvider> (set up in the public layout); the
-// original categories fall back to their built-in icon, new ones to a generic box.
+// A category's icon by slug, anywhere on the storefront. The names come from the database via
+// <CategoryIconsProvider> (set up around every page in layout/site-frame.tsx).
 "use client";
 
-import type { LucideProps } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
-import { categoryIcon } from "@/config/category-icons";
+import { type ComponentProps, createContext, type ReactNode, use } from "react";
+import { NamedIcon } from "@/components/icons/named-icon";
 
-/** slug -> icon name, for categories that have one picked. */
+/** slug -> icon name. */
 const IconNames = createContext<Record<string, string>>({});
 
 export function CategoryIconsProvider({
@@ -24,8 +22,6 @@ export function CategoryIconsProvider({
 export function CategoryIcon({
   slug,
   ...props
-}: LucideProps & { slug: string }) {
-  const names = useContext(IconNames);
-  const Icon = categoryIcon(slug, names[slug]);
-  return <Icon aria-hidden="true" {...props} />;
+}: Omit<ComponentProps<typeof NamedIcon>, "name"> & { slug: string }) {
+  return <NamedIcon name={use(IconNames)[slug] ?? "Boxes"} {...props} />;
 }

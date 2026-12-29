@@ -1,17 +1,13 @@
 // src/app/(public)/products/page.tsx
 // Catalogue landing page: every category, every brand, and the priced in-stock shelf.
-// Fully static: all three reads are cached and refreshed by updateTag("catalog").
-import {
-  ArrowRight,
-  ArrowUpRight,
-  MessageCircleQuestion,
-  Search,
-} from "lucide-react";
+// Fully static: all three reads are cached until what they show changes.
+
+import { ArrowRight, ArrowUpRight, MessageCircleQuestion } from "lucide-react";
 import type { Metadata } from "next";
-import Form from "next/form";
 import Link from "next/link";
 import { CategoryIcon } from "@/components/catalog/category-icon";
 import { ProductGrid } from "@/components/catalog/product-card";
+import { SearchForm } from "@/components/catalog/search-form";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import {
   pictureGround,
@@ -24,15 +20,14 @@ import {
   StatStrip,
 } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
-import { breadcrumbLd, JsonLd } from "@/components/seo/json-ld";
+import { breadcrumbLd, JsonLd, ListJsonLd } from "@/components/seo/json-ld";
 import { Button } from "@/components/ui/button";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { categoryPicture, pagePicture } from "@/config/showcase";
-import { absoluteUrl } from "@/config/site";
 import {
   getBrands,
   getCatalogStats,
-  getCategoryTree,
+  getCategories,
   getReadyToShip,
 } from "@/lib/catalog/data";
 import { plural } from "@/lib/catalog/format";
@@ -50,7 +45,7 @@ export const metadata: Metadata = {
 
 export default async function ProductsPage() {
   const [tree, brands, stats, ready] = await Promise.all([
-    getCategoryTree(),
+    getCategories(),
     getBrands(),
     getCatalogStats(),
     getReadyToShip(8),
@@ -58,25 +53,11 @@ export default async function ProductsPage() {
 
   return (
     <>
-      <JsonLd
-        data={[
-          breadcrumbLd([{ label: "Products", href: "/products" }]),
-          {
-            "@type": "CollectionPage",
-            name: "Test and measurement instruments",
-            url: absoluteUrl("/products"),
-            mainEntity: {
-              "@type": "ItemList",
-              numberOfItems: tree.length,
-              itemListElement: tree.map((c, i) => ({
-                "@type": "ListItem",
-                position: i + 1,
-                name: c.name,
-                url: absoluteUrl(categoryHref(c.slug)),
-              })),
-            },
-          },
-        ]}
+      <JsonLd data={breadcrumbLd([{ label: "Products", href: "/products" }])} />
+      <ListJsonLd
+        name="Test and measurement instruments"
+        path="/products"
+        items={tree.map((c) => ({ name: c.name, href: categoryHref(c.slug) }))}
       />
       {/* ------------------------------------------------ hero */}
       <section className="relative isolate overflow-hidden border-b bg-muted/40">
@@ -99,27 +80,7 @@ export default async function ProductsPage() {
               Genuine instruments from the brands engineers trust, with
               calibration support and delivery anywhere in Bangladesh.
             </p>
-            <Form action="/search" className="mt-7 flex max-w-xl gap-2">
-              <label className="relative flex-1">
-                <span className="sr-only">Search the catalogue</span>
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  name="q"
-                  placeholder="Model, brand or instrument type"
-                  className="h-12 w-full rounded-full border bg-background pr-4 pl-11 text-[15px] shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                />
-              </label>
-              <button
-                type="submit"
-                className="h-12 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/20 transition-colors hover:bg-primary/90"
-              >
-                Search
-              </button>
-            </Form>
+            <SearchForm className="mt-7" />
             <div className="mt-7">
               <StatStrip stats={stats} />
             </div>

@@ -1,8 +1,7 @@
 // src/lib/quotations/contacts.ts
 // The people at a customer, as the quotation and invoice editors offer them: the main contact
 // (on the customer record itself) first, then the contact persons. Safe for client code.
-import { formatPhone } from "@/lib/admin/format";
-import { normalisePhone } from "@/lib/forms/fields";
+import { formatPhone, normalisePhone } from "@/lib/forms/phone";
 
 export type QuoteContact = {
   /** "main" for the customer's own contact, else the contact person's id. */

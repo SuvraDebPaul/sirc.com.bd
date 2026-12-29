@@ -1,16 +1,16 @@
 // src/lib/catalog/search.ts
 // Site search without a database round trip per query.
 //
-// getSearchIndex() lists every active product once (refreshed by updateTag("catalog") or
-// "search"). Each search then scores that in-memory list on the server, so Neon is never
-// touched by visitors typing queries. Two layers: the product rows sit in the host's shared
-// cache, and each server keeps the prepared list in its own memory while it runs, because
-// every read of the shared cache counts towards its monthly limit.
+// getSearchIndex() lists every active product once. Each search then scores that in-memory
+// list on the server, so Neon is never touched by visitors typing queries. Two layers: the
+// product rows sit in the host's shared cache, one entry for each main category so a save
+// only reads its own category again, and each server keeps the prepared list in its own
+// memory while it runs, because every read of the shared cache counts towards its limit.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { shownProduct } from "@/lib/catalog/naming";
-import { prisma } from "@/lib/prisma";
-import { webUrl } from "./data";
+import { getDirectory } from "./data";
+import { label } from "./labels";
+import { searchRows, toCard } from "./rows";
 import type { ProductCard, StockStatus } from "./types";
 
 type Entry = {
@@ -33,72 +33,33 @@ const wordsOf = (s: string) =>
     .replace(/[^a-z0-9.+/]+/g, " ")
     .trim();
 
-async function getSearchRows() {
+async function getSearchRows(top: string) {
   "use cache: remote";
   cacheLife("max");
-  cacheTag("catalog", "search");
+  cacheTag(label.catalog, label.search(top));
 
-  return prisma.product.findMany({
-    where: { status: "ACTIVE" },
-    select: {
-      slug: true,
-      name: true,
-      model: true,
-      sku: true,
-      priceMode: true,
-      price: true,
-      compareAtPrice: true,
-      stockStatus: true,
-      brand: { select: { name: true, slug: true } },
-      category: {
-        select: {
-          name: true,
-          slug: true,
-          parent: { select: { name: true, slug: true } },
-        },
-      },
-      images: { select: { url: true }, orderBy: { sortOrder: "asc" }, take: 1 },
-    },
-  });
+  return searchRows(top);
 }
 
 export async function getSearchIndex(): Promise<Entry[]> {
   "use cache";
   cacheLife("max");
-  cacheTag("catalog", "search");
 
-  const rows = await getSearchRows();
-  return rows.map((p) => {
-    const haystack = [
-      p.name,
-      p.model,
-      p.sku,
-      p.brand?.name,
-      p.category.name,
-      p.category.parent?.name,
-    ]
+  const directory = await getDirectory();
+  const rows = await Promise.all(directory.map((c) => getSearchRows(c.slug)));
+  return rows.flat().map((p) => {
+    const haystack = [p.name, p.model, p.sku, p.brand, p.category, p.top]
       .filter(Boolean)
       .join(" ");
     return {
-      card: {
-        slug: p.slug,
-        name: shownProduct(p),
-        brand: p.brand,
-        category: { name: p.category.name, slug: p.category.slug },
-        topSlug: p.category.parent?.slug ?? p.category.slug,
-        priceMode: p.priceMode,
-        price: p.price,
-        compareAtPrice: p.compareAtPrice,
-        stockStatus: p.stockStatus as StockStatus,
-        image: p.images[0] ? webUrl(p.images[0].url) : null,
-      },
+      card: toCard(p),
       text: wordsOf(haystack),
       compact: compactOf(haystack),
       models: [p.model, p.sku]
         .filter(Boolean)
         .map((m) => compactOf(m as string)),
       name: wordsOf(p.name),
-      brand: wordsOf(p.brand?.name ?? ""),
+      brand: wordsOf(p.brand ?? ""),
     };
   });
 }
@@ -142,6 +103,10 @@ function score(e: Entry, words: string[], whole: string): number {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const MAX_RESULTS = 240;
+
+/** What a visitor typed, from the address: one value, trimmed, not endless. */
+export const cleanQuery = (raw: string | string[] | null | undefined) =>
+  (Array.isArray(raw) ? raw[0] : (raw ?? "")).trim().slice(0, 100);
 
 export type SearchResult = { products: ProductCard[]; total: number };
 

@@ -1,33 +1,42 @@
 // src/app/(dashboard)/admin/suppliers/[id]/page.tsx
 // One supplier: what you owe them, their purchases and payments, contacts and bank details.
-import { Banknote, Mail, MessageCircle, PencilLine, Phone } from "lucide-react";
+
+import { Banknote, Mail, PencilLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ActionMenu } from "@/components/admin/action-menu";
-import { DocTab } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm } from "@/components/admin/record-forms";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DeleteSupplier } from "@/components/admin/purchases/supplier-form";
+import { ActionMenu } from "@/components/admin/shared/action-menu";
+import { DocTab } from "@/components/admin/shared/lists/doc-rows";
+import { hrefWith } from "@/components/admin/shared/lists/list-page";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
+  HeroCall,
+  HeroWhatsApp,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { RecordTabs } from "@/components/admin/record-tabs";
-import { successNotice } from "@/components/admin/styles";
-import { DeleteSupplier } from "@/components/admin/supplier-form";
-import { Timeline } from "@/components/admin/timeline";
-import { hrefWith, Panel, Pill } from "@/components/admin/ui";
-import { formatPhone, greeting, whatsappTo } from "@/lib/admin/format";
-import { paymentTermName } from "@/lib/admin/labels";
-import { getActivities } from "@/lib/admin/queries";
-import { getSupplier } from "@/lib/admin/suppliers";
+} from "@/components/admin/shared/page/record-hero";
+import { RecordTabs } from "@/components/admin/shared/page/record-tabs";
+import { successNotice } from "@/components/admin/shared/styles";
+import {
+  purchaseState,
+  supplierState,
+} from "@/lib/admin/purchases/purchase-state";
+import { getSupplier } from "@/lib/admin/purchases/suppliers";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { greeting, whatsappTo } from "@/lib/admin/shared/messages";
 import { requireStaff } from "@/lib/auth/session";
+import { dayOf, dhakaToday, formatDay } from "@/lib/dates";
+import { formatPhone } from "@/lib/forms/phone";
+import { paymentTermName } from "@/lib/invoices/terms";
 import { formatMoney } from "@/lib/purchases/money";
-import { purchaseState, supplierState } from "@/lib/purchases/state";
-import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { UUID } from "@/lib/search-params";
 import { getPaymentTerms } from "@/lib/settings";
 import { plural } from "@/lib/todo/todo";
 
@@ -37,8 +46,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Supplier" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function SupplierPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -97,22 +104,13 @@ async function SupplierView({ params, searchParams }: Props) {
           <>
             {phone ? (
               <>
-                <a href={`tel:${phone}`} className={heroButton}>
-                  <Phone className="size-4" aria-hidden="true" />
-                  Call
-                </a>
-                <a
+                <HeroCall phone={phone} />
+                <HeroWhatsApp
                   href={whatsappTo(
                     phone,
                     greeting(main?.name || s.name, staff.name),
                   )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={heroButton}
-                >
-                  <MessageCircle className="size-4" aria-hidden="true" />
-                  WhatsApp
-                </a>
+                />
               </>
             ) : null}
             {email ? (
@@ -260,10 +258,11 @@ async function SupplierView({ params, searchParams }: Props) {
           />
 
           <Panel title="Notes and history">
-            <NoteForm subject="SUPPLIER" id={s.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory
+              subject="SUPPLIER"
+              id={s.id}
+              entries={activities}
+            />
           </Panel>
         </div>
 

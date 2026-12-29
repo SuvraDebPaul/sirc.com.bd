@@ -2,7 +2,7 @@
 // Label + control + error message, wired up for screen readers. Used inside client forms.
 "use client";
 
-import { type ReactNode, useId } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
 
 export const inputClass =
   "h-11 w-full rounded-lg border bg-background px-3.5 text-[15px] shadow-xs outline-none transition-[box-shadow,border-color] placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20";
@@ -72,3 +72,18 @@ export function FormAlert({ children }: { children: ReactNode }) {
     </p>
   );
 }
+
+/** A field with one text box: what `Field` takes, and any attribute of an input. */
+export const TextInput = ({
+  label,
+  optional,
+  hint,
+  error,
+  className,
+  ...input
+}: Omit<ComponentProps<typeof Field>, "children"> &
+  Omit<ComponentProps<"input">, "id" | "className">) => (
+  <Field {...{ label, optional, hint, error, className }}>
+    {(p) => <input {...p} {...input} className={inputClass} />}
+  </Field>
+);

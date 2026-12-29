@@ -1,9 +1,9 @@
 // src/app/(dashboard)/admin/brands/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BrandList } from "@/components/admin/brand-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { listBrands } from "@/lib/admin/taxonomy";
+import { BrandList } from "@/components/admin/catalogue/brand-list";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { listBrands } from "@/lib/admin/catalogue/taxonomy";
 
 export const metadata: Metadata = { title: "Brands" };
 

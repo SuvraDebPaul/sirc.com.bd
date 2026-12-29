@@ -3,10 +3,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { StartForm } from "@/components/admin/money-forms";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader, Panel } from "@/components/admin/ui";
-import { startValues } from "@/lib/admin/money";
+import { StartForm } from "@/components/admin/accounts/money-forms";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { startValues } from "@/lib/admin/accounts/money";
 
 export const metadata: Metadata = { title: "Opening balances" };
 

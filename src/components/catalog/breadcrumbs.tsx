@@ -42,7 +42,7 @@ export function Breadcrumbs({
           <Link
             href="/"
             prefetch={false}
-            className="flex items-center rounded-sm transition-colors hover:text-foreground"
+            className="relative flex items-center rounded-sm transition-colors before:absolute before:-inset-3 hover:text-foreground"
           >
             <House className="size-3.5" aria-hidden="true" />
             <span className="sr-only">Home</span>

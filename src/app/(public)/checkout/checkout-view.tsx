@@ -19,8 +19,14 @@ import {
 import { EmptyList, ListSkeleton } from "@/components/cart/list-lines";
 import { useLiveBasket } from "@/components/cart/use-live-basket";
 import { ProductImage } from "@/components/catalog/product-image";
-import { Field, FormAlert, inputClass } from "@/components/forms/field";
-import { useSiteSettings } from "@/components/site-settings";
+import {
+  Field,
+  FormAlert,
+  inputClass,
+  TextInput,
+} from "@/components/forms/field";
+import { useFirstError } from "@/components/forms/use-first-error";
+import { useSiteSettings } from "@/components/providers/site-settings";
 import { Button } from "@/components/ui/button";
 import { deliveryFeeFor, districts } from "@/config/commerce";
 import { whatsappLink } from "@/config/site";
@@ -42,6 +48,7 @@ export function CheckoutView() {
   );
   const [district, setDistrict] = useState("");
   const [zone, setZone] = useState("");
+  const form = useFirstError(state);
   const successRef = useRef<HTMLDivElement>(null);
 
   // Restore the choices after a failed submit (the form resets itself)
@@ -142,6 +149,7 @@ export function CheckoutView() {
 
   return (
     <form
+      ref={form}
       action={formAction}
       noValidate
       className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-10"
@@ -175,63 +183,42 @@ export function CheckoutView() {
             Contact
           </legend>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Full name" error={err("name")}>
-              {(p) => (
-                <input
-                  {...p}
-                  name="name"
-                  autoComplete="name"
-                  defaultValue={values.name}
-                  className={inputClass}
-                />
-              )}
-            </Field>
-            <Field
+            <TextInput
+              label="Full name"
+              error={err("name")}
+              name="name"
+              autoComplete="name"
+              defaultValue={values.name}
+            />
+            <TextInput
               label="Mobile number"
               hint="We call this number to confirm the order"
               error={err("phone")}
-            >
-              {(p) => (
-                <input
-                  {...p}
-                  type="tel"
-                  name="phone"
-                  autoComplete="tel"
-                  inputMode="tel"
-                  placeholder="01712-345678"
-                  defaultValue={values.phone}
-                  className={inputClass}
-                />
-              )}
-            </Field>
-            <Field label="Email" optional error={err("email")}>
-              {(p) => (
-                <input
-                  {...p}
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  defaultValue={values.email}
-                  className={inputClass}
-                />
-              )}
-            </Field>
-            <Field
+              type="tel"
+              name="phone"
+              autoComplete="tel"
+              inputMode="tel"
+              placeholder="01712-345678"
+              defaultValue={values.phone}
+            />
+            <TextInput
+              label="Email"
+              optional
+              error={err("email")}
+              type="email"
+              name="email"
+              autoComplete="email"
+              defaultValue={values.email}
+            />
+            <TextInput
               label="Company"
               optional
               hint="Shown on the invoice"
               error={err("company")}
-            >
-              {(p) => (
-                <input
-                  {...p}
-                  name="company"
-                  autoComplete="organization"
-                  defaultValue={values.company}
-                  className={inputClass}
-                />
-              )}
-            </Field>
+              name="company"
+              autoComplete="organization"
+              defaultValue={values.company}
+            />
           </div>
         </fieldset>
 
@@ -278,18 +265,15 @@ export function CheckoutView() {
                 </select>
               )}
             </Field>
-            <Field label="Area / thana" optional error={err("area")}>
-              {(p) => (
-                <input
-                  {...p}
-                  name="area"
-                  autoComplete="address-level2"
-                  placeholder="e.g. Agrabad"
-                  defaultValue={values.area}
-                  className={inputClass}
-                />
-              )}
-            </Field>
+            <TextInput
+              label="Area / thana"
+              optional
+              error={err("area")}
+              name="area"
+              autoComplete="address-level2"
+              placeholder="e.g. Agrabad"
+              defaultValue={values.area}
+            />
             <Field
               label="Full address"
               error={err("address")}

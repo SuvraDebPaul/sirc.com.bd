@@ -1,8 +1,3 @@
-// src/lib/purchases/form.ts
-// What the supplier, purchase, supplier payment and expense forms work with. Plain types,
-// safe in client code.
-import type { PoFile } from "@/lib/customer-po/po";
-
 export type SupplierPerson = {
   name: string;
   designation: string;
@@ -155,8 +150,6 @@ export type ExpenseFormValues = {
   link: { type: "purchase" | "order"; id: string; label: string } | null;
   fileName: string | null;
 };
-
-export type SavedFile = PoFile;
 
 /** Categories used until some are typed in Settings. */
 export const defaultExpenseCategories = [

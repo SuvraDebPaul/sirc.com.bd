@@ -2,7 +2,7 @@
 "use server";
 
 import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
-import { normalisePhone } from "@/lib/forms/fields";
+import { normalisePhone } from "@/lib/forms/phone";
 import { prisma } from "@/lib/prisma";
 
 export type TrackedOrder = {

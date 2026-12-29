@@ -1,13 +1,14 @@
 // src/lib/repairs/repairs.ts
 // Rules shared by the repair job pages (client) and their server code: where a job stands,
 // what comes next, and the form's shape. No database access here.
-import { caps, shownName } from "@/lib/catalog/naming";
+
 import type {
   OrderStatus,
   QuotationStatus,
   RepairOutcome,
   RepairStatus,
-} from "../../../generated/prisma/enums";
+} from "@db/enums";
+import { caps, shownName } from "@/lib/catalog/naming";
 
 /**
  * Where a job stands. Whether the price was sent, accepted or declined comes from its

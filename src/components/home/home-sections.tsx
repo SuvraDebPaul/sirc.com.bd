@@ -16,7 +16,8 @@ import { PostCard } from "@/components/content/post-card";
 import { PostCover } from "@/components/content/post-cover";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
-import { solutionHref, solutionIcon } from "@/config/menus/solutions-menu";
+import { solutionIcon } from "@/config/category-icons";
+import { solutionHref } from "@/config/menus/solutions-menu";
 import { whatsappLink } from "@/config/site";
 import { formatCount } from "@/lib/catalog/format";
 import type {
@@ -54,7 +55,7 @@ export function CategoryStrip({ tree }: { tree: CategoryNode[] }) {
         ))}
         {/* Fills the last place of a row of five */}
         {tree.length % 5 ? (
-          <li>
+          <li className="max-sm:odd:col-span-2">
             <Link
               href="/products"
               prefetch={false}

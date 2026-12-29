@@ -5,10 +5,10 @@ import { ArrowRight, ArrowUpRight, MessageCircleQuestion } from "lucide-react";
 import Link from "next/link";
 import { PostCover } from "@/components/content/post-cover";
 import { categoryHref } from "@/config/catalog-menu";
+import { industryIcon } from "@/config/category-icons";
 import {
   type IndustrySummary,
   industryHref,
-  industryIcon,
 } from "@/config/menus/industries-menu";
 import { brandPicture, categoryPicture } from "@/config/showcase";
 import { formatCount, plural } from "@/lib/catalog/format";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { BrandLogo } from "./brand-logo";
 import { CategoryIcon } from "./category-icon";
 import { pictureGround, ShowcasePicture } from "./showcase-picture";
+import { TileList } from "./tile-list";
 
 const card =
   "group flex h-full flex-col overflow-hidden rounded-2xl border bg-card transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-md";
@@ -33,7 +34,7 @@ export function CategoryTile({
     <Link href={categoryHref(category.slug)} prefetch={false} className={card}>
       <span
         className={cn(
-          "grid aspect-[16/10] place-items-center border-b p-3 sm:p-4",
+          "grid aspect-[16/10] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden border-b p-3 sm:p-4",
           pictureGround,
         )}
       >
@@ -70,7 +71,10 @@ export function CategoryTile({
   );
 }
 
-export function BrandTile({ brand }: { brand: BrandSummary }) {
+/** A brand's tile; `count` is left out where it isn't known. */
+type BrandOnTile = Omit<BrandSummary, "count"> & { count?: number };
+
+export function BrandTile({ brand }: { brand: BrandOnTile }) {
   return (
     <Link href={`/brand/${brand.slug}`} prefetch={false} className={card}>
       <span className={cn("block aspect-[16/10] p-3 sm:p-4", pictureGround)}>
@@ -98,10 +102,12 @@ export function BrandTile({ brand }: { brand: BrandSummary }) {
             {brand.name}
           </span>
         )}
-        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
-          {formatCount(brand.count)}
-          <span className="sr-only"> products</span>
-        </span>
+        {brand.count ? (
+          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
+            {formatCount(brand.count)}
+            <span className="sr-only"> products</span>
+          </span>
+        ) : null}
       </span>
     </Link>
   );
@@ -113,7 +119,7 @@ export function BrandWall({
   ask = false,
   className,
 }: {
-  brands: BrandSummary[];
+  brands: BrandOnTile[];
   ask?: boolean;
   className?: string;
 }) {
@@ -170,8 +176,9 @@ export type TypeTile = {
 };
 
 /**
- * Instrument types with a photo each. A long list runs sideways in two rows, so the
- * products under it stay close to the top of the page.
+ * Instrument types with a photo each. On phones they run sideways in two rows; on wide
+ * screens two rows show, with a tile that opens the rest, so the products under them stay
+ * close to the top of the page.
  */
 export function TypeTiles({
   types,
@@ -181,13 +188,13 @@ export function TypeTiles({
   /** Picks the icon shown for a type without a photo. */
   topSlug: string;
 }) {
-  const long = types.length > 7;
   return (
-    <ul
+    <TileList
+      more={types.length > 10 ? `Show all ${types.length} types` : undefined}
       className={cn(
-        "grid gap-3 overflow-x-auto pb-2 [scrollbar-width:thin]",
-        "auto-cols-[15.5rem] grid-flow-col",
-        long && "grid-rows-2",
+        "-mx-[4.5%] grid auto-cols-[15.5rem] grid-flow-col gap-3 overflow-x-auto px-[4.5%] pb-1 [scrollbar-width:none]",
+        "lg:mx-0 lg:auto-cols-auto lg:grid-flow-row lg:grid-cols-4 lg:grid-rows-none lg:overflow-visible lg:px-0 xl:grid-cols-5",
+        types.length > 7 && "grid-rows-2",
       )}
     >
       {types.map((t) => (
@@ -220,7 +227,7 @@ export function TypeTiles({
           </Link>
         </li>
       ))}
-    </ul>
+    </TileList>
   );
 }
 

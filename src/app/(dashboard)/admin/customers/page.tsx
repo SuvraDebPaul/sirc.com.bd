@@ -1,15 +1,16 @@
 // src/app/(dashboard)/admin/customers/page.tsx
 // Customers: who to call back, who owes money and who has gone quiet, then everyone, the
 // latest to be in touch first.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { NewCustomerButton } from "@/components/admin/customer-forms";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { NewCustomerButton } from "@/components/admin/sales/customer-forms";
 import {
   CustomerFigures,
   CustomerLines,
-} from "@/components/admin/customer-list";
-import { FilterMenu } from "@/components/admin/filter-menu";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+} from "@/components/admin/sales/customer-list";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
 import {
   EmptyState,
   hrefWith,
@@ -18,23 +19,22 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
+} from "@/components/admin/shared/lists/list-page";
 import {
   customerShowName,
   customerShows,
   customerViews,
   getCustomerFigures,
   listCustomers,
-} from "@/lib/admin/customers";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/lib/admin/sales/customers";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Customers" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 const viewNames = { due: "Follow up today", scheduled: "Follow up later" };
 

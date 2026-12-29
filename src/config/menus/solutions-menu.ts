@@ -2,12 +2,10 @@
 // The Solutions mega menu, built from the published solution areas, which are written in
 // the back office (/admin/solutions) and loaded by lib/content/solutions.ts.
 // Shared by server and client code; keep it to plain data and functions.
-import { type LucideIcon, Wrench } from "lucide-react";
 import { categoryHref } from "@/config/catalog-menu";
-import { CATEGORY_ICONS, isCategoryIconName } from "@/config/category-icons";
-import { fallbackFeatures, type MenuFeature } from "@/config/menu-features";
 import { categoryPicture } from "@/config/showcase";
 import { toSlug } from "@/config/site";
+import { fallbackFeatures, type MenuFeature } from "./menu-features";
 import type { MegaLink, MegaMenuConfig } from "./types";
 
 /** What menus and cards need about one published solution area. */
@@ -32,9 +30,6 @@ export type SolutionSummary = {
 export type CategoryName = { slug: string; name: string };
 
 export const solutionHref = (slug: string) => `/solutions/${slug}`;
-
-export const solutionIcon = (name: string | null): LucideIcon =>
-  isCategoryIconName(name) ? CATEGORY_ICONS[name] : Wrench;
 
 /**
  * One "What we do" line as stored: "VLF testing: proves a repaired cable…". The part after
@@ -111,7 +106,7 @@ export function buildSolutionsMenu(
       return {
         slug: s.slug,
         name: s.name,
-        icon: solutionIcon(s.icon),
+        icon: s.icon ?? "Wrench",
         href: solutionHref(s.slug),
         summary: s.summary,
         picture: categoryPicture(

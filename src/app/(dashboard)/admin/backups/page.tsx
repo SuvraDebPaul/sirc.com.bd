@@ -2,13 +2,13 @@
 // Copies of the whole database: the nightly ones and any made by hand. Admins only.
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   BackupFacts,
   BackupHero,
   BackupList,
-} from "@/components/admin/backup-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { getBackups } from "@/lib/admin/backups";
+} from "@/components/admin/settings/backup-list";
+import { getBackups } from "@/lib/admin/settings/backups";
 
 export const metadata: Metadata = { title: "Backups" };
 /** Back up now runs from this page. */
@@ -35,7 +35,7 @@ async function BackupsView() {
       <BackupHero data={data} now={now} />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <BackupList rows={data.rows} now={now} />
-        <BackupFacts />
+        <BackupFacts oldLeads={data.oldLeads} />
       </div>
     </>
   );

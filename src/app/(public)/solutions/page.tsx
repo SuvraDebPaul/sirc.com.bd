@@ -1,22 +1,24 @@
 // src/app/(public)/solutions/page.tsx
 // Overview: core services (how we work), solution areas (what we test), a finder that starts
 // from the problem, how a job runs, and the guides that go with it.
-import { ArrowRight, MessageCircleQuestion, Wrench } from "lucide-react";
+
+import { ArrowRight, MessageCircleQuestion } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
 import { HeroBackdrop } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { CheckList, LinkCard } from "@/components/content/parts";
+import { ServiceCards } from "@/components/content/card-lists";
+import { CheckList } from "@/components/content/parts";
 import { PostCard } from "@/components/content/post-card";
 import { PostCover } from "@/components/content/post-cover";
 import { Container } from "@/components/layout/container";
+import { ListJsonLd } from "@/components/seo/json-ld";
 import { Button } from "@/components/ui/button";
-import { iconByName } from "@/config/category-icons";
+import { solutionIcon } from "@/config/category-icons";
 import {
   type SolutionSummary,
   solutionHref,
-  solutionIcon,
 } from "@/config/menus/solutions-menu";
 import { getPublishedPosts } from "@/lib/content/posts";
 import {
@@ -123,6 +125,17 @@ export default async function SolutionsPage() {
 
   return (
     <>
+      <ListJsonLd
+        name="Testing, calibration and inspection services"
+        path="/solutions"
+        items={[
+          ...services.map((s) => ({
+            name: s.title,
+            href: serviceHref(s.slug),
+          })),
+          ...areas.map((a) => ({ name: a.name, href: solutionHref(a.slug) })),
+        ]}
+      />
       <section className="relative isolate overflow-hidden border-b bg-muted/40">
         <HeroBackdrop />
         <Container className="py-7 lg:py-10">
@@ -185,19 +198,10 @@ export default async function SolutionsPage() {
           />
           <div className="mt-8 space-y-5">
             <LeadService service={services[0]} />
-            <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-              {services.slice(1).map((s) => (
-                <li key={s.slug}>
-                  <LinkCard
-                    href={serviceHref(s.slug)}
-                    icon={iconByName(s.icon, Wrench)}
-                    cover={s.coverImage}
-                    title={s.title}
-                    text={s.summary}
-                  />
-                </li>
-              ))}
-            </ul>
+            <ServiceCards
+              services={services.slice(1)}
+              className="xl:grid-cols-4"
+            />
           </div>
         </Container>
       ) : null}
@@ -369,7 +373,7 @@ export default async function SolutionsPage() {
 
 /** The first service, across the full width: picture beside the text. */
 function LeadService({ service }: { service: ServiceSummary }) {
-  const Icon = iconByName(service.icon, Wrench);
+  const Icon = solutionIcon(service.icon);
   return (
     <Link
       href={serviceHref(service.slug)}

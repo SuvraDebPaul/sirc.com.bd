@@ -1,14 +1,14 @@
 // src/app/(dashboard)/admin/invoices/[id]/pdf/route.ts
 // The invoice PDF for staff (any status). Opens in the browser; ?download=1 saves it.
+
 import { requireStaff } from "@/lib/auth/session";
+import { renderDocumentPdf } from "@/lib/documents/pdf/priced";
 import {
   invoiceFileName,
   invoicePrintDoc,
   loadInvoiceDoc,
 } from "@/lib/invoices/document";
-import { renderDocumentPdf } from "@/lib/quotations/pdf";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   request: Request,

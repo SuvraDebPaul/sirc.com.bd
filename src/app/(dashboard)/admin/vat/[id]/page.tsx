@@ -4,20 +4,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PrintButton } from "@/components/admin/record-forms";
+import { money, Notice } from "@/components/admin/accounts/report-parts";
+import { CancelVatForm } from "@/components/admin/accounts/vat-form";
+import { VatSheet } from "@/components/admin/accounts/vat-sheet";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { PrintButton } from "@/components/admin/shared/page/record-forms";
 import {
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { money, Notice } from "@/components/admin/report-parts";
-import { successNotice } from "@/components/admin/styles";
-import { Pill } from "@/components/admin/ui";
-import { CancelVatForm } from "@/components/admin/vat-form";
-import { VatSheet } from "@/components/admin/vat-sheet";
-import { formatDateTime } from "@/lib/admin/format";
-import { getVatForm, issuedDay, issuedTime } from "@/lib/admin/vat";
+} from "@/components/admin/shared/page/record-hero";
+import { successNotice } from "@/components/admin/shared/styles";
+import { getVatForm, issuedDay, issuedTime } from "@/lib/admin/accounts/vat";
+import { formatDateTime } from "@/lib/admin/shared/format";
 import { requireStaff } from "@/lib/auth/session";
 import { vatNumber } from "@/lib/vat/forms";
 

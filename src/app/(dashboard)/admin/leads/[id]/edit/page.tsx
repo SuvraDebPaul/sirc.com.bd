@@ -4,10 +4,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { LeadForm } from "@/components/admin/lead-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader } from "@/components/admin/ui";
-import { leadFormOptions, leadFormValues } from "@/lib/admin/leads";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { LeadForm } from "@/components/admin/sales/lead-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { leadFormOptions, leadFormValues } from "@/lib/admin/sales/leads";
 
 export const metadata: Metadata = { title: "Edit lead" };
 

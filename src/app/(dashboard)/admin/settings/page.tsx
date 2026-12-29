@@ -1,9 +1,9 @@
 // src/app/(dashboard)/admin/settings/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { SettingsForm } from "@/components/admin/settings-form";
-import { getSettingsForEdit } from "@/lib/admin/settings";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { SettingsForm } from "@/components/admin/settings/settings-form";
+import { getSettingsForEdit } from "@/lib/admin/settings/settings";
 
 export const metadata: Metadata = { title: "Settings" };
 

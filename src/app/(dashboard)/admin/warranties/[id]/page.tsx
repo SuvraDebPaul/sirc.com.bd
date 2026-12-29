@@ -1,31 +1,36 @@
 // src/app/(dashboard)/admin/warranties/[id]/page.tsx
 // One warranty certificate: how long it runs, the certificate itself and its history.
-import { MessageCircle, PencilLine, Phone } from "lucide-react";
+
+import { PencilLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm } from "@/components/admin/record-forms";
-import { Facts, heroButton, RecordHero } from "@/components/admin/record-hero";
-import { card, successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { Panel, PdfButtons, Pill } from "@/components/admin/ui";
 import {
   DeleteWarranty,
   VoidWarranty,
-} from "@/components/admin/warranty-tools";
-import { WarrantySheet } from "@/components/quotations/warranty-sheet";
+} from "@/components/admin/after-sales/warranty-tools";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { PdfButtons } from "@/components/admin/shared/page/document-buttons";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
-  formatDateTime,
-  formatPhone,
-  warrantyMessage,
-  whatsappTo,
-} from "@/lib/admin/format";
-import { getActivities } from "@/lib/admin/queries";
-import { getWarranty } from "@/lib/admin/warranties";
+  Facts,
+  HeroCall,
+  HeroWhatsApp,
+  heroButton,
+  RecordHero,
+} from "@/components/admin/shared/page/record-hero";
+import { card, successNotice } from "@/components/admin/shared/styles";
+import { WarrantySheet } from "@/components/documents/warranty-sheet";
+import { getWarranty } from "@/lib/admin/after-sales/warranties";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
+import { warrantyMessage, whatsappTo } from "@/lib/admin/shared/messages";
 import { requireStaff } from "@/lib/auth/session";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { dhakaToday, formatDay } from "@/lib/dates";
+import { formatPhone } from "@/lib/forms/phone";
 import { loadWarrantyDocs } from "@/lib/warranty/document";
 import { periodText, warrantyState } from "@/lib/warranty/warranty";
 
@@ -77,12 +82,9 @@ async function WarrantyView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            <a href={`tel:${w.phone}`} className={heroButton}>
-              <Phone className="size-4" aria-hidden="true" />
-              Call
-            </a>
+            <HeroCall phone={w.phone} />
             {doc.voided ? null : (
-              <a
+              <HeroWhatsApp
                 href={whatsappTo(
                   w.phone,
                   warrantyMessage(
@@ -90,13 +92,7 @@ async function WarrantyView({ params, searchParams }: Props) {
                     staff.name,
                   ),
                 )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={heroButton}
-              >
-                <MessageCircle className="size-4" aria-hidden="true" />
-                WhatsApp
-              </a>
+              />
             )}
             <PdfButtons
               href={`/admin/warranties/${id}/pdf`}
@@ -133,10 +129,7 @@ async function WarrantyView({ params, searchParams }: Props) {
             />
           </div>
           <Panel title="Notes and history">
-            <NoteForm subject="WARRANTY" id={id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory subject="WARRANTY" id={id} entries={activities} />
           </Panel>
         </div>
         <div className="min-w-0 space-y-5">

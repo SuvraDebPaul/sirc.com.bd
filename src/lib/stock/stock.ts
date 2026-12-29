@@ -1,7 +1,8 @@
 // src/lib/stock/stock.ts
 // Stock wording and rules shared by the server and the forms. No database access here.
+
+import type { StockReason } from "@db/enums";
 import { serialList } from "@/lib/deliveries/form";
-import type { StockReason } from "../../../generated/prisma/enums";
 
 /** How a serial number is compared and stored: "sn  12a" and "SN 12A" are the same unit. */
 export const serialKey = (serial: string) =>

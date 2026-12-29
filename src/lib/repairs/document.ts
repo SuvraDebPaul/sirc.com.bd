@@ -3,19 +3,23 @@
 // gets when leaving equipment (everything from that visit), and the service report that goes
 // back with each piece.
 import "server-only";
+import type { RepairOutcome } from "@db/enums";
 import { shownLine } from "@/lib/catalog/naming";
-import { type DocHouse, documentHouse } from "@/lib/documents/house";
+import { dayOf } from "@/lib/dates";
+import {
+  type DocHouse,
+  docFileName,
+  documentHouse,
+} from "@/lib/documents/house";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
+import { splitLines } from "@/lib/documents/text";
 import { prisma } from "@/lib/prisma";
-import { dayOf } from "@/lib/quotations/dates";
-import { splitLines } from "@/lib/quotations/text";
 import {
   DECLINED_REASON,
   repairStage,
   STOPPED_REASON,
 } from "@/lib/repairs/repairs";
 import { getSalesSettings } from "@/lib/settings";
-import type { RepairOutcome } from "../../../generated/prisma/enums";
 
 export type RepairDocItem = {
   id: string;
@@ -155,4 +159,8 @@ export const repairFileName = (
   paper: "receipt" | "report",
   pad = false,
 ) =>
-  `SIRC-${paper === "receipt" ? "Repair-Receipt" : "Service-Report"}-${number}${pad ? "-without-pad" : ""}.pdf`;
+  docFileName(
+    paper === "receipt" ? "Repair-Receipt" : "Service-Report",
+    number,
+    pad,
+  );

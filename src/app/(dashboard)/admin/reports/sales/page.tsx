@@ -1,26 +1,29 @@
 // src/app/(dashboard)/admin/reports/sales/page.tsx
 // What was invoiced in a period: by month (with the VAT and AIT charged), customer, item and salesperson.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import {
-  FigureBox,
-  FigureRow,
-  SplitCard,
-} from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
   BarRows,
   money,
   percent,
   ReportFrame,
-} from "@/components/admin/report-parts";
-import { card } from "@/components/admin/styles";
-import { EmptyState, Panel } from "@/components/admin/ui";
-import { figuresBefore } from "@/lib/admin/money";
-import { salesBetween } from "@/lib/admin/reports";
+} from "@/components/admin/accounts/report-parts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  FigureBox,
+  FigureRow,
+  SplitCard,
+} from "@/components/admin/shared/lists/figure-cards";
+import { EmptyState } from "@/components/admin/shared/lists/list-page";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { card } from "@/components/admin/shared/styles";
+import { figuresBefore } from "@/lib/admin/accounts/balances";
+import { salesBetween } from "@/lib/admin/accounts/reports";
 import { requireAdmin } from "@/lib/auth/session";
 import { groupItems, groupSales, marginOf } from "@/lib/reports/figures";
 import { monthLabel, readPeriod } from "@/lib/reports/period";
+import { one } from "@/lib/search-params";
 import { plural } from "@/lib/todo/todo";
 
 export const metadata: Metadata = { title: "Sales report" };
@@ -28,8 +31,6 @@ export const metadata: Metadata = { title: "Sales report" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** Rows shown on the page; the download has everything. */
 const SHOWN = 25;

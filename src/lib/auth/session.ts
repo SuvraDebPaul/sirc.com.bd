@@ -5,12 +5,12 @@
 // signing out, deactivating an account or deleting a session takes effect at once.
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import type { StaffRole } from "@db/client";
 import { cacheLife, cacheTag, io } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
-import type { StaffRole } from "../../../generated/prisma/client";
 
 export const SESSION_COOKIE = "sirc_staff";
 const SESSION_DAYS = 7;

@@ -70,6 +70,10 @@ export function splitDescription(text: string | null | undefined) {
 /** Categories whose names say nothing about the product ("Other meters"). */
 const VAGUE_CATEGORY = /^(other|general|misc)/i;
 
+/** "V AC Range" as it reads inside a sentence: "V AC range". Abbreviations keep their capitals. */
+const inSentence = (label: string) =>
+  label.replace(/\b[A-Z][a-z]+/g, (word) => word.toLowerCase());
+
 /**
  * An introduction built from the product's own data, shown until someone writes one, so
  * every product page has text of its own.
@@ -84,7 +88,7 @@ export function productIntro(product: ProductDetail): string {
     ? "test and measurement"
     : product.category.name.toLowerCase();
   const specs = keySpecs(product.specs, 3)
-    .map((s) => `${s.label.replace(/[:\s]+$/, "").toLowerCase()} ${s.value}`)
+    .map((s) => `${inSentence(s.label.replace(/[:\s]+$/, ""))} ${s.value}`)
     .join("; ");
   const supply =
     product.priceMode === "FIXED" && product.price

@@ -1,7 +1,7 @@
 // src/lib/reports/period.ts
 // The dates a report covers. Financial years run July to June, as in Bangladesh. Days are
 // "YYYY-MM-DD" and both ends are included. Safe for client code.
-import { addDays, dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { addDays, dayDate, dhakaToday, formatDay } from "@/lib/dates";
 
 export const periodKeys = [
   "this-year",
@@ -176,4 +176,4 @@ const monthYear = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 export const monthLabel = (month: string) =>
-  monthYear.format(new Date(`${month}-01T00:00:00Z`));
+  monthYear.format(dayDate(`${month}-01`));

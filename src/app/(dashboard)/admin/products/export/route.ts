@@ -1,10 +1,7 @@
 // src/app/(dashboard)/admin/products/export/route.ts
 // The products as an Excel file: all of them, the ones the list is filtered to, or with
 // ?empty=1 only the headings. The same layout can be imported again.
-import { sheetNames } from "@/lib/admin/product-import";
-import { getProductsForExport } from "@/lib/admin/products";
-import { requireStaff } from "@/lib/auth/session";
-import { toFormValues } from "@/lib/catalog/form";
+import { sheetNames } from "@/lib/admin/catalogue/product-import";
 import {
   categoryPath,
   choicesFor,
@@ -12,9 +9,12 @@ import {
   SHEET_GUIDE,
   SHEET_NAME,
   toCells,
-} from "@/lib/catalog/sheet";
+} from "@/lib/admin/catalogue/product-sheet";
+import { getProductsForExport } from "@/lib/admin/catalogue/products";
+import { requireStaff } from "@/lib/auth/session";
+import { toFormValues } from "@/lib/catalog/form";
+import { dhakaToday } from "@/lib/dates";
 import { writeXlsx } from "@/lib/excel/xlsx";
-import { dhakaToday } from "@/lib/quotations/dates";
 
 export async function GET(request: Request) {
   await requireStaff();

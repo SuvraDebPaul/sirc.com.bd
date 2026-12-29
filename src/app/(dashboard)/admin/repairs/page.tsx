@@ -1,12 +1,15 @@
 // src/app/(dashboard)/admin/repairs/page.tsx
 // Equipment in for repair, by where it stands.
+
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { RepairFigures, RepairLines } from "@/components/admin/repair-list";
-import { primary } from "@/components/admin/styles";
+import {
+  RepairFigures,
+  RepairLines,
+} from "@/components/admin/after-sales/repair-list";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   EmptyState,
   ListCard,
@@ -14,9 +17,15 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import { getRepairFigures, listRepairs, repairTabs } from "@/lib/admin/repairs";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/components/admin/shared/lists/list-page";
+import { primary } from "@/components/admin/shared/styles";
+import {
+  getRepairFigures,
+  listRepairs,
+  repairTabs,
+} from "@/lib/admin/after-sales/repairs";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Repairs" };
@@ -24,8 +33,6 @@ export const metadata: Metadata = { title: "Repairs" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function RepairsPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

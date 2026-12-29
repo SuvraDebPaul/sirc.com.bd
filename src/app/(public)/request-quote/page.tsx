@@ -1,7 +1,7 @@
 // src/app/(public)/request-quote/page.tsx
 // Quotation request: the main lead form. Links pass ?product=, ?category= or ?service=,
 // which the page turns into a short "You're asking about" summary.
-import { Clock, Mail, Phone } from "lucide-react";
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -10,11 +10,12 @@ import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
 import { productHref } from "@/components/catalog/product-card";
 import { ProductImage } from "@/components/catalog/product-image";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
-import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
+import { ContactLinks } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
 import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
-import { getCategoryTree, getProduct } from "@/lib/catalog/data";
+import { getDirectory } from "@/lib/catalog/data";
+import { getProduct } from "@/lib/catalog/product-page";
 import { getPublishedServices } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { openGraph } from "@/lib/seo";
@@ -50,7 +51,7 @@ const steps = [
 
 export default async function RequestQuotePage({ searchParams }: Props) {
   const { contact } = await getSiteSettings();
-  const whatsappUrl = (message?: string) =>
+  const _whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
   return (
     <>
@@ -95,50 +96,10 @@ export default async function RequestQuotePage({ searchParams }: Props) {
             <h2 className="font-heading font-semibold tracking-tight">
               Prefer to talk?
             </h2>
-            <ul className="mt-3 space-y-2.5">
-              <li>
-                <a
-                  href={`tel:${contact.phone}`}
-                  className="flex items-center gap-2.5 hover:text-primary"
-                >
-                  <Phone
-                    className="size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  {contact.phoneDisplay}
-                </a>
-              </li>
-              <li>
-                <a
-                  href={whatsappUrl("Hello SIRC, I'd like a quotation.")}
-                  target="_blank"
-                  rel="noopener"
-                  className="flex items-center gap-2.5 hover:text-primary"
-                >
-                  <WhatsAppIcon
-                    className="size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  Chat on WhatsApp
-                </a>
-              </li>
-              <li>
-                <a
-                  href={`mailto:${contact.email}`}
-                  className="flex items-center gap-2.5 hover:text-primary"
-                >
-                  <Mail
-                    className="size-4 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  {contact.email}
-                </a>
-              </li>
-              <li className="flex items-center gap-2.5 text-muted-foreground">
-                <Clock className="size-4" aria-hidden="true" />
-                {contact.hours}
-              </li>
-            </ul>
+            <ContactLinks
+              message="Hello SIRC, I'd like a quotation."
+              className="mt-3"
+            />
           </section>
         </aside>
       </Container>
@@ -157,7 +118,7 @@ async function QuoteArea({ searchParams }: Props) {
 
   const [product, tree, solutions, services] = await Promise.all([
     productSlug ? getProduct(productSlug) : null,
-    categorySlug ? getCategoryTree() : null,
+    categorySlug ? getDirectory() : null,
     serviceSlug ? getPublishedSolutions() : null,
     serviceSlug ? getPublishedServices() : null,
   ]);

@@ -4,15 +4,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import {
-  FigureBox,
-  FigureLink,
-  FigureRow,
-  SplitCard,
-} from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { ProfitChart } from "@/components/admin/profit-chart";
+import { ProfitChart } from "@/components/admin/accounts/profit-chart";
 import {
   colours,
   money,
@@ -21,9 +13,22 @@ import {
   ReportFrame,
   SumRow,
   signed,
-} from "@/components/admin/report-parts";
-import { hrefWith, Panel } from "@/components/admin/ui";
-import { accountBalances, figuresBefore, moneyMoves } from "@/lib/admin/money";
+} from "@/components/admin/accounts/report-parts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import {
+  FigureBox,
+  FigureLink,
+  FigureRow,
+  SplitCard,
+} from "@/components/admin/shared/lists/figure-cards";
+import { hrefWith } from "@/components/admin/shared/lists/list-page";
+import { Panel } from "@/components/admin/shared/page/panel";
+import {
+  accountBalances,
+  figuresBefore,
+  moneyMoves,
+} from "@/lib/admin/accounts/balances";
 import {
   deliveredNotInvoiced,
   otherCostsBetween,
@@ -31,9 +36,9 @@ import {
   receivables,
   salesBetween,
   stockValue,
-} from "@/lib/admin/reports";
+} from "@/lib/admin/accounts/reports";
 import { requireAdmin } from "@/lib/auth/session";
-import { dhakaToday } from "@/lib/quotations/dates";
+import { dhakaToday } from "@/lib/dates";
 import { marginOf, profitOf } from "@/lib/reports/figures";
 import {
   chartMonths,
@@ -42,6 +47,7 @@ import {
   monthStart,
   readPeriod,
 } from "@/lib/reports/period";
+import { one } from "@/lib/search-params";
 import { plural } from "@/lib/todo/todo";
 import { cn } from "@/lib/utils";
 
@@ -50,8 +56,6 @@ export const metadata: Metadata = { title: "Business reports" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function ReportSummaryPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant

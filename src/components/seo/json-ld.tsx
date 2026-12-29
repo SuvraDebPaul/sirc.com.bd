@@ -3,7 +3,6 @@
 // company details, breadcrumbs, products, articles and FAQs. Server components only.
 import type { Crumb } from "@/components/catalog/breadcrumbs";
 import { absoluteUrl, siteConfig } from "@/config/site";
-import type { ProductCard } from "@/lib/catalog/types";
 import {
   plainText,
   type RichDoc,
@@ -43,6 +42,20 @@ export function JsonLd({ data }: { data: Data | Data[] }) {
   );
 }
 
+/** Points at the company's full entry on the home page, with enough to stand on its own. */
+export const ORGANIZATION_REF = {
+  "@type": "Organization",
+  "@id": absoluteUrl("/#organization"),
+  name: siteConfig.name,
+  url: absoluteUrl("/"),
+};
+
+/** The return policy as Google asks for it: the page itself, so it's never out of date. */
+export const returnPolicyLd = () => ({
+  "@type": "MerchantReturnPolicy",
+  merchantReturnLink: absoluteUrl("/returns"),
+});
+
 /** The company as search engines should know it (home page, and as publisher elsewhere). */
 export function organizationLd({ contact, company, social }: SiteSettings) {
   return {
@@ -78,6 +91,16 @@ export function organizationLd({ contact, company, social }: SiteSettings) {
       areaServed: "BD",
       availableLanguage: ["en", "bn"],
     },
+    hasMerchantReturnPolicy: returnPolicyLd(),
+    knowsAbout: [
+      "Test and measurement instruments",
+      "Instrument calibration",
+      "Electrical testing and commissioning",
+      "Thermographic survey",
+      "Energy audit",
+      "Condition monitoring",
+      "Non-destructive testing",
+    ],
     sameAs: social.map((s) => s.href),
   };
 }
@@ -138,12 +161,7 @@ export function ServiceJsonLd({
         url: absoluteUrl(path),
         image,
         areaServed: { "@type": "Country", name: "Bangladesh" },
-        provider: {
-          "@type": "Organization",
-          "@id": absoluteUrl("/#organization"),
-          name: siteConfig.name,
-          url: absoluteUrl("/"),
-        },
+        provider: ORGANIZATION_REF,
         hasOfferCatalog: offers.length
           ? {
               "@type": "OfferCatalog",
@@ -159,32 +177,84 @@ export function ServiceJsonLd({
   );
 }
 
-/** The products on a list page, in the order shown. */
-export function ItemListJsonLd({
+/** A page that lists things (products, categories, articles, industries), in the order shown. */
+export function ListJsonLd({
+  type = "CollectionPage",
   name,
+  description,
   path,
-  products,
+  items,
 }: {
+  type?: "CollectionPage" | "Blog" | "ImageGallery";
   name: string;
+  description?: string;
   path: string;
-  products: ProductCard[];
+  items: { name: string; href: string }[];
 }) {
   return (
     <JsonLd
       data={{
-        "@type": "CollectionPage",
+        "@type": type,
         name,
+        description,
         url: absoluteUrl(path),
         mainEntity: {
           "@type": "ItemList",
-          numberOfItems: products.length,
-          itemListElement: products.slice(0, 24).map((p, i) => ({
+          numberOfItems: items.length,
+          itemListElement: items.slice(0, 24).map((item, i) => ({
             "@type": "ListItem",
             position: i + 1,
-            name: p.name,
-            url: absoluteUrl(`/product/${p.slug}`),
+            name: item.name,
+            url: absoluteUrl(item.href),
           })),
         },
+      }}
+    />
+  );
+}
+
+/** A page about the company itself. */
+export function CompanyPageJsonLd({
+  type,
+  name,
+  path,
+}: {
+  type: "AboutPage" | "ContactPage";
+  name: string;
+  path: string;
+}) {
+  return (
+    <JsonLd
+      data={{
+        "@type": type,
+        name,
+        url: absoluteUrl(path),
+        mainEntity: ORGANIZATION_REF,
+      }}
+    />
+  );
+}
+
+/** Products as the items of a ListJsonLd. */
+export const productItems = (products: { name: string; slug: string }[]) =>
+  products.map((p) => ({ name: p.name, href: `/product/${p.slug}` }));
+
+export function FaqJsonLd({
+  faqs,
+}: {
+  faqs: { question: string; answer: string }[];
+}) {
+  const complete = faqs.filter((f) => f.answer);
+  if (!complete.length) return null;
+  return (
+    <JsonLd
+      data={{
+        "@type": "FAQPage",
+        mainEntity: complete.map((f) => ({
+          "@type": "Question",
+          name: f.question,
+          acceptedAnswer: { "@type": "Answer", text: f.answer },
+        })),
       }}
     />
   );
@@ -195,23 +265,12 @@ export function ItemListJsonLd({
  * each smaller heading is a question and the text below it the answer.
  */
 export function FaqFromText({ doc }: { doc: RichDoc }) {
-  const complete = splitQuestions(doc)
-    .questions.map((f) => ({
-      q: f.question,
-      a: f.answer.content.map(plainText).join(" ").trim(),
-    }))
-    .filter((f) => f.a);
-  if (!complete.length) return null;
   return (
-    <JsonLd
-      data={{
-        "@type": "FAQPage",
-        mainEntity: complete.map((f) => ({
-          "@type": "Question",
-          name: f.q,
-          acceptedAnswer: { "@type": "Answer", text: f.a },
-        })),
-      }}
+    <FaqJsonLd
+      faqs={splitQuestions(doc).questions.map((f) => ({
+        question: f.question,
+        answer: f.answer.content.map(plainText).join(" ").trim(),
+      }))}
     />
   );
 }

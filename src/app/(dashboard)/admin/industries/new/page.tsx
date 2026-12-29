@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/industries/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { IndustryForm } from "@/components/admin/industry-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader } from "@/components/admin/ui";
-import { industryFormOptions } from "@/lib/admin/industries";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { IndustryForm } from "@/components/admin/website/industry-form";
+import { industryFormOptions } from "@/lib/admin/website/industries";
 import { requireStaff } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "New industry" };

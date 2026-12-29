@@ -1,14 +1,16 @@
 // src/app/(public)/gallery/page.tsx
 // Photo albums, managed in the back office (/admin/gallery). Static; refreshed on save.
 // Hidden from search engines until at least one album with photos is published.
+
 import type { Metadata } from "next";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
-import { LinkCard } from "@/components/content/parts";
+import { ActivityCards } from "@/components/content/card-lists";
 import { Container } from "@/components/layout/container";
+import { ListJsonLd } from "@/components/seo/json-ld";
 import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
-import { activityHref, getPublishedActivities } from "@/lib/content/activities";
+import { getPublishedActivities } from "@/lib/content/activities";
 import { albumHref, getPublishedAlbums } from "@/lib/content/gallery";
 import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import { openGraph } from "@/lib/seo";
@@ -40,6 +42,17 @@ export default async function GalleryPage() {
   ]);
   return (
     <>
+      {albums.length ? (
+        <ListJsonLd
+          type="ImageGallery"
+          name="Gallery"
+          path="/gallery"
+          items={albums.map((a) => ({
+            name: a.title,
+            href: albumHref(a.slug),
+          }))}
+        />
+      ) : null}
       <CatalogHero
         crumbs={[{ label: "Gallery" }]}
         eyebrow="Resources"
@@ -124,19 +137,7 @@ export default async function GalleryPage() {
               </a>
               .
             </p>
-            <ul className="mt-8 grid gap-5 sm:grid-cols-2">
-              {activities.map((a) => (
-                <li key={a.slug}>
-                  <LinkCard
-                    href={activityHref(a.slug)}
-                    cover={a.coverImage}
-                    eyebrow={a.kind || undefined}
-                    title={a.title}
-                    text={a.summary}
-                  />
-                </li>
-              ))}
-            </ul>
+            <ActivityCards activities={activities} className="mt-8" />
           </div>
         )}
       </Container>

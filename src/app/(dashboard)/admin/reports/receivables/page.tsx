@@ -1,20 +1,25 @@
 // src/app/(dashboard)/admin/reports/receivables/page.tsx
 // Who owes us, how late it is, and which invoices to collect.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { ageParts, OpenLines } from "@/components/admin/accounts/open-list";
+import { money, ReportFrame } from "@/components/admin/accounts/report-parts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   FigureBox,
   FigureRow,
   SplitCard,
-} from "@/components/admin/figure-cards";
-import { ageParts, OpenLines } from "@/components/admin/open-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { money, ReportFrame } from "@/components/admin/report-parts";
-import { EmptyState, ListCard } from "@/components/admin/ui";
-import { receivables } from "@/lib/admin/reports";
+} from "@/components/admin/shared/lists/figure-cards";
+import {
+  EmptyState,
+  ListCard,
+} from "@/components/admin/shared/lists/list-page";
+import { receivables } from "@/lib/admin/accounts/reports";
 import { requireAdmin } from "@/lib/auth/session";
-import { formatDay } from "@/lib/quotations/dates";
+import { formatDay } from "@/lib/dates";
 import { readPeriod } from "@/lib/reports/period";
+import { one } from "@/lib/search-params";
 import { plural } from "@/lib/todo/todo";
 
 export const metadata: Metadata = { title: "Customers owe" };
@@ -22,8 +27,6 @@ export const metadata: Metadata = { title: "Customers owe" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function ReceivablesPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant

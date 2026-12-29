@@ -1,11 +1,11 @@
 // src/app/(dashboard)/admin/solutions/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContentLines } from "@/components/admin/content-lines";
-import { FigureBox } from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { FigureBox } from "@/components/admin/shared/lists/figure-cards";
+import { ContentLines } from "@/components/admin/website/content-lines";
 import { splitServiceLine } from "@/config/menus/solutions-menu";
-import { listSolutions } from "@/lib/admin/solutions";
+import { listSolutions } from "@/lib/admin/website/solutions";
 import { plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Solutions" };

@@ -1,17 +1,22 @@
 // src/app/(dashboard)/admin/money/moves/[id]/page.tsx
 // One money movement: change it, delete it, and see who recorded it. Admins only.
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DeleteMoneyMove, MoneyMoveForm } from "@/components/admin/money-forms";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { Timeline } from "@/components/admin/timeline";
-import { PageHeader, Panel } from "@/components/admin/ui";
-import { moneyMoveValues } from "@/lib/admin/money";
-import { getActivities } from "@/lib/admin/queries";
+import {
+  DeleteMoneyMove,
+  MoneyMoveForm,
+} from "@/components/admin/accounts/money-forms";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { Timeline } from "@/components/admin/shared/page/timeline";
+import { moneyMoveValues } from "@/lib/admin/accounts/money";
+import { moveInfo } from "@/lib/admin/accounts/moves";
+import { getActivities } from "@/lib/admin/shared/activity";
 import { requireAdmin } from "@/lib/auth/session";
-import { moveInfo } from "@/lib/money/moves";
-import { formatDay } from "@/lib/quotations/dates";
+import { formatDay } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Money record" };
 

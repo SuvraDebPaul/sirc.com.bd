@@ -4,7 +4,7 @@
 // changed in the back office, so these pages stay static.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import type { MenuFeature } from "@/config/menu-features";
+import type { MenuFeature } from "@/config/menus/menu-features";
 import {
   type SolutionSummary,
   splitServiceLine,

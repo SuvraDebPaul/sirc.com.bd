@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/solutions/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { SolutionForm } from "@/components/admin/solution-form";
-import { PageHeader } from "@/components/admin/ui";
-import { solutionFormOptions } from "@/lib/admin/solutions";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { SolutionForm } from "@/components/admin/website/solution-form";
+import { solutionFormOptions } from "@/lib/admin/website/solutions";
 import { requireStaff } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "New solution area" };

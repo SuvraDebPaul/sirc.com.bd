@@ -1,6 +1,6 @@
 // src/lib/returns/refund-form.ts
 // The refund form's shape, shared with its server code. Safe for client code.
-import type { PartyKind } from "../../../generated/prisma/enums";
+import type { PartyKind } from "@db/enums";
 
 export type RefundFormValues = {
   id: string | null;

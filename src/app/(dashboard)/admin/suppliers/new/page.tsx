@@ -2,9 +2,9 @@
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { SupplierForm } from "@/components/admin/supplier-form";
-import { PageHeader } from "@/components/admin/ui";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { SupplierForm } from "@/components/admin/purchases/supplier-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
 import { requireStaff } from "@/lib/auth/session";
 import { blankSupplier } from "@/lib/purchases/form";
 import { getPaymentTerms } from "@/lib/settings";

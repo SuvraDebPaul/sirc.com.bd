@@ -20,11 +20,9 @@ type ProductImageProps = {
 };
 
 /**
- * A product photo that never shows a broken-image icon.
- *
- * The branded placeholder is always rendered underneath; the photo fades in on top
- * only once it has actually loaded. Missing or blocked URLs simply leave the
- * placeholder visible.
+ * A product photo that never shows a broken-image icon: without a photo, or when it can't be
+ * loaded, the category's icon takes its place. The photo itself shows as soon as it arrives,
+ * without waiting for the page's scripts.
  *
  * Photos uploaded to Cloudinary are resized by Cloudinary (its loader); any other URL is
  * served as-is (`unoptimized`). Neither uses Vercel's monthly image-optimisation quota.
@@ -38,8 +36,8 @@ export function ProductImage({
   eager = false,
   className,
 }: ProductImageProps) {
-  // An above-the-fold photo shows straight away instead of waiting for JavaScript
-  const [loaded, setLoaded] = useState(eager);
+  // The address that failed, so a new photo gets its own chance
+  const [broken, setBroken] = useState<string | null>(null);
 
   return (
     <div
@@ -48,8 +46,7 @@ export function ProductImage({
         className,
       )}
     >
-      <Placeholder categorySlug={categorySlug} brand={brand} hidden={loaded} />
-      {src ? (
+      {src && src !== broken ? (
         <Image
           src={src}
           alt={alt}
@@ -60,16 +57,13 @@ export function ProductImage({
             : { unoptimized: true })}
           loading={eager ? "eager" : "lazy"}
           fetchPriority={eager ? "high" : undefined}
-          // next/image also fires onLoad for images that finished (or failed) before
-          // hydration, so check the photo really has pixels
-          onLoad={(e) => setLoaded(e.currentTarget.naturalWidth > 0)}
-          onError={() => setLoaded(false)}
-          className={cn(
-            "object-contain p-[8%] transition-opacity duration-300",
-            loaded ? "opacity-100" : "opacity-0",
-          )}
+          onError={() => setBroken(src)}
+          // Transparent text: some browsers print the description while the photo loads
+          className="object-contain p-[8%] text-transparent"
         />
-      ) : null}
+      ) : (
+        <Placeholder categorySlug={categorySlug} brand={brand} />
+      )}
     </div>
   );
 }
@@ -77,20 +71,12 @@ export function ProductImage({
 function Placeholder({
   categorySlug,
   brand,
-  hidden,
-}: {
-  categorySlug: string;
-  brand?: string | null;
-  hidden: boolean;
-}) {
+}: Pick<ProductImageProps, "categorySlug" | "brand">) {
   return (
     <div
       aria-hidden="true"
-      className={cn(
-        // @container: the icon tile below scales with the frame (cqw units)
-        "@container absolute inset-0 grid place-items-center transition-opacity duration-300",
-        hidden && "opacity-0",
-      )}
+      // @container: the icon tile below scales with the frame (cqw units)
+      className="@container absolute inset-0 grid place-items-center"
     >
       {/* faint measurement grid */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-size-[24px_24px] opacity-40 mask-[radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />

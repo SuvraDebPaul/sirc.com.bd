@@ -1,14 +1,15 @@
 // src/app/(dashboard)/admin/backups/[id]/file/route.ts
 // Saves one backup on the admin's computer. The file is private at Cloudinary; it's fetched
 // here so no working link to it ever leaves the server.
-import { logActivity } from "@/lib/admin/activity-log";
-import { formatDateTime } from "@/lib/admin/format";
+
+import { logActivity } from "@/lib/admin/shared/activity-log";
+import { formatDateTime } from "@/lib/admin/shared/format";
 import { requireAdmin } from "@/lib/auth/session";
 import { backupFileName } from "@/lib/backup/keep";
 import { getPrivateData } from "@/lib/images/cloudinary";
 import { prisma } from "@/lib/prisma";
+import { UUID } from "@/lib/search-params";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Vercel refuses answers over 4.5 MB unless they're sent in pieces. */
 const PIECE = 1_000_000;
 

@@ -1,20 +1,20 @@
 // src/app/(dashboard)/admin/repairs/new/page.tsx
 // Taking in equipment for repair, optionally from ?customer=.
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { RepairForm } from "@/components/admin/repair-form";
-import { PageHeader } from "@/components/admin/ui";
-import { repairValues } from "@/lib/admin/repairs";
+import { RepairForm } from "@/components/admin/after-sales/repair-form";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { repairValues } from "@/lib/admin/after-sales/repairs";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Take in equipment" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function NewRepairPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

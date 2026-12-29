@@ -9,10 +9,10 @@ import {
   fieldErrors,
   lineItemsField,
   nameField,
-  newReference,
   optionalText,
   phoneField,
 } from "@/lib/forms/fields";
+import { newReference } from "@/lib/forms/reference";
 import {
   isUniqueClash,
   RATE_MAX,

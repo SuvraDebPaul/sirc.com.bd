@@ -1,4 +1,8 @@
 // src/components/icons/whatsapp-icon.tsx
+// Drawn in the browser's code, because it appears many times on a page: this way its long
+// outline is sent once.
+"use client";
+
 import type { SVGProps } from "react";
 
 export function WhatsAppIcon(props: SVGProps<SVGSVGElement>) {

@@ -12,12 +12,13 @@ import { ContactCard } from "@/components/content/parts";
 import { PostCard } from "@/components/content/post-card";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { FaqFromText, JsonLd } from "@/components/seo/json-ld";
-import { absoluteUrl, siteConfig, toSlug } from "@/config/site";
+import { ArticleJsonLd } from "@/components/seo/article-json-ld";
+import { FaqFromText } from "@/components/seo/json-ld";
+import { toSlug } from "@/config/site";
 import { getInstrumentsFor } from "@/lib/catalog/data";
-import { formatPostDate } from "@/lib/content/dates";
 import { getPublishedPost, getPublishedPosts } from "@/lib/content/posts";
 import { headingsOf, linkedProducts } from "@/lib/content/rich-text";
+import { formatPostDate } from "@/lib/dates";
 import { openGraph, pageTitle } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -69,14 +70,7 @@ export default async function PostPage({ params }: Props) {
 
   return (
     <>
-      <ArticleJsonLd
-        title={post.title}
-        excerpt={post.excerpt}
-        date={post.publishedAt}
-        modified={post.updatedAt}
-        image={post.coverImage}
-        slug={post.slug}
-      />
+      <ArticleJsonLd post={post} />
       <FaqFromText doc={post.body} />
       <Container className="py-8 lg:py-12">
         <Breadcrumbs
@@ -195,46 +189,5 @@ export default async function PostPage({ params }: Props) {
         </section>
       ) : null}
     </>
-  );
-}
-
-/** A 1600-px copy from Cloudinary; other links as they are. */
-function ArticleJsonLd({
-  title,
-  excerpt,
-  date,
-  modified,
-  image,
-  slug,
-}: {
-  title: string;
-  excerpt: string;
-  date: string;
-  modified: string;
-  image: string | null;
-  slug: string;
-}) {
-  const url = absoluteUrl(`/blog/${slug}`);
-  const organization = {
-    "@type": "Organization",
-    "@id": absoluteUrl("/#organization"),
-    name: siteConfig.name,
-    logo: { "@type": "ImageObject", url: absoluteUrl("/logo.png") },
-  };
-  return (
-    <JsonLd
-      data={{
-        "@type": "BlogPosting",
-        headline: title,
-        description: excerpt,
-        datePublished: date,
-        dateModified: modified,
-        image: image ?? undefined,
-        url,
-        mainEntityOfPage: url,
-        author: organization,
-        publisher: organization,
-      }}
-    />
   );
 }

@@ -2,8 +2,8 @@
 // One Prisma client per server process. `server-only` makes the build fail
 // if a client component ever imports this file (it would leak DATABASE_URL).
 import "server-only";
+import { PrismaClient } from "@db/client";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../../generated/prisma/client";
 
 const createClient = () =>
   new PrismaClient({

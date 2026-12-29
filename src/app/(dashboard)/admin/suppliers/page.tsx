@@ -1,16 +1,16 @@
 // src/app/(dashboard)/admin/suppliers/page.tsx
 // Suppliers: what you owe, what's on the way and what's paid ahead, then everyone by name.
+
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { FilterMenu } from "@/components/admin/filter-menu";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary, successNotice } from "@/components/admin/styles";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   SupplierFigures,
   SupplierLines,
-} from "@/components/admin/supplier-list";
+} from "@/components/admin/purchases/supplier-list";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
 import {
   EmptyState,
   hrefWith,
@@ -19,14 +19,16 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
+} from "@/components/admin/shared/lists/list-page";
+import { primary, successNotice } from "@/components/admin/shared/styles";
 import {
   getSupplierFigures,
   listSuppliers,
   supplierShowName,
   supplierShows,
   supplierViews,
-} from "@/lib/admin/suppliers";
+} from "@/lib/admin/purchases/suppliers";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Suppliers" };
@@ -34,8 +36,6 @@ export const metadata: Metadata = { title: "Suppliers" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function SuppliersPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

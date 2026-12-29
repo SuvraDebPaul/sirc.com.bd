@@ -1,11 +1,11 @@
 // src/app/(dashboard)/admin/activities/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContentLines } from "@/components/admin/content-lines";
-import { FigureBox } from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { FigureBox } from "@/components/admin/shared/lists/figure-cards";
+import { ContentLines } from "@/components/admin/website/content-lines";
 import { RESOURCES_MENU_LIMIT } from "@/config/menus/resources-menu";
-import { listActivities } from "@/lib/admin/activities";
+import { listActivities } from "@/lib/admin/website/activities";
 
 export const metadata: Metadata = { title: "Activities" };
 

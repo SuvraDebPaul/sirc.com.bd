@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/repairs/[id]/pdf/[paper]/route.ts
 // A repair's receipt or service report as a PDF. ?download=1 saves it, ?style=pad for the pad.
-import { requireStaff } from "@/lib/auth/session";
-import { renderRepairPdf } from "@/lib/quotations/pdf";
-import { loadRepairDoc, repairFileName } from "@/lib/repairs/document";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { requireStaff } from "@/lib/auth/session";
+import { renderRepairPdf } from "@/lib/documents/pdf/repair";
+import { loadRepairDoc, repairFileName } from "@/lib/repairs/document";
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   request: Request,

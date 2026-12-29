@@ -1,11 +1,16 @@
 // src/app/(dashboard)/admin/warranties/page.tsx
 // Warranty certificates, newest first, and the challans that still need one.
+
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary } from "@/components/admin/styles";
+import {
+  WarrantyFigures,
+  WarrantyLines,
+  WarrantyToDo,
+} from "@/components/admin/after-sales/warranty-list";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   EmptyState,
   ListCard,
@@ -13,19 +18,16 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import {
-  WarrantyFigures,
-  WarrantyLines,
-  WarrantyToDo,
-} from "@/components/admin/warranty-list";
+} from "@/components/admin/shared/lists/list-page";
+import { primary } from "@/components/admin/shared/styles";
 import {
   getWarrantyFigures,
   listWarranties,
   RECENT_DAYS,
   warrantyShows,
-} from "@/lib/admin/warranties";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/lib/admin/after-sales/warranties";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Warranties" };
@@ -34,7 +36,6 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const tabs = ["TODO", ...warrantyShows] as const;
 
 export default function WarrantiesPage(props: Props) {

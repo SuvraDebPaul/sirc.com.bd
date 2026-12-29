@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AddToBasket } from "@/components/cart/add-to-basket";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Button } from "@/components/ui/button";
 import { whatsappLink } from "@/config/site";
-import { formatPrice, stockLabel } from "@/lib/catalog/format";
+import { buyingFacts } from "@/lib/catalog/buying";
+import { formatPrice, plural, stockLabel } from "@/lib/catalog/format";
 import { caps } from "@/lib/catalog/naming";
 import { keySpecs, overviewBullets } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
@@ -324,7 +326,7 @@ export function InTheBoxPanel({ product }: PanelProps) {
     <div>
       <PanelHeading
         title="What's in the box"
-        text={`${product.includes.length} items ship with the standard package.`}
+        text={`${plural(product.includes.length, "item")} in the standard package.`}
       />
       <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {product.includes.map((item, i) => (
@@ -552,25 +554,24 @@ export function ReviewsPanel({ product }: PanelProps) {
 /* ----------------------------------------------------- tab-bar mini CTA */
 
 export function TabBarCta({ product }: PanelProps) {
-  const priced = product.priceMode === "FIXED" && product.price;
+  const { price, buyable, quoteHref, item } = buyingFacts(product);
   return (
     <>
-      <div className="max-w-56 text-right leading-tight">
+      <div className="min-w-0 max-w-56 leading-tight xl:text-right">
         <p className="truncate text-xs text-muted-foreground">{product.name}</p>
         <p className="text-sm font-semibold text-foreground tabular-nums">
-          {priced && product.price
-            ? formatPrice(product.price)
-            : "Price on request"}
+          {price ? formatPrice(price) : "Price on request"}
         </p>
       </div>
-      <Button asChild size="sm" className="h-9 rounded-full px-4">
-        <Link
-          href={`/request-quote?product=${encodeURIComponent(product.slug)}`}
-          prefetch={false}
-        >
-          Request a quote
-        </Link>
-      </Button>
+      {buyable ? (
+        <AddToBasket item={item} />
+      ) : (
+        <Button asChild size="sm" className="h-9 rounded-full px-4">
+          <Link href={quoteHref} prefetch={false}>
+            Request a quote
+          </Link>
+        </Button>
+      )}
     </>
   );
 }

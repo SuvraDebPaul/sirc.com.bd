@@ -7,11 +7,11 @@ import {
   CategoryBrands,
   MoreCategories,
 } from "@/components/catalog/listing-extras";
-import { ProductBrowser } from "@/components/catalog/product-browser";
+import { ProductListing } from "@/components/catalog/product-listing";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { TypeTiles } from "@/components/catalog/showcase-tiles";
 import { Container } from "@/components/layout/container";
-import { ItemListJsonLd } from "@/components/seo/json-ld";
+import { ListJsonLd, productItems } from "@/components/seo/json-ld";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { categoryPicture } from "@/config/showcase";
 import {
@@ -23,7 +23,7 @@ import {
 import {
   findCategory,
   getCategoryProducts,
-  getCategoryTree,
+  getDirectory,
 } from "@/lib/catalog/data";
 import { plural } from "@/lib/catalog/format";
 import { openGraph, pageTitle, withClosing } from "@/lib/seo";
@@ -35,8 +35,7 @@ export const instant = false;
 
 // Every category with products is prerendered at build
 export async function generateStaticParams() {
-  const tree = await getCategoryTree();
-  return tree.map((c) => ({ slug: c.slug }));
+  return (await getDirectory()).map((c) => ({ slug: c.slug }));
 }
 
 export async function generateMetadata({
@@ -118,12 +117,16 @@ export default async function CategoryPage({
         </Container>
       ) : null}
       <Container className="py-8 lg:py-12">
-        <ProductBrowser products={products} facets={["category", "brand"]} />
+        <ProductListing
+          products={products}
+          source={`/api/products/category/${top.slug}`}
+          facets={["category", "brand"]}
+        />
       </Container>
-      <ItemListJsonLd
+      <ListJsonLd
         name={categoryTitle(top)}
         path={categoryHref(top.slug)}
-        products={products}
+        items={productItems(products)}
       />
       <CategoryBrands name={top.name} products={products} />
       <BuyingGuide topSlug={top.slug} name={top.name} guide={about.guide} />

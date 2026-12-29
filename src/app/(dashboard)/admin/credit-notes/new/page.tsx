@@ -5,21 +5,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CreditNoteForm } from "@/components/admin/credit-note-form";
-import { PickRow } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { btn } from "@/components/admin/styles";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { CreditNoteForm } from "@/components/admin/sales/credit-note-form";
+import { PickRow } from "@/components/admin/shared/lists/doc-rows";
 import {
   EmptyState,
   ListCard,
   ListToolbar,
-  PageHeader,
   SearchBox,
-} from "@/components/admin/ui";
-import { creditable, creditFormSource } from "@/lib/admin/credit-notes";
-import { peekDocumentCounter } from "@/lib/admin/numbering";
+} from "@/components/admin/shared/lists/list-page";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { btn } from "@/components/admin/shared/styles";
+import { creditable, creditFormSource } from "@/lib/admin/sales/credit-notes";
+import { peekDocumentCounter } from "@/lib/admin/shared/numbering";
+import { dhakaToday, formatDay } from "@/lib/dates";
 import { formatMoney } from "@/lib/purchases/money";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "New credit note" };
@@ -27,8 +28,6 @@ export const metadata: Metadata = { title: "New credit note" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function NewCreditNotePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

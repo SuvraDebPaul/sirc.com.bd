@@ -2,29 +2,28 @@
 // One industry, written in the back office (/admin/industries). Static; refreshed when the
 // industry (or a solution, service or article it links to) is saved.
 
-import { Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
+import { ServiceCards } from "@/components/content/card-lists";
 import { CoverImage } from "@/components/content/cover-image";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { ContactCard, LinkCard, Section } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { iconByName } from "@/config/category-icons";
-import { fallbackFeatures, resolveStory } from "@/config/menu-features";
+import { solutionIcon } from "@/config/category-icons";
 import { industryHref, productRefLinks } from "@/config/menus/industries-menu";
-import { solutionHref, solutionIcon } from "@/config/menus/solutions-menu";
-import { getInstrumentsFor } from "@/lib/catalog/data";
-import { getCatalogMenu } from "@/lib/catalog/menu";
+import { fallbackFeatures, resolveStory } from "@/config/menus/menu-features";
+import { solutionHref } from "@/config/menus/solutions-menu";
+import { getCategories, getInstrumentsFor } from "@/lib/catalog/data";
 import {
   getPublishedIndustries,
   getPublishedIndustry,
 } from "@/lib/content/industries";
 import { getLivePosts } from "@/lib/content/posts";
 import { isEmptyDoc } from "@/lib/content/rich-text";
-import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { getPublishedServices } from "@/lib/content/services";
 import { getPublishedSolutions } from "@/lib/content/solutions";
 import { openGraph, pageTitle, SITE_TITLE, withClosing } from "@/lib/seo";
 
@@ -73,7 +72,7 @@ export default async function IndustryPage({ params }: Props) {
   const industry = await getPublishedIndustry((await params).slug);
   if (!industry) notFound();
   const [catalog, solutions, services, posts, products] = await Promise.all([
-    getCatalogMenu(),
+    getCategories(industry.products.map((ref) => ref.split("/")[0])),
     getPublishedSolutions(),
     getPublishedServices(),
     getLivePosts(),
@@ -84,7 +83,10 @@ export default async function IndustryPage({ params }: Props) {
       8,
     ),
   ]);
-  const instruments = productRefLinks(industry.products, catalog);
+  const instruments = productRefLinks(
+    industry.products,
+    catalog.map((c) => ({ ...c, subcategories: c.children })),
+  );
   const serviceCards = pick(industry.services, services);
   const areas = pick(industry.solutions, solutions);
   const story = resolveStory(industry.story ?? fallbackFeatures.story, posts);
@@ -129,19 +131,10 @@ export default async function IndustryPage({ params }: Props) {
 
           {serviceCards.length ? (
             <Section id="services" title="Services">
-              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {serviceCards.map((s) => (
-                  <li key={s.slug}>
-                    <LinkCard
-                      href={serviceHref(s.slug)}
-                      icon={iconByName(s.icon, Wrench)}
-                      cover={s.coverImage}
-                      title={s.title}
-                      text={s.summary}
-                    />
-                  </li>
-                ))}
-              </ul>
+              <ServiceCards
+                services={serviceCards}
+                className="gap-4 xl:grid-cols-3"
+              />
             </Section>
           ) : null}
         </div>

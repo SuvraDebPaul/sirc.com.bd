@@ -1,12 +1,15 @@
 // src/app/(dashboard)/admin/refunds/page.tsx
 // Money paid back, newest first: to customers, and by suppliers.
+
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { RefundFigures, RefundLines } from "@/components/admin/return-list";
-import { primary, successNotice } from "@/components/admin/styles";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  RefundFigures,
+  RefundLines,
+} from "@/components/admin/sales/return-list";
 import {
   EmptyState,
   ListCard,
@@ -14,10 +17,12 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import { partyKinds } from "@/lib/admin/credit-notes";
-import { getRefundFigures, listRefunds } from "@/lib/admin/refunds";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/components/admin/shared/lists/list-page";
+import { primary, successNotice } from "@/components/admin/shared/styles";
+import { partyKinds } from "@/lib/admin/sales/credit-notes";
+import { getRefundFigures, listRefunds } from "@/lib/admin/sales/refunds";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Refunds" };
@@ -25,8 +30,6 @@ export const metadata: Metadata = { title: "Refunds" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function RefundsPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

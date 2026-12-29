@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/products/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { ProductForm } from "@/components/admin/product-form";
-import { PageHeader } from "@/components/admin/ui";
-import { getProductOptions } from "@/lib/admin/products";
+import { ProductForm } from "@/components/admin/catalogue/product-form";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { getProductOptions } from "@/lib/admin/catalogue/products";
 import { getSalesSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Add product" };

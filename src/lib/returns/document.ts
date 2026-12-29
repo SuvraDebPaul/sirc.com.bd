@@ -1,12 +1,14 @@
 // src/lib/returns/document.ts
 // A credit note as its page and PDF show it. Ours to a customer prints in the same layout as
 // the invoice it's against; a supplier's is only our record of theirs.
+
+import { docFileName } from "@/lib/documents/house";
+import type { PrintDoc } from "@/lib/documents/pdf/priced";
 import "server-only";
+import { dayOf, formatDay } from "@/lib/dates";
 import { signerSelect, toSigner } from "@/lib/documents/signer";
 import { loadInvoiceDoc } from "@/lib/invoices/document";
 import { prisma } from "@/lib/prisma";
-import { dayOf, formatDay } from "@/lib/quotations/dates";
-import type { PrintDoc } from "@/lib/quotations/pdf";
 
 export async function creditNotePrintDoc(id: string): Promise<PrintDoc | null> {
   const note = await prisma.creditNote.findUnique({
@@ -92,4 +94,4 @@ export async function creditNotePrintDoc(id: string): Promise<PrintDoc | null> {
 
 /** "SIRC-Credit-Note-CN-0000001.pdf" */
 export const creditNoteFileName = (number: string, pad = false) =>
-  `SIRC-Credit-Note-${number}${pad ? "-without-pad" : ""}.pdf`;
+  docFileName("Credit-Note", number, pad);

@@ -1,30 +1,34 @@
 // src/app/(dashboard)/admin/refunds/[id]/page.tsx
 // One refund: which payment it came out of, its details and history.
-import { MessageCircle, PencilLine, Phone } from "lucide-react";
+
+import { PencilLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm } from "@/components/admin/record-forms";
-import { Facts, heroButton, RecordHero } from "@/components/admin/record-hero";
-import { DeleteRefund } from "@/components/admin/refund-form";
-import { successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { Panel, Pill } from "@/components/admin/ui";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DeleteRefund } from "@/components/admin/sales/refund-form";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
-  formatDateTime,
-  formatPhone,
-  refundMessage,
-  whatsappTo,
-} from "@/lib/admin/format";
-import { getActivities } from "@/lib/admin/queries";
-import { getRefund } from "@/lib/admin/refunds";
+  Facts,
+  HeroCall,
+  HeroWhatsApp,
+  heroButton,
+  RecordHero,
+} from "@/components/admin/shared/page/record-hero";
+import { successNotice } from "@/components/admin/shared/styles";
+import { getRefund } from "@/lib/admin/sales/refunds";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
+import { refundMessage, whatsappTo } from "@/lib/admin/shared/messages";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { formatDay } from "@/lib/dates";
+import { formatPhone } from "@/lib/forms/phone";
 import { formatMoney, round2, TAKA } from "@/lib/purchases/money";
-import { formatDay } from "@/lib/quotations/dates";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -73,14 +77,9 @@ async function RefundView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            {r.party.phone ? (
-              <a href={`tel:${r.party.phone}`} className={heroButton}>
-                <Phone className="size-4" aria-hidden="true" />
-                Call
-              </a>
-            ) : null}
+            {r.party.phone ? <HeroCall phone={r.party.phone} /> : null}
             {customer && r.party.phone ? (
-              <a
+              <HeroWhatsApp
                 href={whatsappTo(
                   r.party.phone,
                   refundMessage(
@@ -88,13 +87,7 @@ async function RefundView({ params, searchParams }: Props) {
                     staff.name,
                   ),
                 )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={heroButton}
-              >
-                <MessageCircle className="size-4" aria-hidden="true" />
-                WhatsApp
-              </a>
+              />
             ) : null}
             <Link href={`/admin/refunds/${r.id}/edit`} className={heroButton}>
               <PencilLine className="size-4" aria-hidden="true" />
@@ -139,10 +132,7 @@ async function RefundView({ params, searchParams }: Props) {
             </DocRows>
           </Panel>
           <Panel title="Notes and history">
-            <NoteForm subject="REFUND" id={r.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory subject="REFUND" id={r.id} entries={activities} />
           </Panel>
         </div>
         <div className="min-w-0 space-y-5">

@@ -1,8 +1,9 @@
 // src/app/(public)/quotation/[token]/pdf/route.ts
 // The customer's PDF copy, by the link's token. Drafts aren't shared.
+
 import { getCurrentStaff } from "@/lib/auth/session";
+import { renderQuotationPdf } from "@/lib/documents/pdf/priced";
 import { loadQuotationDoc, quotationFileName } from "@/lib/quotations/document";
-import { renderQuotationPdf } from "@/lib/quotations/pdf";
 
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 

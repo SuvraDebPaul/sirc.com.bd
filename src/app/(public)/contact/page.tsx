@@ -1,19 +1,20 @@
 // src/app/(public)/contact/page.tsx
-import { Clock, Mail, MapPin, Phone, Wrench } from "lucide-react";
+
+import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
-import { LinkCard } from "@/components/content/parts";
+import { ServiceCards } from "@/components/content/card-lists";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
-import { iconByName } from "@/config/category-icons";
+import { CompanyPageJsonLd } from "@/components/seo/json-ld";
 import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
 import { getPublishedIndustries } from "@/lib/content/industries";
-import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { getPublishedServices } from "@/lib/content/services";
 import { openGraph } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 import { QuoteForm } from "../request-quote/quote-form";
@@ -39,6 +40,11 @@ export default async function ContactPage({ searchParams }: Props) {
     whatsappLink(contact.whatsapp, message);
   return (
     <>
+      <CompanyPageJsonLd
+        type="ContactPage"
+        name="Talk to an engineer"
+        path="/contact"
+      />
       <CatalogHero
         crumbs={[{ label: "Contact" }]}
         eyebrow="Contact"
@@ -100,19 +106,10 @@ export default async function ContactPage({ searchParams }: Props) {
             text="Your question may already have a page."
             action={{ label: "All solutions", href: "/solutions" }}
           />
-          <ul className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {services.slice(0, 3).map((s) => (
-              <li key={s.slug}>
-                <LinkCard
-                  href={serviceHref(s.slug)}
-                  icon={iconByName(s.icon, Wrench)}
-                  cover={s.coverImage}
-                  title={s.title}
-                  text={s.summary}
-                />
-              </li>
-            ))}
-          </ul>
+          <ServiceCards
+            services={services.slice(0, 3)}
+            className="mt-7 lg:grid-cols-3"
+          />
         </Container>
       </section>
     </>

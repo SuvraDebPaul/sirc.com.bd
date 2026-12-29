@@ -1,7 +1,7 @@
 // src/lib/reports/figures.ts
 // Report maths with no database access: what sold units cost, profit, and how late money is.
 // Whole taka throughout.
-import { addDays } from "@/lib/quotations/dates";
+import { addDays } from "@/lib/dates";
 
 /* ---------------------------------------------------- what an invoice cost */
 

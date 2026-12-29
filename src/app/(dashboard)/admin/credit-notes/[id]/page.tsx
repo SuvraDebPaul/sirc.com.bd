@@ -1,37 +1,38 @@
 // src/app/(dashboard)/admin/credit-notes/[id]/page.tsx
 // One credit note: the printed document (ours) or our record of it (a supplier's).
-import { Landmark, MessageCircle, Phone, Undo2 } from "lucide-react";
+
+import { Landmark, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DeleteCreditNote } from "@/components/admin/credit-note-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm } from "@/components/admin/record-forms";
+import { VatPanel } from "@/components/admin/accounts/vat-panel";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DeleteCreditNote } from "@/components/admin/sales/credit-note-form";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { PdfButtons } from "@/components/admin/shared/page/document-buttons";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
+  HeroCall,
+  HeroWhatsApp,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { card, successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { Panel, PdfButtons, Pill } from "@/components/admin/ui";
-import { VatPanel } from "@/components/admin/vat-panel";
-import { DocumentSheet } from "@/components/quotations/quotation-sheet";
-import { getCreditNote } from "@/lib/admin/credit-notes";
-import { advancesOf } from "@/lib/admin/credit-source";
-import {
-  creditMessage,
-  formatDateTime,
-  formatPhone,
-  whatsappTo,
-} from "@/lib/admin/format";
-import { getActivities } from "@/lib/admin/queries";
-import { vatFormFor } from "@/lib/admin/vat";
+} from "@/components/admin/shared/page/record-hero";
+import { card, successNotice } from "@/components/admin/shared/styles";
+import { DocumentSheet } from "@/components/documents/quotation-sheet";
+import { vatFormFor } from "@/lib/admin/accounts/vat";
+import { getCreditNote } from "@/lib/admin/sales/credit-notes";
+import { advancesOf } from "@/lib/admin/sales/credit-source";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
+import { creditMessage, whatsappTo } from "@/lib/admin/shared/messages";
 import { requireStaff } from "@/lib/auth/session";
+import { formatDay } from "@/lib/dates";
+import { formatPhone } from "@/lib/forms/phone";
 import { formatMoney } from "@/lib/purchases/money";
-import { formatDay } from "@/lib/quotations/dates";
 import { creditNotePrintDoc } from "@/lib/returns/document";
 import { plural } from "@/lib/todo/todo";
 
@@ -112,14 +113,9 @@ async function CreditNoteView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            {n.party.phone ? (
-              <a href={`tel:${n.party.phone}`} className={heroButton}>
-                <Phone className="size-4" aria-hidden="true" />
-                Call
-              </a>
-            ) : null}
+            {n.party.phone ? <HeroCall phone={n.party.phone} /> : null}
             {customer && n.party.phone ? (
-              <a
+              <HeroWhatsApp
                 href={whatsappTo(
                   n.party.phone,
                   creditMessage(
@@ -131,13 +127,7 @@ async function CreditNoteView({ params, searchParams }: Props) {
                     staff.name,
                   ),
                 )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={heroButton}
-              >
-                <MessageCircle className="size-4" aria-hidden="true" />
-                WhatsApp
-              </a>
+              />
             ) : null}
             {customer ? (
               <PdfButtons
@@ -220,10 +210,11 @@ async function CreditNoteView({ params, searchParams }: Props) {
             </Panel>
           )}
           <Panel title="Notes and history">
-            <NoteForm subject="CREDIT_NOTE" id={n.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory
+              subject="CREDIT_NOTE"
+              id={n.id}
+              entries={activities}
+            />
           </Panel>
         </div>
         <div className="min-w-0 space-y-5">

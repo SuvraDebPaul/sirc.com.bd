@@ -41,12 +41,6 @@ export const formatMoney = (n: number, currency: string) => {
   return `${sign}${Number.isInteger(abs) ? formatPrice(abs) : `৳${takaPaisa.format(abs)}`}`;
 };
 
-/** A typed amount: "1,250.5" → 1250.5. Empty or nonsense is 0. */
-export const parseMoney = (text: string) => {
-  const n = Number.parseFloat(text.replace(/[^\d.]/g, ""));
-  return Number.isFinite(n) ? round2(n) : 0;
-};
-
 export type PurchaseCharges = {
   discount: number;
   freight: number;

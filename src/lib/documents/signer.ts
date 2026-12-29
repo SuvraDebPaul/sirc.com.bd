@@ -1,8 +1,8 @@
 // src/lib/documents/signer.ts
 // The signature block on quotations, invoices and money receipts, built from the signing
 // staff member's profile (Your account → Profile and Signature).
+import { formatPhone } from "@/lib/forms/phone";
 import "server-only";
-import { formatPhone } from "@/lib/admin/format";
 import { signatureImageUrl } from "@/lib/images/cloudinary-url";
 
 export const signerSelect = {

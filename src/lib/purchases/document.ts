@@ -1,17 +1,18 @@
 // src/lib/purchases/document.ts
 // What our purchase order to a supplier prints. Never mentions the customer or the sales
 // order the goods are for: it goes to the supplier.
+import {
+  type DocHouse,
+  docFileName,
+  documentHouse,
+} from "@/lib/documents/house";
 import "server-only";
-import { siteConfig } from "@/config/site";
 import { shownLine } from "@/lib/catalog/naming";
+import { dayOf } from "@/lib/dates";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
-import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
-import { dayOf } from "@/lib/quotations/dates";
-import type { QuotationDoc } from "@/lib/quotations/document";
-import { getSiteSettings } from "@/lib/settings";
 
-export type PurchaseDoc = {
+export type PurchaseDoc = DocHouse & {
   number: string;
   orderDate: string;
   expectedDate: string | null;
@@ -41,13 +42,10 @@ export type PurchaseDoc = {
   deliverTo: string;
   notes: string | null;
   signer: DocSigner | null;
-  pad: QuotationDoc["pad"];
-  letterhead: QuotationDoc["letterhead"];
-  seller: QuotationDoc["seller"];
 };
 
 export async function loadPurchaseDoc(id: string): Promise<PurchaseDoc | null> {
-  const [p, settings, pad] = await Promise.all([
+  const [p, house] = await Promise.all([
     prisma.purchase.findUnique({
       where: { id },
       include: {
@@ -57,24 +55,11 @@ export async function loadPurchaseDoc(id: string): Promise<PurchaseDoc | null> {
         signedBy: signerSelect,
       },
     }),
-    getSiteSettings(),
-    prisma.siteSettings.findUnique({
-      where: { id: 1 },
-      select: { padTopMm: true, padBottomMm: true, letterheadUrl: true },
-    }),
+    documentHouse(),
   ]);
   if (!p) return null;
-  const { contact, company } = settings;
   const { address, country, name } = p.supplier;
-  const seller = {
-    name: company.legalName || siteConfig.name,
-    address: contact.address,
-    phone: contact.phoneDisplay,
-    email: contact.email,
-    website: new URL(siteConfig.url).host,
-    tradeLicence: company.tradeLicence,
-    whatsapp: contact.whatsapp,
-  };
+  const { seller } = house;
   return {
     number: p.number,
     orderDate: dayOf(p.orderDate),
@@ -117,14 +102,10 @@ export async function loadPurchaseDoc(id: string): Promise<PurchaseDoc | null> {
     deliverTo: p.deliverTo || `${seller.name}\n${seller.address}`,
     notes: p.notes,
     signer: toSigner(p.signedBy ?? p.createdBy),
-    pad: { topMm: pad?.padTopMm ?? 45, bottomMm: pad?.padBottomMm ?? 25 },
-    letterhead: pad?.letterheadUrl
-      ? letterheadImageUrl(pad.letterheadUrl)
-      : null,
-    seller,
+    ...house,
   };
 }
 
 /** "SIRC-Purchase-Order-PO-0000001.pdf" */
 export const purchaseFileName = (number: string, pad = false) =>
-  `SIRC-Purchase-Order-${number}${pad ? "-without-pad" : ""}.pdf`;
+  docFileName("Purchase-Order", number, pad);

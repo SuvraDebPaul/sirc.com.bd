@@ -1,52 +1,43 @@
 // src/app/(dashboard)/admin/quotations/[id]/page.tsx
 // One quotation: the document as the customer sees it, ways to send it, the customer's
 // answer, turning it into an order, and its history.
-import {
-  ClipboardCheck,
-  PencilLine,
-  Phone,
-  ReceiptText,
-  Send,
-} from "lucide-react";
+
+import { ClipboardCheck, PencilLine, ReceiptText, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DealFlowPanel } from "@/components/admin/deal-flow";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PoPanel } from "@/components/admin/po-panel";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DealFlowPanel } from "@/components/admin/sales/deal-flow";
+import { PoPanel } from "@/components/admin/sales/po-panel";
 import {
   ConvertToOrder,
   CopyAndDelete,
   OutcomeButtons,
-  ShareTools,
-} from "@/components/admin/quotation-actions";
-import { NoteForm } from "@/components/admin/record-forms";
+  QuotationShareTools,
+} from "@/components/admin/sales/quotation-actions";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { Pill, StatusBadge } from "@/components/admin/shared/page/badges";
+import {
+  OriginWarning,
+  PdfButtons,
+} from "@/components/admin/shared/page/document-buttons";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
+  HeroCall,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { card, successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { ReminderBox } from "@/components/admin/todo-forms";
-import {
-  OriginWarning,
-  Panel,
-  PdfButtons,
-  Pill,
-  StatusBadge,
-} from "@/components/admin/ui";
-import { QuotationSheet } from "@/components/quotations/quotation-sheet";
+} from "@/components/admin/shared/page/record-hero";
+import { card, successNotice } from "@/components/admin/shared/styles";
+import { ReminderBox } from "@/components/admin/todo/todo-forms";
+import { QuotationSheet } from "@/components/documents/quotation-sheet";
 import { districts } from "@/config/commerce";
-import {
-  formatAgo,
-  formatDateTime,
-  formatPhone,
-  whatsappTo,
-} from "@/lib/admin/format";
+import { getQuotation } from "@/lib/admin/sales/quotations";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatAgo, formatDateTime } from "@/lib/admin/shared/format";
 import {
   invoiceState,
   invoiceStatusName,
@@ -54,16 +45,16 @@ import {
   quotationEditable,
   quotationState,
   quotationStatusName,
-} from "@/lib/admin/labels";
-import { getActivities } from "@/lib/admin/queries";
-import { getQuotation } from "@/lib/admin/quotations";
-import { reminderFor } from "@/lib/admin/todo";
+} from "@/lib/admin/shared/labels";
+import { whatsappTo } from "@/lib/admin/shared/messages";
+import { reminderFor } from "@/lib/admin/todo/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
-import { toPo } from "@/lib/customer-po/po";
+import { dhakaToday, formatDay } from "@/lib/dates";
+import { toPo } from "@/lib/documents/customer-po";
+import { formatPhone } from "@/lib/forms/phone";
 import { quotationUrl } from "@/lib/mail/alerts";
 import { mailConfigured } from "@/lib/mail/send";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { loadQuotationDoc } from "@/lib/quotations/document";
 import {
   equipmentName,
@@ -71,6 +62,7 @@ import {
   stageName,
   stageTone,
 } from "@/lib/repairs/repairs";
+import { UUID } from "@/lib/search-params";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -78,8 +70,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Quotation" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function QuotationPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -139,10 +129,7 @@ async function QuotationView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            <a href={`tel:${q.phone}`} className={heroButton}>
-              <Phone className="size-4" aria-hidden="true" />
-              Call
-            </a>
+            <HeroCall phone={q.phone} />
             <PdfButtons
               href={`/admin/quotations/${q.id}/pdf`}
               what="Quotation"
@@ -210,10 +197,11 @@ async function QuotationView({ params, searchParams }: Props) {
           </div>
 
           <Panel title="Notes and history">
-            <NoteForm subject="QUOTATION" id={q.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory
+              subject="QUOTATION"
+              id={q.id}
+              entries={activities}
+            />
           </Panel>
         </div>
 
@@ -236,7 +224,7 @@ async function QuotationView({ params, searchParams }: Props) {
                 items={doc.items}
                 editHref={`/admin/quotations/${q.id}/edit`}
               />
-              <ShareTools
+              <QuotationShareTools
                 id={q.id}
                 draft={q.status === "DRAFT"}
                 email={q.email}

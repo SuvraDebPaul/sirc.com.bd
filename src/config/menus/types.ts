@@ -1,6 +1,5 @@
 // src/config/menus/types.ts
-import type { LucideIcon } from "lucide-react";
-import type { CategoryFeatures } from "@/config/menu-features";
+import type { CategoryFeatures } from "./menu-features";
 
 export type MegaLink = {
   label: string;
@@ -14,7 +13,8 @@ export type MegaLink = {
 export type MegaGroup = {
   slug: string;
   name: string;
-  icon: LucideIcon;
+  /** Icon name from config/category-icons.ts. */
+  icon: string;
   href: string;
   /** Shown next to the name in column 1 and in "View all N". Omit to hide. */
   count?: number;

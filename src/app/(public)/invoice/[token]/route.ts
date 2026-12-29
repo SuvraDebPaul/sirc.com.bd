@@ -1,12 +1,13 @@
 // src/app/(public)/invoice/[token]/route.ts
 // The customer's invoice PDF, by the link's token. Drafts and void invoices aren't shared.
+
 import { getCurrentStaff } from "@/lib/auth/session";
+import { renderDocumentPdf } from "@/lib/documents/pdf/priced";
 import {
   invoiceFileName,
   invoicePrintDoc,
   loadInvoiceDoc,
 } from "@/lib/invoices/document";
-import { renderDocumentPdf } from "@/lib/quotations/pdf";
 
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 

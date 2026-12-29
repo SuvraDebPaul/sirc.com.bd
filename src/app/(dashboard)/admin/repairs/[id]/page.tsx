@@ -1,20 +1,20 @@
 // src/app/(dashboard)/admin/repairs/[id]/page.tsx
 // One repair job, from receiving the equipment to giving it back.
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm } from "@/components/admin/record-forms";
-import { RepairJobView } from "@/components/admin/repair-view";
-import { successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { ReminderBox } from "@/components/admin/todo-forms";
-import { getActivities } from "@/lib/admin/queries";
-import { quotationSigners } from "@/lib/admin/quotations";
-import { getRepair } from "@/lib/admin/repairs";
-import { reminderFor } from "@/lib/admin/todo";
+import { RepairJobView } from "@/components/admin/after-sales/repair-view";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { successNotice } from "@/components/admin/shared/styles";
+import { ReminderBox } from "@/components/admin/todo/todo-forms";
+import { getRepair } from "@/lib/admin/after-sales/repairs";
+import { quotationSigners } from "@/lib/admin/sales/quotations";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { reminderFor } from "@/lib/admin/todo/todo";
 import { requireStaff } from "@/lib/auth/session";
-import { dhakaToday } from "@/lib/quotations/dates";
+import { dhakaToday } from "@/lib/dates";
 import { loadRepairDoc } from "@/lib/repairs/document";
 
 type Props = {
@@ -66,12 +66,7 @@ async function RepairPageView({ params, searchParams }: Props) {
         staff={staff}
         today={today}
         history={
-          <>
-            <NoteForm subject="REPAIR" id={id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
-          </>
+          <NotesAndHistory subject="REPAIR" id={id} entries={activities} />
         }
         reminder={
           <ReminderBox

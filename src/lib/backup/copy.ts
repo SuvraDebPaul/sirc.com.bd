@@ -1,6 +1,6 @@
 // src/lib/backup/copy.ts
 // A copy of the whole database in one compressed file, and putting it back. Used by the
-// website (run.ts) and by the commands in prisma/backup.ts, each with its own connection.
+// website (run.ts) and by the commands in scripts/backup.ts, each with its own connection.
 //
 // The file is gzipped text: a first line describing the tables, then every record as one
 // line of JSON written by PostgreSQL itself, so amounts and dates keep their exact values.

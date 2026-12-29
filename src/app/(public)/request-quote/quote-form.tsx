@@ -4,9 +4,15 @@
 import { CheckCircle2, Loader2, Send } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useEffectEvent, useRef } from "react";
-import { Field, FormAlert, inputClass } from "@/components/forms/field";
+import {
+  Field,
+  FormAlert,
+  inputClass,
+  TextInput,
+} from "@/components/forms/field";
+import { useFirstError } from "@/components/forms/use-first-error";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
-import { useSiteSettings } from "@/components/site-settings";
+import { useSiteSettings } from "@/components/providers/site-settings";
 import { whatsappLink } from "@/config/site";
 import type { ListItem } from "@/lib/cart/store";
 import { cn } from "@/lib/utils";
@@ -49,6 +55,7 @@ export function QuoteForm({
     submitQuote,
     initialQuoteState,
   );
+  const form = useFirstError(state);
   const successRef = useRef<HTMLDivElement>(null);
 
   const announceSuccess = useEffectEvent(() => onSuccess?.());
@@ -121,7 +128,7 @@ export function QuoteForm({
   const isGeneral = !about && !listItems?.length;
 
   return (
-    <form action={formAction} noValidate className="space-y-8">
+    <form ref={form} action={formAction} noValidate className="space-y-8">
       {/* Context comes from the page URL and is re-checked on the server */}
       <input
         type="hidden"
@@ -164,19 +171,16 @@ export function QuoteForm({
           {isGeneral ? "What do you need?" : "Your requirement"}
         </legend>
         {context.productSlug ? (
-          <Field label="Quantity" error={err("quantity")} className="max-w-40">
-            {(p) => (
-              <input
-                {...p}
-                type="number"
-                name="quantity"
-                min={1}
-                inputMode="numeric"
-                defaultValue={values.quantity || "1"}
-                className={inputClass}
-              />
-            )}
-          </Field>
+          <TextInput
+            label="Quantity"
+            error={err("quantity")}
+            className="max-w-40"
+            type="number"
+            name="quantity"
+            min={1}
+            inputMode="numeric"
+            defaultValue={values.quantity || "1"}
+          />
         ) : null}
         <Field
           label={
@@ -229,66 +233,49 @@ export function QuoteForm({
           Your details
         </legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Your name" error={err("name")}>
-            {(p) => (
-              <input
-                {...p}
-                name="name"
-                autoComplete="name"
-                defaultValue={values.name}
-                className={inputClass}
-              />
-            )}
-          </Field>
-          <Field label="Company" optional error={err("company")}>
-            {(p) => (
-              <input
-                {...p}
-                name="company"
-                autoComplete="organization"
-                defaultValue={values.company}
-                className={inputClass}
-              />
-            )}
-          </Field>
-          <Field label="Mobile number" error={err("phone")}>
-            {(p) => (
-              <input
-                {...p}
-                type="tel"
-                name="phone"
-                autoComplete="tel"
-                inputMode="tel"
-                placeholder="01712-345678"
-                defaultValue={values.phone}
-                className={inputClass}
-              />
-            )}
-          </Field>
-          <Field label="Email" optional error={err("email")}>
-            {(p) => (
-              <input
-                {...p}
-                type="email"
-                name="email"
-                autoComplete="email"
-                defaultValue={values.email}
-                className={inputClass}
-              />
-            )}
-          </Field>
-          <Field label="City / district" optional error={err("city")}>
-            {(p) => (
-              <input
-                {...p}
-                name="city"
-                autoComplete="address-level2"
-                placeholder="e.g. Chattogram"
-                defaultValue={values.city}
-                className={inputClass}
-              />
-            )}
-          </Field>
+          <TextInput
+            label="Your name"
+            error={err("name")}
+            name="name"
+            autoComplete="name"
+            defaultValue={values.name}
+          />
+          <TextInput
+            label="Company"
+            optional
+            error={err("company")}
+            name="company"
+            autoComplete="organization"
+            defaultValue={values.company}
+          />
+          <TextInput
+            label="Mobile number"
+            error={err("phone")}
+            type="tel"
+            name="phone"
+            autoComplete="tel"
+            inputMode="tel"
+            placeholder="01712-345678"
+            defaultValue={values.phone}
+          />
+          <TextInput
+            label="Email"
+            optional
+            error={err("email")}
+            type="email"
+            name="email"
+            autoComplete="email"
+            defaultValue={values.email}
+          />
+          <TextInput
+            label="City / district"
+            optional
+            error={err("city")}
+            name="city"
+            autoComplete="address-level2"
+            placeholder="e.g. Chattogram"
+            defaultValue={values.city}
+          />
         </div>
 
         <div>

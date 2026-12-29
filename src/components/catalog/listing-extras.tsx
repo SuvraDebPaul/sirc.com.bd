@@ -1,18 +1,19 @@
 // src/components/catalog/listing-extras.tsx
 // What sits under a product list. All server components and plain links, so search engines
 // can reach every product (the list itself shows 24 at a time and loads more on a click).
+
 import { ArrowRight, BookOpen, FileCheck2, Gauge, MapPin } from "lucide-react";
 import Link from "next/link";
 import { PostCover } from "@/components/content/post-cover";
 import { Container } from "@/components/layout/container";
 import { categoryHref } from "@/config/catalog-menu";
-import { featuresFor, resolveStory } from "@/config/menu-features";
 import { brandPicture, categoryPicture } from "@/config/showcase";
-import { getBrands, getCategoryTree } from "@/lib/catalog/data";
+import { getBrandCards, getNextCategories } from "@/lib/catalog/data";
 import { formatCount, formatPriceRange, plural } from "@/lib/catalog/format";
 import type { ProductCard, Ref } from "@/lib/catalog/types";
-import { getLivePosts } from "@/lib/content/posts";
+import { getStoryFor } from "@/lib/content/story";
 import { cn } from "@/lib/utils";
+import { ProductLinks } from "./product-links";
 import { SectionHeading } from "./section-heading";
 import { pictureGround, ShowcasePicture } from "./showcase-picture";
 import { BrandWall, CategoryTile } from "./showcase-tiles";
@@ -63,21 +64,11 @@ export function AllProducts({
         {sorted.map(([name, list]) => (
           <section key={name} aria-label={name}>
             <h2 className="text-sm font-semibold text-foreground">{name}</h2>
-            <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2 xl:grid-cols-3">
-              {list
+            <ProductLinks
+              products={list
                 .toSorted((a, b) => a.name.localeCompare(b.name))
-                .map((p) => (
-                  <li key={p.slug} className="min-w-0">
-                    <Link
-                      href={`/product/${p.slug}`}
-                      prefetch={false}
-                      className="block truncate text-muted-foreground hover:text-primary hover:underline"
-                    >
-                      {p.name}
-                    </Link>
-                  </li>
-                ))}
-            </ul>
+                .map((p) => [p.slug, p.name])}
+            />
           </section>
         ))}
       </div>
@@ -240,7 +231,7 @@ export async function BuyingGuide({
   guide?: string[];
   prices?: { name: string; products: ProductCard[] };
 }) {
-  const story = resolveStory(featuresFor(topSlug).story, await getLivePosts());
+  const story = await getStoryFor(topSlug);
   return (
     <section aria-labelledby="buying-guide" className="border-t bg-muted/30">
       <Container className="grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-14 lg:py-16">
@@ -348,13 +339,11 @@ export async function CategoryBrands({
   const counts = new Map<string, number>();
   for (const p of products)
     if (p.brand) counts.set(p.brand.slug, (counts.get(p.brand.slug) ?? 0) + 1);
-  const brands = (await getBrands())
-    .flatMap((b) => {
-      const count = counts.get(b.slug);
-      return count ? [{ ...b, count }] : [];
-    })
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 5);
+  const most = [...counts].sort((a, b) => b[1] - a[1]).map(([slug]) => slug);
+  const brands = (await getBrandCards(most.slice(0, 5))).map((b) => ({
+    ...b,
+    count: counts.get(b.slug),
+  }));
   if (brands.length < 2) return null;
   return (
     <Container
@@ -375,12 +364,7 @@ export async function CategoryBrands({
 
 /** The next categories in the catalogue's order, so a visitor can keep looking. */
 export async function MoreCategories({ current }: { current: string }) {
-  const tree = await getCategoryTree();
-  const at = tree.findIndex((c) => c.slug === current);
-  const next = [...tree.slice(at + 1), ...tree.slice(0, Math.max(at, 0))].slice(
-    0,
-    5,
-  );
+  const next = await getNextCategories(current, 5);
   if (!next.length) return null;
   return (
     <Container
@@ -405,36 +389,41 @@ export async function MoreCategories({ current }: { current: string }) {
   );
 }
 
-/** Two wide pictures under a product: the rest of its brand, and of its category. */
-export async function KeepLooking({
-  brand: ref,
-  category: { name, slug },
+/**
+ * Two wide pictures under a product: the rest of its brand, and of its category. Only what the
+ * page already has goes in here (no counts): it's on every product page, see catalog/labels.ts.
+ */
+export function KeepLooking({
+  brand,
+  category,
+  related,
 }: {
   brand: Ref | null;
   category: Ref;
+  /** Their photos stand in for a brand or category without a ready-made picture. */
+  related: ProductCard[];
 }) {
-  const [brands, tree] = await Promise.all([getBrands(), getCategoryTree()]);
-  const brand = brands.find((b) => b.slug === ref?.slug);
-  const category = tree.find((c) => c.slug === slug);
+  const photo = (from: ProductCard[]) => from.find((p) => p.image)?.image;
   const cards = [
-    brand && {
-      href: `/brand/${brand.slug}`,
-      eyebrow: "Same brand",
-      title: `More from ${brand.name}`,
-      count: brand.count,
-      picture: brandPicture(brand.slug),
-      photo: brand.photo,
-    },
-    category && {
-      href: categoryHref(slug),
+    ...(brand
+      ? [
+          {
+            href: `/brand/${brand.slug}`,
+            eyebrow: "Same brand",
+            title: `More from ${brand.name}`,
+            picture: brandPicture(brand.slug),
+            photo: photo(related.filter((p) => p.brand?.slug === brand.slug)),
+          },
+        ]
+      : []),
+    {
+      href: categoryHref(category.slug),
       eyebrow: "Same category",
-      title: name,
-      count: category.count,
-      picture: categoryPicture(slug),
-      photo: category.photo,
+      title: category.name,
+      picture: categoryPicture(category.slug),
+      photo: photo(related.toReversed()),
     },
-  ].filter((c) => c !== undefined);
-  if (!cards.length) return null;
+  ];
   return (
     <Container className="py-10 lg:py-14">
       <ul className="grid gap-4 lg:grid-cols-2">
@@ -456,8 +445,7 @@ export async function KeepLooking({
                   {c.title}
                 </span>
                 <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary">
-                  See {formatCount(c.count)}{" "}
-                  {c.count === 1 ? "product" : "products"}
+                  See all products
                   <ArrowRight
                     className="size-4 transition-transform group-hover:translate-x-0.5"
                     aria-hidden="true"

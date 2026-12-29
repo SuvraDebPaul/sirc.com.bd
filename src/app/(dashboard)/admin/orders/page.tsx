@@ -1,10 +1,11 @@
 // src/app/(dashboard)/admin/orders/page.tsx
 // Sales orders: what's in hand and what isn't billed yet, then every order, newest first.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { FilterMenu } from "@/components/admin/filter-menu";
-import { OrderFigures, OrderLines } from "@/components/admin/order-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { OrderFigures, OrderLines } from "@/components/admin/sales/order-list";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
 import {
   EmptyState,
   hrefWith,
@@ -13,23 +14,22 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
+} from "@/components/admin/shared/lists/list-page";
+import { getOrderFigures, listOrders } from "@/lib/admin/sales/orders";
 import {
   orderBillingName,
   orderBillings,
   orderStatuses,
   orderStatusName,
-} from "@/lib/admin/labels";
-import { getOrderFigures, listOrders } from "@/lib/admin/queries";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/lib/admin/shared/labels";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Sales orders" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function OrdersPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

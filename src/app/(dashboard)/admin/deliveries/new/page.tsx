@@ -6,22 +6,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DeliveryForm } from "@/components/admin/delivery-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { btn } from "@/components/admin/styles";
-import { PageHeader } from "@/components/admin/ui";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DeliveryForm } from "@/components/admin/sales/delivery-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { btn } from "@/components/admin/shared/styles";
 import {
   newDeliveryValues,
   returnDeliveryValues,
-} from "@/lib/admin/deliveries";
+} from "@/lib/admin/sales/deliveries";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "New delivery challan" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function NewDeliveryPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

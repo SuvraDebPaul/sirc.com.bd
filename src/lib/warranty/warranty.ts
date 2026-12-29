@@ -1,7 +1,7 @@
 // src/lib/warranty/warranty.ts
 // Rules shared by the warranty certificate pages (client) and their server code: how long,
 // until when, and the wording used until Settings has its own.
-import type { WarrantyKind } from "../../../generated/prisma/enums";
+import type { WarrantyKind } from "@db/enums";
 
 export const MAX_REPAIR_MONTHS = 6;
 export const MAX_PRODUCT_MONTHS = 120;

@@ -2,6 +2,7 @@
 // Back-office frame: the menu on the left, and a top bar with search, new documents, what's
 // waiting and the account. The frame is static; the session is read inside Suspense
 // boundaries (here for the menus, and in each page for its content).
+
 import type { Metadata } from "next";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
@@ -10,12 +11,16 @@ import {
   AdminMobileNav,
   AdminSidebarNav,
   AdminSidebarNavShell,
-} from "@/components/admin/admin-nav";
-import { AdminFrame } from "@/components/admin/frame";
-import { PageInfo } from "@/components/admin/page-info";
-import { QuickFind } from "@/components/admin/quick-find";
-import { AccountMenu, AlertsMenu, CreateMenu } from "@/components/admin/topbar";
-import { getNavCounts } from "@/lib/admin/queries";
+} from "@/components/admin/layout/admin-nav";
+import { AdminFrame } from "@/components/admin/layout/frame";
+import { PageInfo } from "@/components/admin/layout/page-info";
+import { QuickFind } from "@/components/admin/layout/quick-find";
+import {
+  AccountMenu,
+  AlertsMenu,
+  CreateMenu,
+} from "@/components/admin/layout/topbar";
+import { getNavCounts } from "@/lib/admin/overview/overview";
 import { getStaffBadge } from "@/lib/auth/session";
 
 export const metadata: Metadata = {

@@ -1,0 +1,20 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": {
+      "@/lib/auth/session": ["./stubs/session.ts"],
+      "@/lib/images/cloudinary": ["./stubs/cloudinary.ts"],
+      "next/cache": ["./stubs/cache.ts"],
+      "next/headers": ["./stubs/headers.ts"],
+      "next/navigation": ["./stubs/navigation.ts"],
+      "next/server": ["./stubs/server.ts"],
+      "nodemailer": ["./stubs/nodemailer.ts"],
+      "lucide-react": ["./stubs/icons.cjs"],
+      "@db/*": ["../generated/prisma/*"],
+      "@/*": ["../src/*"]
+    }
+  },
+  "include": ["**/*.ts"],
+  "exclude": []
+}

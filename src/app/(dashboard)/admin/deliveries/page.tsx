@@ -1,14 +1,14 @@
 // src/app/(dashboard)/admin/deliveries/page.tsx
 // Deliveries: what still has to go out, then every challan, newest first.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   DeliveryFigures,
   DeliveryLines,
   WaitingOrders,
-} from "@/components/admin/delivery-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { successNotice } from "@/components/admin/styles";
+} from "@/components/admin/sales/delivery-list";
 import {
   EmptyState,
   ListCard,
@@ -16,18 +16,24 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import { getDeliveryFigures, listDeliveries } from "@/lib/admin/deliveries";
-import { deliveryStatuses, deliveryStatusName } from "@/lib/admin/labels";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/components/admin/shared/lists/list-page";
+import { successNotice } from "@/components/admin/shared/styles";
+import {
+  getDeliveryFigures,
+  listDeliveries,
+} from "@/lib/admin/sales/deliveries";
+import {
+  deliveryStatuses,
+  deliveryStatusName,
+} from "@/lib/admin/shared/labels";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Deliveries" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function DeliveriesPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

@@ -1,15 +1,15 @@
 // src/app/(dashboard)/admin/quotations/page.tsx
 // Quotations: how many are open and how they end, then every one, newest first.
+
 import { FilePlus2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   QuotationFigures,
   QuotationLines,
-} from "@/components/admin/quotation-list";
-import { primary, successNotice } from "@/components/admin/styles";
+} from "@/components/admin/sales/quotation-list";
 import {
   EmptyState,
   ListCard,
@@ -17,18 +17,21 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import { quotationStageName, quotationStages } from "@/lib/admin/labels";
-import { getQuotationFigures, listQuotations } from "@/lib/admin/quotations";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/components/admin/shared/lists/list-page";
+import { primary, successNotice } from "@/components/admin/shared/styles";
+import {
+  getQuotationFigures,
+  listQuotations,
+} from "@/lib/admin/sales/quotations";
+import { quotationStageName, quotationStages } from "@/lib/admin/shared/labels";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Quotations" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function QuotationsPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

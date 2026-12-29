@@ -4,22 +4,23 @@
 // only sees the password form until they've chosen one.
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { DeviceList } from "@/components/admin/device-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { Notice } from "@/components/admin/accounts/report-parts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DeviceList } from "@/components/admin/settings/device-list";
 import {
   AvatarEditor,
   ProfileDetailsForm,
   SignatureEditor,
   StaffAvatar,
-} from "@/components/admin/profile-forms";
-import { RecordHero } from "@/components/admin/record-hero";
-import { Notice } from "@/components/admin/report-parts";
+} from "@/components/admin/settings/profile-forms";
 import {
   ChangePasswordForm,
   SignOutOtherDevices,
-} from "@/components/admin/staff-forms";
-import { Panel, Pill } from "@/components/admin/ui";
-import { getOwnAccount, missingFromProfile } from "@/lib/admin/staff";
+} from "@/components/admin/settings/staff-forms";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { RecordHero } from "@/components/admin/shared/page/record-hero";
+import { getOwnAccount, missingFromProfile } from "@/lib/admin/settings/staff";
 
 export const metadata: Metadata = { title: "Your account" };
 

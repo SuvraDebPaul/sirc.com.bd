@@ -44,7 +44,9 @@ export function ProductCard({
 
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-center justify-between gap-2 text-[11px] font-semibold tracking-wider uppercase">
-          <span className="truncate text-primary">{brand?.name ?? "SIRC"}</span>
+          <span className="max-w-3/4 shrink-0 truncate text-primary">
+            {brand?.name ?? "SIRC"}
+          </span>
           <span className="truncate font-medium tracking-normal text-muted-foreground normal-case">
             {category.name}
           </span>

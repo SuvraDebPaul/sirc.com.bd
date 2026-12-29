@@ -36,17 +36,17 @@ import {
 import { ProductTabs } from "@/components/catalog/product-tabs";
 import { StockBadge } from "@/components/catalog/stock-badge";
 import { Container } from "@/components/layout/container";
-import { JsonLd } from "@/components/seo/json-ld";
+import { ProductJsonLd } from "@/components/seo/product-json-ld";
 import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
-import { absoluteUrl, siteConfig, whatsappLink } from "@/config/site";
+import { siteConfig, whatsappLink } from "@/config/site";
+import { buyingFacts } from "@/lib/catalog/buying";
 import { productIntro } from "@/lib/catalog/copy";
-import {
-  getPrerenderProductSlugs,
-  getProduct,
-  getRelatedProducts,
-} from "@/lib/catalog/data";
 import { discountPercent, formatPrice } from "@/lib/catalog/format";
-import { caps } from "@/lib/catalog/naming";
+import {
+  getProduct,
+  getProductSlugs,
+  getRelatedProducts,
+} from "@/lib/catalog/product-page";
 import { overviewBullets, specCount } from "@/lib/catalog/specs";
 import type { ProductDetail } from "@/lib/catalog/types";
 import { shareImageUrl } from "@/lib/images/cloudinary-url";
@@ -66,10 +66,10 @@ type Props = PageProps<"/product/[slug]">;
 export const ensureStatic = "navigation";
 export const instant = false;
 
-// A handful are built ahead; every other product is rendered on its first visit, then cached
+// Every one is made when the website is published. Left to the first visit, search engines
+// going through them would keep the database awake for days after each time.
 export async function generateStaticParams() {
-  const slugs = await getPrerenderProductSlugs();
-  return slugs.map((slug) => ({ slug }));
+  return (await getProductSlugs()).map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -146,16 +146,7 @@ export default async function ProductPage({ params }: Props) {
   const product = await getProduct(slug);
   if (!product) notFound();
 
-  // Pass only what the lookup needs: arguments become part of the cache key
-  const related = await getRelatedProducts(
-    {
-      slug: product.slug,
-      category: product.category,
-      topSlug: product.topSlug,
-      brand: product.brand,
-    },
-    4,
-  );
+  const related = await getRelatedProducts(product);
   const [top, sub] = product.trail;
   const listHref = sub
     ? subcategoryHref(top.slug, sub.slug)
@@ -163,7 +154,10 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <>
-      <ProductJsonLd product={product} />
+      <ProductJsonLd
+        product={product}
+        description={productDescription(product)}
+      />
 
       {/* ------------------------------------------------ hero */}
       <Container className="py-6 lg:py-8">
@@ -176,9 +170,10 @@ export default async function ProductPage({ params }: Props) {
           ]}
         />
 
-        <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(19rem,0.78fr)] xl:gap-x-10">
+        {/* On phones and tablets the price and buttons come right after the title */}
+        <div className="mt-6 grid gap-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(19rem,0.78fr)] xl:grid-rows-[auto_1fr]">
           {/* photo */}
-          <div className="lg:row-span-2 xl:row-span-1">
+          <div className="lg:row-span-3 xl:row-span-2">
             <div className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]">
               <ProductGallery
                 images={product.images}
@@ -189,10 +184,10 @@ export default async function ProductPage({ params }: Props) {
             </div>
           </div>
 
-          {/* title + at a glance */}
-          <div className="min-w-0">
+          {/* title */}
+          <div className="min-w-0 xl:col-start-2">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-              {product.brand ? (
+              {product.brand && !product.brandHidden ? (
                 <Link
                   href={`/brand/${product.brand.slug}`}
                   prefetch={false}
@@ -223,17 +218,17 @@ export default async function ProductPage({ params }: Props) {
               {product.model ? <span>Model: {product.model}</span> : null}
               {product.sku ? <span>SKU: {product.sku}</span> : null}
             </div>
-
-            <AtAGlance product={product} />
           </div>
 
           {/* buy box */}
-          <div className="lg:col-start-2 xl:col-start-3 xl:row-start-1">
+          <div className="lg:col-start-2 xl:col-start-3 xl:row-span-2 xl:row-start-1">
             <div className="space-y-5 xl:sticky xl:top-[calc(var(--header-h)+1.5rem)]">
               <BuyBox product={product} />
               <Assurances />
             </div>
           </div>
+
+          <AtAGlance product={product} />
         </div>
       </Container>
 
@@ -278,6 +273,12 @@ export default async function ProductPage({ params }: Props) {
             },
           ]}
         />
+        {/* Follows the reader through the details on phones; sits above the tab bar */}
+        <div className="sticky bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-20 mt-8 border-y bg-background/95 backdrop-blur lg:hidden">
+          <Container className="flex items-center justify-between gap-4 py-2">
+            <TabBarCta product={product} />
+          </Container>
+        </div>
       </div>
 
       {/* ------------------------------------------------ related */}
@@ -318,8 +319,9 @@ export default async function ProductPage({ params }: Props) {
       )}
       <BuyingGuide topSlug={product.topSlug} name={top.name} />
       <KeepLooking
-        brand={product.brand}
-        category={{ name: top.name, slug: top.slug }}
+        brand={product.brandHidden ? null : product.brand}
+        category={top}
+        related={related}
       />
     </>
   );
@@ -333,7 +335,10 @@ function AtAGlance({ product }: { product: ProductDetail }) {
   const intro = product.summary?.trim() || productIntro(product);
 
   return (
-    <section aria-labelledby="at-a-glance" className="mt-6 border-t pt-5">
+    <section
+      aria-labelledby="at-a-glance"
+      className="min-w-0 border-t pt-5 lg:col-start-2"
+    >
       <h2 id="at-a-glance" className="sr-only">
         At a glance
       </h2>
@@ -362,21 +367,20 @@ async function BuyBox({ product }: { product: ProductDetail }) {
   const { contact } = await getSiteSettings();
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
-  const priced = product.priceMode === "FIXED" && product.price;
+  const { price, buyable, outOfStock, quoteHref, item } = buyingFacts(product);
   const off = discountPercent(product.price, product.compareAtPrice);
-  const quoteHref = `/request-quote?product=${encodeURIComponent(product.slug)}`;
   const message = `Hello SIRC, I'd like a price for: ${product.name}\n${siteConfig.url}/product/${product.slug}`;
 
   return (
     <div className="rounded-2xl border bg-muted/30 p-5 sm:p-6">
-      {priced && product.price ? (
+      {price ? (
         <div>
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
             Your price
           </p>
           <div className="mt-1 flex flex-wrap items-baseline gap-3">
             <p className="font-heading text-3xl font-semibold tracking-tight text-foreground tabular-nums sm:text-4xl">
-              {formatPrice(product.price)}
+              {formatPrice(price)}
             </p>
             {off && product.compareAtPrice ? (
               <>
@@ -406,16 +410,9 @@ async function BuyBox({ product }: { product: ProductDetail }) {
       )}
 
       <ProductActions
-        item={{
-          slug: product.slug,
-          name: product.name,
-          brand: product.brand && caps(product.brand.name),
-          image: product.images[0]?.url ?? product.image,
-          topSlug: product.topSlug,
-          price: priced ? product.price : null,
-        }}
-        buyable={Boolean(priced) && product.stockStatus !== "OUT_OF_STOCK"}
-        outOfStock={product.stockStatus === "OUT_OF_STOCK"}
+        item={item}
+        buyable={buyable}
+        outOfStock={outOfStock}
         quoteHref={quoteHref}
         whatsappHref={whatsappUrl(message)}
       />
@@ -462,44 +459,5 @@ function Assurances() {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** Structured data so search engines can show photos, price and availability. */
-function ProductJsonLd({ product }: { product: ProductDetail }) {
-  const url = absoluteUrl(`/product/${product.slug}`);
-  return (
-    <JsonLd
-      data={{
-        "@type": "Product",
-        name: product.name,
-        description: productDescription(product),
-        image: product.images.map((i) => i.url),
-        sku: product.sku ?? undefined,
-        mpn: product.model ?? undefined,
-        model: product.model ?? undefined,
-        brand: product.brand
-          ? { "@type": "Brand", name: product.brand.name }
-          : undefined,
-        category: product.trail.map((t) => t.name).join(" > "),
-        url,
-        // A price only when it's shown; "price on request" products have no offer
-        offers:
-          product.priceMode === "FIXED" && product.price
-            ? {
-                "@type": "Offer",
-                url,
-                priceCurrency: "BDT",
-                price: product.price,
-                itemCondition: "https://schema.org/NewCondition",
-                availability:
-                  product.stockStatus === "IN_STOCK"
-                    ? "https://schema.org/InStock"
-                    : "https://schema.org/BackOrder",
-                seller: { "@id": absoluteUrl("/#organization") },
-              }
-            : undefined,
-      }}
-    />
   );
 }

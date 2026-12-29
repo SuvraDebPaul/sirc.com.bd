@@ -1,36 +1,43 @@
 // src/app/(dashboard)/admin/money/page.tsx
 // What's in each bank, cash and wallet account now, and the money movements that aren't a
 // payment, a bill or an expense. Admins only.
+
 import { ArrowLeftRight, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { FilterMenu } from "@/components/admin/filter-menu";
 import {
   AccountCards,
   MoneyFigures,
   MoveLines,
-} from "@/components/admin/money-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { money, Notice } from "@/components/admin/report-parts";
-import { btn, card, primary, successNotice } from "@/components/admin/styles";
+} from "@/components/admin/accounts/money-list";
+import { money, Notice } from "@/components/admin/accounts/report-parts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
 import {
   EmptyState,
   hrefWith,
   ListCard,
   ListToolbar,
   Pagination,
-} from "@/components/admin/ui";
+} from "@/components/admin/shared/lists/list-page";
+import {
+  btn,
+  card,
+  primary,
+  successNotice,
+} from "@/components/admin/shared/styles";
 import {
   accountBalances,
-  listMoneyMoves,
   moneyMoves,
   NO_ACCOUNT,
-} from "@/lib/admin/money";
+} from "@/lib/admin/accounts/balances";
+import { listMoneyMoves } from "@/lib/admin/accounts/money";
+import { moveInfo, moveKinds } from "@/lib/admin/accounts/moves";
 import { requireAdmin } from "@/lib/auth/session";
-import { moveInfo, moveKinds } from "@/lib/money/moves";
-import { dhakaToday } from "@/lib/quotations/dates";
+import { dhakaToday } from "@/lib/dates";
 import { monthStart } from "@/lib/reports/period";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Money accounts" };
@@ -38,8 +45,6 @@ export const metadata: Metadata = { title: "Money accounts" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function MoneyPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant

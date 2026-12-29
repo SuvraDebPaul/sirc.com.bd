@@ -2,9 +2,9 @@
 // The to-do list by email, to the addresses in Settings: every morning from the scheduled
 // job (src/app/api/cron/reminders), or when an admin asks for it on the to-do page.
 import "server-only";
-import { collectTodo } from "@/lib/admin/todo";
+import { collectTodo } from "@/lib/admin/todo/todo";
+import { dayDate, dhakaToday, formatDay } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { getSalesSettings, getSiteSettings } from "@/lib/settings";
 import { plural, type Todo, todoGroups } from "@/lib/todo/todo";
 import { type MailResult, mailConfigured, sendMail } from "./send";
@@ -108,7 +108,7 @@ export async function sendMorningTodo(): Promise<TodoMailResult> {
   const { reminderEmails } = await getSalesSettings();
   if (!reminderEmails.length) return { ok: true, skipped: "switched off" };
   if (!mailConfigured()) return { ok: false, error: "Email isn't set up." };
-  const today = new Date(`${dhakaToday()}T00:00:00Z`);
+  const today = dayDate(dhakaToday());
   const claimed = await prisma.siteSettings.updateMany({
     where: {
       id: 1,

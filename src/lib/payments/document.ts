@@ -1,18 +1,20 @@
 // src/lib/payments/document.ts
 // A payment received, as its money receipt shows it (PDF and detail page).
+import {
+  type DocHouse,
+  docFileName,
+  documentHouse,
+} from "@/lib/documents/house";
+import { formatPhone } from "@/lib/forms/phone";
 import "server-only";
-import { siteConfig } from "@/config/site";
-import { formatPhone } from "@/lib/admin/format";
-import { type PoRef, poSelect, toPo } from "@/lib/customer-po/po";
+import { dayOf } from "@/lib/dates";
+import { type PoRef, poSelect, toPo } from "@/lib/documents/customer-po";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
-import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
-import { dayOf } from "@/lib/quotations/dates";
-import type { QuotationDoc } from "@/lib/quotations/document";
-import { getSalesSettings, getSiteSettings } from "@/lib/settings";
+import { getSalesSettings } from "@/lib/settings";
 import { unusedOf } from "./unused";
 
-export type ReceiptDoc = {
+export type ReceiptDoc = DocHouse & {
   id: string;
   number: string;
   /** "YYYY-MM-DD" */
@@ -51,13 +53,10 @@ export type ReceiptDoc = {
   receivedBy: DocSigner | null;
   recordedAt: Date;
   receiptNote: string;
-  pad: QuotationDoc["pad"];
-  letterhead: QuotationDoc["letterhead"];
-  seller: QuotationDoc["seller"];
 };
 
 export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
-  const [p, settings, sales, pad] = await Promise.all([
+  const [p, house, sales] = await Promise.all([
     prisma.paymentReceived.findUnique({
       where: { id },
       include: {
@@ -101,15 +100,10 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
         },
       },
     }),
-    getSiteSettings(),
+    documentHouse(),
     getSalesSettings(),
-    prisma.siteSettings.findUnique({
-      where: { id: 1 },
-      select: { padTopMm: true, padBottomMm: true, letterheadUrl: true },
-    }),
   ]);
   if (!p) return null;
-  const { contact, company } = settings;
   return {
     id: p.id,
     number: p.number,
@@ -151,22 +145,10 @@ export async function loadReceiptDoc(id: string): Promise<ReceiptDoc | null> {
     receivedBy: toSigner(p.recordedBy),
     recordedAt: p.createdAt,
     receiptNote: sales.receiptNote,
-    pad: { topMm: pad?.padTopMm ?? 45, bottomMm: pad?.padBottomMm ?? 25 },
-    letterhead: pad?.letterheadUrl
-      ? letterheadImageUrl(pad.letterheadUrl)
-      : null,
-    seller: {
-      name: company.legalName || siteConfig.name,
-      address: contact.address,
-      phone: contact.phoneDisplay,
-      email: contact.email,
-      website: new URL(siteConfig.url).host,
-      tradeLicence: company.tradeLicence,
-      whatsapp: contact.whatsapp,
-    },
+    ...house,
   };
 }
 
 /** "SIRC-Receipt-MR-00002.pdf" */
 export const receiptFileName = (number: string, pad = false) =>
-  `SIRC-Receipt-${number}${pad ? "-without-pad" : ""}.pdf`;
+  docFileName("Receipt", number, pad);

@@ -20,14 +20,13 @@ import {
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { FaqFromText, ServiceJsonLd } from "@/components/seo/json-ld";
-import { fallbackFeatures, resolveStory } from "@/config/menu-features";
+import { fallbackFeatures, resolveStory } from "@/config/menus/menu-features";
 import {
   categoryChips,
   serviceAnchor,
   solutionHref,
 } from "@/config/menus/solutions-menu";
-import { getInstrumentsFor } from "@/lib/catalog/data";
-import { getCatalogMenu } from "@/lib/catalog/menu";
+import { getDirectory, getInstrumentsFor } from "@/lib/catalog/data";
 import { getLivePosts } from "@/lib/content/posts";
 import {
   isEmptyDoc,
@@ -81,7 +80,7 @@ export default async function SolutionGroupPage({ params }: Props) {
   if (!area) notFound();
   const [all, catalog, posts, services, products] = await Promise.all([
     getPublishedSolutions(),
-    getCatalogMenu(),
+    getDirectory(),
     getLivePosts(),
     getPublishedServices(),
     getInstrumentsFor(linkedProducts(area.intro), area.productCategories),

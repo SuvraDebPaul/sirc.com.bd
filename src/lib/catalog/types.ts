@@ -44,6 +44,10 @@ export type ProductDetail = ProductCard & {
   images: { url: string; alt: string }[];
   /** Breadcrumb trail: top category first, then the sub-category (if any). */
   trail: Ref[];
+  /** The brand was taken off the website, so it has no page to link to. */
+  brandHidden: boolean;
+  /** Where it's filed (ids), to find its neighbours. */
+  place: { category: string; brand: string | null };
 };
 
 export type CategoryNode = Ref & {

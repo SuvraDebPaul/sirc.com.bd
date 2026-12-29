@@ -3,7 +3,7 @@
 // says was uploaded, and serving the file to signed-in staff. Callers check the session.
 import "server-only";
 import { z } from "zod";
-import { type PoFile, poFileTypes } from "@/lib/customer-po/po";
+import { type PoFile, poFileTypes } from "@/lib/documents/customer-po";
 import { privateFileUrl, UPLOAD_FOLDERS } from "./cloudinary";
 
 export type PrivateFolder =

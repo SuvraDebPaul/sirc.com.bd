@@ -3,27 +3,32 @@
 // needs attention, money expected, how quotations end, the biggest customers and products
 // (admins), and the latest orders and leads. The money loads on its own, so the rest isn't
 // kept waiting.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ActivityChart } from "@/components/admin/activity-chart";
+import { ActivityChart } from "@/components/admin/overview/activity-chart";
+import { Attention, Latest } from "@/components/admin/overview/attention";
 import {
-  Attention,
-  DealPipeline,
-  Latest,
-  Loading,
   MoneyExpected,
-  MoneyFigures,
   MoneyToday,
   QuotationSuccess,
   TopList,
-} from "@/components/admin/overview";
-import { OverviewCharts } from "@/components/admin/overview-charts";
-import { StatusBadge } from "@/components/admin/ui";
-import { formatAgo } from "@/lib/admin/format";
-import { leadStatusName, orderStatusName } from "@/lib/admin/labels";
-import { getMoneyOverview, type MoneyOverview } from "@/lib/admin/overview";
-import { getOverview } from "@/lib/admin/queries";
-import { getTodo } from "@/lib/admin/todo";
+} from "@/components/admin/overview/money-expected";
+import {
+  DealPipeline,
+  MoneyFigures,
+} from "@/components/admin/overview/money-figures";
+import { OverviewCharts } from "@/components/admin/overview/overview-charts";
+import { Loading } from "@/components/admin/overview/parts";
+import { StatusBadge } from "@/components/admin/shared/page/badges";
+import {
+  getMoneyOverview,
+  type MoneyOverview,
+} from "@/lib/admin/overview/money-overview";
+import { getOverview } from "@/lib/admin/overview/overview";
+import { formatAgo } from "@/lib/admin/shared/format";
+import { leadStatusName, orderStatusName } from "@/lib/admin/shared/labels";
+import { getTodo } from "@/lib/admin/todo/todo";
 import { formatPrice } from "@/lib/catalog/format";
 
 export const metadata: Metadata = {

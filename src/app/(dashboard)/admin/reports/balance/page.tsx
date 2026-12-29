@@ -1,15 +1,10 @@
 // src/app/(dashboard)/admin/reports/balance/page.tsx
 // The balance sheet in plain words: what the business has, what it owes, what's left for the
 // owner, and how that came about since the books started.
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import {
-  FigureBox,
-  FigureRow,
-  SplitCard,
-} from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
   colours,
   DayPicker,
@@ -17,20 +12,26 @@ import {
   Notice,
   ReportFrame,
   SumRow,
-} from "@/components/admin/report-parts";
-import { Panel } from "@/components/admin/ui";
-import { balanceSheetAt, NO_ACCOUNT } from "@/lib/admin/money";
+} from "@/components/admin/accounts/report-parts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  FigureBox,
+  FigureRow,
+  SplitCard,
+} from "@/components/admin/shared/lists/figure-cards";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { NO_ACCOUNT } from "@/lib/admin/accounts/balances";
+import { balanceSheetAt } from "@/lib/admin/accounts/money";
 import { requireAdmin } from "@/lib/auth/session";
-import { formatDay } from "@/lib/quotations/dates";
+import { formatDay } from "@/lib/dates";
 import { readDay, readPeriod } from "@/lib/reports/period";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Balance sheet" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** Where each line's details are. They show today's position, so only linked for today. */
 const links: Record<string, string> = {

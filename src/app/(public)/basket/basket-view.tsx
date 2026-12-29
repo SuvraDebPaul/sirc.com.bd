@@ -20,7 +20,7 @@ import {
   unavailableText,
   useLiveBasket,
 } from "@/components/cart/use-live-basket";
-import { useSiteSettings } from "@/components/site-settings";
+import { useSiteSettings } from "@/components/providers/site-settings";
 import { Button } from "@/components/ui/button";
 import { addItem, clearList, removeItem, useHydrated } from "@/lib/cart/store";
 import { formatPrice, plural } from "@/lib/catalog/format";

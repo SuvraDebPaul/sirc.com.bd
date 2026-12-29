@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/activities/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ActivityForm } from "@/components/admin/activity-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader } from "@/components/admin/ui";
-import { activityFormOptions } from "@/lib/admin/activities";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { ActivityForm } from "@/components/admin/website/activity-form";
+import { activityFormOptions } from "@/lib/admin/website/activities";
 import { requireStaff } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "New activity" };

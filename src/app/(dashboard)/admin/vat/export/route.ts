@@ -1,6 +1,6 @@
 // src/app/(dashboard)/admin/vat/export/route.ts
 // A month's VAT as a CSV file that opens in Excel, for the accountant. Admins only.
-import { readMonth, vatMonth } from "@/lib/admin/vat";
+import { readMonth, vatMonth } from "@/lib/admin/accounts/vat";
 import { requireAdmin } from "@/lib/auth/session";
 import { type Cell, toCsv } from "@/lib/reports/figures";
 import { monthLabel } from "@/lib/reports/period";

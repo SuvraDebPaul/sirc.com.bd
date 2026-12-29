@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/posts/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PostForm } from "@/components/admin/post-form";
-import { PageHeader } from "@/components/admin/ui";
-import { postCategories } from "@/lib/admin/posts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { PostForm } from "@/components/admin/website/post-form";
+import { postCategories } from "@/lib/admin/website/posts";
 import { requireStaff } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "New article" };

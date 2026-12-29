@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/services/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { ServiceForm } from "@/components/admin/service-form";
-import { PageHeader } from "@/components/admin/ui";
-import { serviceFormOptions } from "@/lib/admin/services";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { ServiceForm } from "@/components/admin/website/service-form";
+import { serviceFormOptions } from "@/lib/admin/website/services";
 import { requireStaff } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "New service" };

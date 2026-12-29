@@ -2,22 +2,22 @@
 // A repair warranty certificate, optionally for ?repair= (a finished repair
 // job) or ?customer=. Product ones are made on their
 // delivery challan.
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader } from "@/components/admin/ui";
-import { WarrantyForm } from "@/components/admin/warranty-form";
-import { quotationSigners } from "@/lib/admin/quotations";
-import { warrantyValues } from "@/lib/admin/warranties";
+import { WarrantyForm } from "@/components/admin/after-sales/warranty-form";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { warrantyValues } from "@/lib/admin/after-sales/warranties";
+import { quotationSigners } from "@/lib/admin/sales/quotations";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "New repair warranty" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function NewWarrantyPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

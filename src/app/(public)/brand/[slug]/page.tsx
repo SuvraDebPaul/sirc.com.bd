@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { BrandLogo } from "@/components/catalog/brand-logo";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { AllProducts } from "@/components/catalog/listing-extras";
-import { ProductBrowser } from "@/components/catalog/product-browser";
+import { ProductListing } from "@/components/catalog/product-listing";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import {
@@ -13,15 +13,15 @@ import {
   TypeTiles,
 } from "@/components/catalog/showcase-tiles";
 import { Container } from "@/components/layout/container";
-import { ItemListJsonLd } from "@/components/seo/json-ld";
+import { ListJsonLd, productItems } from "@/components/seo/json-ld";
 import { subcategoryHref } from "@/config/catalog-menu";
 import { brandPicture } from "@/config/showcase";
 import { distinctCount } from "@/lib/catalog/copy";
 import {
-  getBrand,
+  getBrandCards,
+  getBrandNames,
   getBrandProducts,
-  getBrands,
-  getCategoryTree,
+  getDirectory,
 } from "@/lib/catalog/data";
 import { plural } from "@/lib/catalog/format";
 import type { ProductCard } from "@/lib/catalog/types";
@@ -57,17 +57,19 @@ export const ensureStatic = "navigation";
 export const instant = false;
 
 export async function generateStaticParams() {
-  const brands = await getBrands();
-  return brands.map((b) => ({ slug: b.slug }));
+  return (await getBrandNames()).map((b) => ({ slug: b.slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const brand = await getBrand(slug);
+  const [[brand], products] = await Promise.all([
+    getBrandCards([slug]),
+    getBrandProducts(slug),
+  ]);
   if (!brand) return { title: "Brand not found" };
   return {
     title: `${brand.name} instruments in Bangladesh`,
-    description: `Genuine ${brand.name} test and measurement instruments: ${plural(brand.count, "product")} with prices, specifications and quotations from SIRC Engineering.`,
+    description: `Genuine ${brand.name} test and measurement instruments: ${plural(products.length, "product")} with prices, specifications and quotations from SIRC Engineering.`,
     alternates: { canonical: `/brand/${brand.slug}` },
     openGraph: openGraph({
       url: `/brand/${brand.slug}`,
@@ -78,19 +80,24 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function BrandPage({ params }: Props) {
   const { slug } = await params;
-  const brand = await getBrand(slug);
+  const [brand] = await getBrandCards([slug]);
   if (!brand) notFound();
 
-  const [products, tree, brands] = await Promise.all([
+  const [products, directory, names] = await Promise.all([
     getBrandProducts(slug),
-    getCategoryTree(),
-    getBrands(),
+    getDirectory(),
+    getBrandNames(),
   ]);
-  const topNames = Object.fromEntries(tree.map((c) => [c.slug, c.name]));
+  const others = await getBrandCards(
+    names
+      .map((b) => b.slug)
+      .filter((other) => other !== slug)
+      .slice(0, 5),
+  );
+  const topNames = Object.fromEntries(directory.map((c) => [c.slug, c.name]));
   const categoryCount = distinctCount(products.map((p) => p.topSlug));
 
   const types = typesOf(products).slice(0, TYPES_SHOWN);
-  const others = brands.filter((b) => b.slug !== brand.slug).slice(0, 5);
 
   return (
     <>
@@ -115,7 +122,7 @@ export default async function BrandPage({ params }: Props) {
           categoryCount === 1 ? "category" : "categories"
         }, supplied with warranty, calibration support and delivery anywhere in Bangladesh.`}
         stats={[
-          { value: brand.count, label: "Products" },
+          { value: products.length, label: "Products" },
           { value: categoryCount, label: "Categories" },
         ]}
         image={
@@ -142,8 +149,9 @@ export default async function BrandPage({ params }: Props) {
         </Container>
       ) : null}
       <Container className="py-8 lg:py-12">
-        <ProductBrowser
+        <ProductListing
           products={products}
+          source={`/api/products/brand/${brand.slug}`}
           facets={["top", "category"]}
           topNames={topNames}
         />
@@ -153,10 +161,10 @@ export default async function BrandPage({ params }: Props) {
           groupBy="category"
         />
       </Container>
-      <ItemListJsonLd
+      <ListJsonLd
         name={`${brand.name} instruments in Bangladesh`}
         path={`/brand/${brand.slug}`}
-        products={products}
+        items={productItems(products)}
       />
       {others.length ? (
         <section

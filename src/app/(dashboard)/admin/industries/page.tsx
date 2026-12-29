@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/industries/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContentLines } from "@/components/admin/content-lines";
-import { FigureBox } from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { listIndustries } from "@/lib/admin/industries";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { FigureBox } from "@/components/admin/shared/lists/figure-cards";
+import { ContentLines } from "@/components/admin/website/content-lines";
+import { listIndustries } from "@/lib/admin/website/industries";
 import { plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Industries" };

@@ -4,18 +4,20 @@
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { QuotationForm } from "@/components/admin/quotation-form";
-import { PageHeader } from "@/components/admin/ui";
-import { newQuotationValues, quotationSigners } from "@/lib/admin/quotations";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { QuotationForm } from "@/components/admin/sales/quotation-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import {
+  newQuotationValues,
+  quotationSigners,
+} from "@/lib/admin/sales/quotations";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "New quotation" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function NewQuotationPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

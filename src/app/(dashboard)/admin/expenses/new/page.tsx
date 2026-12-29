@@ -4,18 +4,17 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ExpenseForm } from "@/components/admin/expense-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader } from "@/components/admin/ui";
-import { expenseValues } from "@/lib/admin/expenses";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { ExpenseForm } from "@/components/admin/purchases/expense-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { expenseValues } from "@/lib/admin/purchases/expenses";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Record expense" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function NewExpensePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

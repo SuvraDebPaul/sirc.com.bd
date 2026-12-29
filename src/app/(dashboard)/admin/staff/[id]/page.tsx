@@ -1,32 +1,39 @@
 // src/app/(dashboard)/admin/staff/[id]/page.tsx
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DeviceList } from "@/components/admin/device-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DeviceList } from "@/components/admin/settings/device-list";
 import {
   AvatarEditor,
   ProfileDetailsForm,
   SignatureEditor,
   StaffAvatar,
-} from "@/components/admin/profile-forms";
-import { heroPrimary, RecordHero } from "@/components/admin/record-hero";
-import { StaffSignInForm, StaffTools } from "@/components/admin/staff-forms";
-import { Timeline } from "@/components/admin/timeline";
-import { Panel, Pill } from "@/components/admin/ui";
-import { formatAgo } from "@/lib/admin/format";
-import { getActivities } from "@/lib/admin/queries";
-import { getStaffMember } from "@/lib/admin/staff";
+} from "@/components/admin/settings/profile-forms";
+import {
+  StaffSignInForm,
+  StaffTools,
+} from "@/components/admin/settings/staff-forms";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { Panel } from "@/components/admin/shared/page/panel";
+import {
+  heroPrimary,
+  RecordHero,
+} from "@/components/admin/shared/page/record-hero";
+import { Timeline } from "@/components/admin/shared/page/timeline";
+import { getStaffMember } from "@/lib/admin/settings/staff";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatAgo } from "@/lib/admin/shared/format";
 import { signInName } from "@/lib/auth/identity";
-import { formatDhakaDay } from "@/lib/quotations/dates";
+import { formatDhakaDay } from "@/lib/dates";
+import { UUID } from "@/lib/search-params";
 import { plural } from "@/lib/todo/todo";
 
 type Props = { params: Promise<{ id: string }> };
 
 export const metadata: Metadata = { title: "Staff account" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function StaffMemberPage(props: Props) {
   // Session and params are read inside <Suspense> so navigation stays instant

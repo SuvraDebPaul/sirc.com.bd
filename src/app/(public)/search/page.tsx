@@ -2,20 +2,21 @@
 // Site search. The query string makes this page dynamic, so it renders inside <Suspense>;
 // the product index itself is cached (see lib/catalog/search.ts), so a search costs no
 // database work.
-import { Search } from "lucide-react";
+
 import type { Metadata } from "next";
-import Form from "next/form";
 import { Suspense } from "react";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { ListingSkeleton } from "@/components/catalog/catalog-skeleton";
-import { ProductBrowser } from "@/components/catalog/product-browser";
+import { ProductListing } from "@/components/catalog/product-listing";
+import { SearchForm } from "@/components/catalog/search-form";
 import { BrandStrip, CategoryStrip } from "@/components/home/home-sections";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
 import { whatsappLink } from "@/config/site";
-import { getBrands, getCategoryTree } from "@/lib/catalog/data";
+import { getBrands, getCategories } from "@/lib/catalog/data";
 import { formatCount, plural } from "@/lib/catalog/format";
 import {
+  cleanQuery,
   getSearchIndex,
   MAX_RESULTS,
   searchProducts,
@@ -45,12 +46,11 @@ async function SearchView({ searchParams }: SearchProps) {
   const { contact } = await getSiteSettings();
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
-  const raw = (await searchParams).q;
-  const q = (Array.isArray(raw) ? raw[0] : (raw ?? "")).trim().slice(0, 100);
+  const q = cleanQuery((await searchParams).q);
 
   const [index, tree, brands] = await Promise.all([
     getSearchIndex(),
-    getCategoryTree(),
+    getCategories(),
     getBrands(),
   ]);
   const { products, total } = q
@@ -77,36 +77,19 @@ async function SearchView({ searchParams }: SearchProps) {
       />
 
       <Container className="pt-6">
-        <Form action="/search" role="search" className="flex max-w-2xl gap-2">
-          <label className="relative flex-1">
-            <span className="sr-only">Search products</span>
-            <Search
-              className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <input
-              key={q}
-              type="search"
-              name="q"
-              defaultValue={q}
-              placeholder="Model, brand or instrument type, e.g. Fluke 87V"
-              className="h-12 w-full rounded-full border bg-background pr-4 pl-11 text-[15px] shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            />
-          </label>
-          <button
-            type="submit"
-            className="h-12 rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/20 transition-colors hover:bg-primary/90"
-          >
-            Search
-          </button>
-        </Form>
+        <SearchForm
+          defaultValue={q}
+          placeholder="Model, brand or instrument type, e.g. Fluke 87V"
+          className="max-w-2xl"
+        />
       </Container>
 
       {products.length ? (
         <Container className="py-8 lg:py-10">
-          <ProductBrowser
+          <ProductListing
             key={q}
             products={products}
+            source={`/api/search?q=${encodeURIComponent(q)}`}
             facets={["top", "brand"]}
             topNames={topNames}
             defaultSortLabel="Best match"

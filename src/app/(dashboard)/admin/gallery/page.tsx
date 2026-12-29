@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/gallery/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContentLines } from "@/components/admin/content-lines";
-import { FigureBox } from "@/components/admin/figure-cards";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { listAlbums } from "@/lib/admin/gallery";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { FigureBox } from "@/components/admin/shared/lists/figure-cards";
+import { ContentLines } from "@/components/admin/website/content-lines";
+import { listAlbums } from "@/lib/admin/website/gallery";
 import { plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Gallery" };

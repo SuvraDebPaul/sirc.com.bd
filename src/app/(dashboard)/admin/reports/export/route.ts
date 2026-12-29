@@ -1,13 +1,13 @@
 // src/app/(dashboard)/admin/reports/export/route.ts
 // A report as a CSV file that opens in Excel, with every row (the pages show the first few).
 // Amounts are plain numbers in taka so they can be added up. Admins only.
-import { accountStatement, balanceSheetAt } from "@/lib/admin/money";
+import { accountStatement, balanceSheetAt } from "@/lib/admin/accounts/money";
 import {
   otherCostsBetween,
   payables,
   receivables,
   salesBetween,
-} from "@/lib/admin/reports";
+} from "@/lib/admin/accounts/reports";
 import { requireAdmin } from "@/lib/auth/session";
 import {
   type Cell,

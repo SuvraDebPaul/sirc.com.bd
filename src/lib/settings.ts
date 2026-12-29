@@ -1,7 +1,10 @@
 // src/lib/settings.ts
 // Business details and delivery charges from /admin/settings, for the storefront.
 // Cached until the settings are saved again (the "settings" tag), so pages stay static.
+import { label } from "@/lib/catalog/labels";
+import { defaultPaymentTerms, type PaymentTerm } from "@/lib/invoices/terms";
 import "server-only";
+import type { SiteSettings as SettingsRow } from "@db/client";
 import { cacheLife, cacheTag } from "next/cache";
 import {
   type DeliverySettings,
@@ -18,7 +21,6 @@ import {
   socialNetworks,
   telNumber,
 } from "@/config/site";
-import { defaultPaymentTerms, type PaymentTerm } from "@/lib/admin/labels";
 import { sanitizePairs } from "@/lib/content/pairs";
 import { prisma } from "@/lib/prisma";
 import { defaultExpenseCategories } from "@/lib/purchases/form";
@@ -28,7 +30,6 @@ import {
   DEFAULT_WARRANTY_TERMS,
   MAX_REPAIR_MONTHS,
 } from "@/lib/warranty/warranty";
-import type { SiteSettings as SettingsRow } from "../../generated/prisma/client";
 
 export type SiteSettings = {
   contact: ContactDetails;
@@ -241,9 +242,15 @@ export function socialFromRow(row: SettingsRow | null) {
 export async function getSiteSettings(): Promise<SiteSettings> {
   "use cache: remote";
   cacheLife("max");
-  cacheTag("settings");
+  cacheTag(label.settings);
 
-  const row = await prisma.siteSettings.findUnique({ where: { id: 1 } });
+  return siteFromRow(
+    await prisma.siteSettings.findUnique({ where: { id: 1 } }),
+  );
+}
+
+/** The part of the settings every page of the website shows. */
+export function siteFromRow(row: SettingsRow | null): SiteSettings {
   if (!row)
     return {
       contact: defaultContact,

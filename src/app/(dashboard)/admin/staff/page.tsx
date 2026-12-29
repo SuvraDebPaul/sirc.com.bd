@@ -2,19 +2,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { StaffAvatar } from "@/components/admin/settings/profile-forms";
+import { roles } from "@/components/admin/settings/staff-roles";
 import {
   LineContact,
   LineGroup,
   LineStep,
   ListLine,
-} from "@/components/admin/list-line";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { StaffAvatar } from "@/components/admin/profile-forms";
-import { roles } from "@/components/admin/staff-roles";
-import { primary, successNotice } from "@/components/admin/styles";
-import { ListCard, ListToolbar, Panel } from "@/components/admin/ui";
-import { formatAgo } from "@/lib/admin/format";
-import { listStaff, missingFromProfile } from "@/lib/admin/staff";
+} from "@/components/admin/shared/lists/list-line";
+import {
+  ListCard,
+  ListToolbar,
+} from "@/components/admin/shared/lists/list-page";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { primary, successNotice } from "@/components/admin/shared/styles";
+import { listStaff, missingFromProfile } from "@/lib/admin/settings/staff";
+import { formatAgo } from "@/lib/admin/shared/format";
 import { plural } from "@/lib/todo/todo";
 
 export const metadata: Metadata = { title: "Staff" };

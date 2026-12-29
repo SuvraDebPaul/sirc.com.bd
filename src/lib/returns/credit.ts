@@ -1,7 +1,7 @@
 // src/lib/returns/credit.ts
 // Credit note maths, shared by the form (live figures) and the server (what's saved).
 // Amounts are in the invoice's or purchase's currency; whole taka for taka documents.
-import type { CreditGoods, PartyKind } from "../../../generated/prisma/enums";
+import type { CreditGoods, PartyKind } from "@db/enums";
 import { round2, TAKA } from "../purchases/money";
 
 export const creditReasons = [

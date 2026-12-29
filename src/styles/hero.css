@@ -1,0 +1,58 @@
+/* src/styles/hero.css
+   The home page's slider. The back office uses it too, in the slide preview. */
+
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes hero-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.hero-in {
+  animation: hero-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+/* The end of this animation moves the slider on, so pausing it pauses the slides. */
+.hero-progress {
+  transform-origin: left;
+  animation: hero-progress 6s linear both;
+}
+/* Only someone reading the highlights or models holds the slide; the rest keeps playing */
+.hero-root:has(.hero-cards :focus-visible) .hero-progress {
+  animation-play-state: paused;
+}
+/* Paused with the button: a full line, and no end to wait for */
+.hero-root[data-paused] .hero-progress {
+  animation: none;
+}
+@media (hover: hover) {
+  .hero-root:has(.hero-cards:hover) .hero-progress {
+    animation-play-state: paused;
+  }
+}
+/* Photos fade out at the sides instead of being cut off */
+.hero-photos {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 7%,
+    #000 93%,
+    transparent
+  );
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-in,
+  .hero-progress {
+    animation: none;
+  }
+}

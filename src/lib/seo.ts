@@ -3,6 +3,7 @@
 // own `openGraph` replaces the layout's entirely, so pages build theirs with openGraph()
 // to keep the site name and locale on every link preview.
 import type { Metadata } from "next";
+import { isProductionSite, siteConfig } from "@/config/site";
 import { isCloudinaryUrl, shareImageUrl } from "@/lib/images/cloudinary-url";
 
 type OpenGraph = NonNullable<Metadata["openGraph"]>;
@@ -22,6 +23,42 @@ const defaultImage = {
   width: 1200,
   height: 630,
   alt: `${SITE_TITLE}: test and measurement instruments`,
+};
+
+/** What every page starts from. Used by the root layouts (website and back office). */
+export const rootMetadata: Metadata = {
+  metadataBase: new URL(siteConfig.url),
+  // Pages set a plain title ("Clamp meters"); the template adds the brand
+  title: { default: SITE_TITLE, template: `%s | ${SITE_TITLE}` },
+  description: siteConfig.description,
+  applicationName: SITE_TITLE,
+  // Pages that set their own openGraph use openGraph() below to keep these fields
+  openGraph: { ...openGraphBase, images: [defaultImage] },
+  twitter: { card: "summary_large_image" },
+  // Live site: let search engines show large photo previews and full snippets.
+  // Preview / local builds: stay out of the index (robots.txt blocks crawling too).
+  robots: isProductionSite
+    ? {
+        index: true,
+        follow: true,
+        googleBot: {
+          index: true,
+          follow: true,
+          "max-image-preview": "large",
+          "max-snippet": -1,
+          "max-video-preview": -1,
+        },
+      }
+    : { index: false, follow: false },
+  // Search Console / Bing Webmaster ownership tags, set in the environment when ready
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.BING_SITE_VERIFICATION
+      ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION }
+      : undefined,
+  },
+  // Phone numbers are links already; stop iOS from restyling every number (model codes)
+  formatDetection: { telephone: false, address: false, email: false },
 };
 
 /**

@@ -1,11 +1,15 @@
 // src/app/(dashboard)/admin/todo/page.tsx
 // To do: everything waiting for someone, with the next step, a call and a WhatsApp message
 // ready, and what has been put off until later.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Loading } from "@/components/admin/overview";
-import { MorningEmailCard, TodoBoard } from "@/components/admin/todo-board";
-import { getTodo } from "@/lib/admin/todo";
+import { Loading } from "@/components/admin/overview/parts";
+import {
+  MorningEmailCard,
+  TodoBoard,
+} from "@/components/admin/todo/todo-board";
+import { getTodo } from "@/lib/admin/todo/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { getSalesSettings } from "@/lib/settings";
 

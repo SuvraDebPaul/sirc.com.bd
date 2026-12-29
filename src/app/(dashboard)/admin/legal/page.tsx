@@ -3,17 +3,17 @@ import { ExternalLink, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   LineGap,
   LineGroup,
   ListLine,
   lineAction,
-} from "@/components/admin/list-line";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { policyWords } from "@/components/admin/page-words";
-import { ListCard } from "@/components/admin/ui";
-import { listPolicies } from "@/lib/admin/legal";
-import { formatDay } from "@/lib/quotations/dates";
+} from "@/components/admin/shared/lists/list-line";
+import { ListCard } from "@/components/admin/shared/lists/list-page";
+import { policyWords } from "@/components/admin/website/page-words";
+import { listPolicies } from "@/lib/admin/website/legal";
+import { formatDay } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Policies" };
 

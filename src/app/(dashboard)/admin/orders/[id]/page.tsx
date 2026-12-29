@@ -2,58 +2,61 @@
 // One sales order: what was ordered, how far it's delivered, invoiced and paid, what it cost,
 // and everything said and done about it. Prints as a plain order sheet.
 
-import { Check, MessageCircle, Phone, ReceiptText, Truck } from "lucide-react";
+import { Check, ReceiptText, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DealCostsPanel, DealProfitPanel } from "@/components/admin/deal-costs";
-import { DealFlowPanel } from "@/components/admin/deal-flow";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { NameTile } from "@/components/admin/list-line";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PoPanel } from "@/components/admin/po-panel";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  DealCostsPanel,
+  DealProfitPanel,
+} from "@/components/admin/sales/deal-costs";
+import { DealFlowPanel } from "@/components/admin/sales/deal-flow";
+import { PoPanel } from "@/components/admin/sales/po-panel";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { NameTile } from "@/components/admin/shared/lists/list-line";
+import { StatusBadge } from "@/components/admin/shared/page/badges";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   NoteForm,
   PrintButton,
   StatusButtons,
-} from "@/components/admin/record-forms";
+} from "@/components/admin/shared/page/record-forms";
 import {
   Facts,
+  HeroCall,
+  HeroWhatsApp,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { Timeline } from "@/components/admin/timeline";
-import { Panel, StatusBadge } from "@/components/admin/ui";
+} from "@/components/admin/shared/page/record-hero";
+import { Timeline } from "@/components/admin/shared/page/timeline";
 import { deliveryAreaLabel } from "@/config/commerce";
-import {
-  formatDateTime,
-  formatPhone,
-  orderMessage,
-  whatsappTo,
-} from "@/lib/admin/format";
+import { getOrder, otherOrdersFor } from "@/lib/admin/sales/orders";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
 import {
   deliveryStatusName,
   invoiceState,
   invoiceStatusName,
   orderNext,
   orderStatusName,
-} from "@/lib/admin/labels";
-import { getActivities, getOrder, otherOrdersFor } from "@/lib/admin/queries";
+} from "@/lib/admin/shared/labels";
+import { orderMessage, whatsappTo } from "@/lib/admin/shared/messages";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { shownItem } from "@/lib/catalog/naming";
-import { toPo } from "@/lib/customer-po/po";
+import { dhakaToday, formatDay } from "@/lib/dates";
+import { toPo } from "@/lib/documents/customer-po";
+import { formatPhone } from "@/lib/forms/phone";
 import { invoiceDue } from "@/lib/invoices/terms";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { UUID } from "@/lib/search-params";
 import { plural } from "@/lib/todo/todo";
 
 type Props = { params: Promise<{ id: string }> };
 
 export const metadata: Metadata = { title: "Order" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The status buttons say what happened. */
 const statusAction = {
@@ -169,19 +172,10 @@ async function OrderView({ params }: Props) {
             .join(" · ")}
           actions={
             <>
-              <a href={`tel:${order.phone}`} className={heroButton}>
-                <Phone className="size-4" aria-hidden="true" />
-                Call
-              </a>
-              <a
+              <HeroCall phone={order.phone} />
+              <HeroWhatsApp
                 href={whatsappTo(order.phone, orderMessage(order, staff.name))}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={heroButton}
-              >
-                <MessageCircle className="size-4" aria-hidden="true" />
-                WhatsApp
-              </a>
+              />
               <PrintButton className={heroButton} />
               {live ? (
                 <Link

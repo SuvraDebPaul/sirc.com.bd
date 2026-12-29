@@ -3,10 +3,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { RepairForm } from "@/components/admin/repair-form";
-import { PageHeader } from "@/components/admin/ui";
-import { repairValues } from "@/lib/admin/repairs";
+import { RepairForm } from "@/components/admin/after-sales/repair-form";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { repairValues } from "@/lib/admin/after-sales/repairs";
 
 export const metadata: Metadata = { title: "Edit repair job" };
 

@@ -20,7 +20,7 @@ import {
 import { pictureGround } from "@/components/catalog/showcase-picture";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
-import { useSiteSettings } from "@/components/site-settings";
+import { useSiteSettings } from "@/components/providers/site-settings";
 import { whatsappLink } from "@/config/site";
 import { formatPrice } from "@/lib/catalog/format";
 import type { HeroSlide } from "@/lib/catalog/hero";
@@ -387,7 +387,7 @@ export function HeroSlider({
         </div>
 
         {/* ── Highlights · models: they share the row, or one fills it. Pointing at them
-            holds the slide (globals.css); nothing else does, except the pause button ── */}
+            holds the slide (styles/hero.css); nothing else does, except the pause button ── */}
         <div
           key={`cards-${s.id}`}
           className={cn(
@@ -529,8 +529,6 @@ function PhotoLink({
   );
 }
 
-const TICKS = Array.from({ length: 61 }, (_, i) => i);
-
 /** A meter's dial behind the photo: its red arc shows how far along the slides are. */
 function Dial({ value }: { value: number }) {
   return (
@@ -547,19 +545,24 @@ function Dial({ value }: { value: number }) {
         </radialGradient>
       </defs>
       <path d="M40 410a360 360 0 0 1 720 0z" fill="url(#hero-glow)" />
-      <g stroke="currentColor" strokeLinecap="round">
-        {TICKS.map((t) => (
-          <line
-            key={t}
-            x1={t % 5 ? 46 : 38}
-            x2="58"
-            y1="410"
-            y2="410"
-            strokeWidth={t % 5 ? 1.5 : 2.5}
-            opacity={t % 5 ? 0.22 : 0.4}
-            transform={`rotate(${t * 3} 400 410)`}
-          />
-        ))}
+      {/* The scale: thick arcs cut into dashes, 60 small marks with a larger one at every fifth */}
+      <g fill="none" stroke="currentColor">
+        <path
+          d="M52 410a348 348 0 0 1 696 0"
+          pathLength={60}
+          strokeWidth="12"
+          strokeDasharray="0.082 0.918"
+          strokeDashoffset="0.041"
+          opacity="0.22"
+        />
+        <path
+          d="M48 410a352 352 0 0 1 704 0"
+          pathLength={12}
+          strokeWidth="20"
+          strokeDasharray="0.028 0.972"
+          strokeDashoffset="0.014"
+          opacity="0.4"
+        />
       </g>
       <g fill="none" stroke="currentColor" strokeWidth="3">
         <path d="M70 410a330 330 0 0 1 660 0" opacity="0.14" />

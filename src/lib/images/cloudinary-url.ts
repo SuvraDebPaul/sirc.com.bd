@@ -11,6 +11,16 @@ export const isCloudinaryUrl = (src: string | null | undefined) =>
     src?.startsWith("https://res.cloudinary.com/") && src.includes(UPLOAD),
   );
 
+/**
+ * A photo's link as a browser needs it. Links copied from makers' sites may hold "&amp;" for
+ * "&", or signs like "™": those are written as %-codes, because a preloaded photo's link
+ * travels in a page header, which only takes plain characters.
+ */
+export const webUrl = (url: string) =>
+  url
+    .replaceAll("&amp;", "&")
+    .replace(/[^\x20-\x7e]+/g, (signs) => encodeURIComponent(signs));
+
 /** next/image loader: inserts f_auto,q_auto and the requested width into the URL. */
 export const cloudinaryLoader: ImageLoader = ({ src, width, quality }) => {
   const i = src.indexOf(UPLOAD) + UPLOAD.length;

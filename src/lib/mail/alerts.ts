@@ -5,19 +5,19 @@
 //   received, and the quotation itself (sent by staff, with the PDF attached).
 // Background emails run after the response (sendLater), so a slow mail server never
 // slows down checkout. They're best-effort: the back office shows everything anyway.
+import { formatPhone } from "@/lib/forms/phone";
 import "server-only";
+import type { OrderStatus } from "@db/enums";
 import { after } from "next/server";
 import { deliveryAreaLabel, orderStatusLabel } from "@/config/commerce";
 import { siteConfig } from "@/config/site";
-import { formatPhone } from "@/lib/admin/format";
 import { formatPrice } from "@/lib/catalog/format";
 import { shownItem, shownItemSelect } from "@/lib/catalog/naming";
+import { formatDay } from "@/lib/dates";
 import { type InvoiceDoc, invoiceFileName } from "@/lib/invoices/document";
 import { prisma } from "@/lib/prisma";
-import { formatDay } from "@/lib/quotations/dates";
 import { loadQuotationDoc, quotationFileName } from "@/lib/quotations/document";
 import { getSalesSettings, getSiteSettings } from "@/lib/settings";
-import type { OrderStatus } from "../../../generated/prisma/enums";
 import { type MailResult, mailConfigured, sendMail } from "./send";
 import {
   absoluteUrl,

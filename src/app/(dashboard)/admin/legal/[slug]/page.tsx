@@ -2,13 +2,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ContentTitle, ContentTools } from "@/components/admin/content-tools";
-import { LegalForm } from "@/components/admin/legal-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { policyWords } from "@/components/admin/page-words";
-import { PageHeader } from "@/components/admin/ui";
-import { getPolicyForEdit, isLegalSlug } from "@/lib/admin/legal";
-import { formatDay } from "@/lib/quotations/dates";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import {
+  ContentTitle,
+  ContentTools,
+} from "@/components/admin/website/content-tools";
+import { LegalForm } from "@/components/admin/website/legal-form";
+import { policyWords } from "@/components/admin/website/page-words";
+import { getPolicyForEdit, isLegalSlug } from "@/lib/admin/website/legal";
+import { formatDay } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Edit policy" };
 

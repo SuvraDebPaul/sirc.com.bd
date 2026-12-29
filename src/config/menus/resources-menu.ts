@@ -1,6 +1,6 @@
 // src/config/menus/resources-menu.ts
 // Resources dropdown: Blog | Activities | Gallery. The lists come from the database (newest
-// articles, published activities, published albums) and are passed in by the header.
+// articles, published activities, published albums) and reach the header through /api/menu.
 
 export type ResourceItem = {
   title: string;
@@ -16,6 +16,12 @@ export type GalleryAlbumLink = {
   href: string;
   /** A small cover photo URL, already sized; null shows a placeholder tile. */
   image: string | null;
+};
+
+/** The published activities and albums it shows. */
+export type ResourcesMenuData = {
+  activities: ResourceItem[];
+  albums: GalleryAlbumLink[];
 };
 
 export const resourcesMenu = {

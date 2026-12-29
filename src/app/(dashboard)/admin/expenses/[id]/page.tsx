@@ -5,20 +5,23 @@ import { FileText } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DeleteExpense, ExpenseForm } from "@/components/admin/expense-form";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { btn } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { PageHeader, Panel } from "@/components/admin/ui";
-import { expenseValues } from "@/lib/admin/expenses";
-import { getActivities } from "@/lib/admin/queries";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  DeleteExpense,
+  ExpenseForm,
+} from "@/components/admin/purchases/expense-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { Timeline } from "@/components/admin/shared/page/timeline";
+import { btn } from "@/components/admin/shared/styles";
+import { expenseValues } from "@/lib/admin/purchases/expenses";
+import { getActivities } from "@/lib/admin/shared/activity";
 import { requireStaff } from "@/lib/auth/session";
+import { UUID } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Expense" };
 
 type Props = { params: Promise<{ id: string }> };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function ExpensePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

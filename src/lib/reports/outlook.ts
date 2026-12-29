@@ -1,7 +1,7 @@
 // src/lib/reports/outlook.ts
 // Looking ahead and back for the overview: money expected in the next 30 days, how
 // quotations end, and how a month is going against its target. Plain sums, no database.
-import { addDays } from "@/lib/quotations/dates";
+import { addDays } from "@/lib/dates";
 import type { OpenItem } from "./figures";
 import { monthEnd } from "./period";
 

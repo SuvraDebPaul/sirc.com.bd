@@ -1,6 +1,6 @@
 // src/lib/quotations/form.ts
 // What the quotation editor works with. Plain types and helpers, safe in client code.
-import type { PaymentTerm } from "@/lib/admin/labels";
+import type { PaymentTerm } from "@/lib/invoices/terms";
 import type { QuoteContact } from "./contacts";
 
 export type QuotationLineInput = {
@@ -228,3 +228,23 @@ export function pdfThumbUrl(url: string | null) {
 }
 
 export const MAX_QUOTE_LINES = 60;
+
+/** A line with nothing on it yet. */
+export const emptyLineWith = (key: string): QuotationLineInput => ({
+  key,
+  productId: null,
+  name: "",
+  imageUrl: "",
+  highlights: "",
+  inTheBox: "",
+  model: "",
+  brand: "",
+  origin: "",
+  details: "",
+  unit: "",
+  quantity: 1,
+  unitPrice: 0,
+  taxable: true,
+  listPrice: null,
+  stored: null,
+});

@@ -2,25 +2,21 @@
 // Company page. Figures come from the live catalogue; anything else about the business
 // (name, founding year, headline figures, values) is edited on /admin/settings and hidden
 // while empty.
-import {
-  BadgeCheck,
-  FileCheck2,
-  HardHat,
-  LifeBuoy,
-  Wrench,
-} from "lucide-react";
+
+import { BadgeCheck, FileCheck2, HardHat, LifeBuoy } from "lucide-react";
 import type { Metadata } from "next";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
-import { ContactCard, LinkCard } from "@/components/content/parts";
+import { ServiceCards } from "@/components/content/card-lists";
+import { ContactCard } from "@/components/content/parts";
 import { BrandStrip, IndustryShelf } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
-import { iconByName } from "@/config/category-icons";
+import { CompanyPageJsonLd } from "@/components/seo/json-ld";
 import { pagePicture } from "@/config/showcase";
 import { siteConfig } from "@/config/site";
 import { getBrands, getCatalogStats } from "@/lib/catalog/data";
-import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { getPublishedServices } from "@/lib/content/services";
 import { openGraph } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
@@ -45,6 +41,11 @@ export default async function AboutPage() {
 
   return (
     <>
+      <CompanyPageJsonLd
+        type="AboutPage"
+        name={`About ${siteConfig.name}`}
+        path="/about"
+      />
       <CatalogHero
         crumbs={[{ label: "About us" }]}
         eyebrow="About us"
@@ -129,19 +130,10 @@ export default async function AboutPage() {
             title="Core services"
             action={{ label: "All solutions", href: "/solutions" }}
           />
-          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {services.map((s) => (
-              <li key={s.slug}>
-                <LinkCard
-                  href={serviceHref(s.slug)}
-                  icon={iconByName(s.icon, Wrench)}
-                  cover={s.coverImage}
-                  title={s.title}
-                  text={s.summary}
-                />
-              </li>
-            ))}
-          </ul>
+          <ServiceCards
+            services={services}
+            className="mt-8 gap-4 lg:grid-cols-3 xl:grid-cols-5"
+          />
         </Container>
       </section>
 

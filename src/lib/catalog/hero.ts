@@ -1,11 +1,12 @@
 // src/lib/catalog/hero.ts
 // The home-page hero slider: product-group slides (hero_slides) with the models they cover.
+import { label } from "@/lib/catalog/labels";
 import "server-only";
+import type { Prisma } from "@db/client";
 import { cacheLife, cacheTag } from "next/cache";
 import { caps, shownProduct, shownText } from "@/lib/catalog/naming";
+import { webUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "../../../generated/prisma/client";
-import { webUrl } from "./data";
 import type { SpecRow } from "./types";
 
 export type HeroModel = {
@@ -137,7 +138,7 @@ const UNIT =
 export async function getHeroSlides(): Promise<HeroSlide[]> {
   "use cache: remote";
   cacheLife("max");
-  cacheTag("catalog", "hero");
+  cacheTag(label.catalog, label.hero);
 
   const rows = await prisma.heroSlide.findMany({
     where: { active: true },

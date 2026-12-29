@@ -1,6 +1,8 @@
 // src/config/category-icons.ts
 // The icons a category can be given in the back office (Category.icon stores the name).
-// Shared by server and client code; keep it to plain data and functions.
+// Every icon in the list comes along with this file: use it on the server and in the back
+// office. The website's client components show an icon by name with <NamedIcon>, which reads
+// public/images/category-icons.svg. After adding an icon here, run `pnpm icons:build`.
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -196,3 +198,9 @@ export const iconByName = (
   name: string | null | undefined,
   fallback: LucideIcon,
 ): LucideIcon => (isCategoryIconName(name) ? CATEGORY_ICONS[name] : fallback);
+
+/** A solution area's or core service's icon. */
+export const solutionIcon = (name: string | null) => iconByName(name, Wrench);
+
+/** An industry's icon. */
+export const industryIcon = (name: string | null) => iconByName(name, Factory);

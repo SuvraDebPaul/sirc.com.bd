@@ -1,20 +1,22 @@
 // src/app/(dashboard)/admin/vat/page.tsx
 // A month's VAT for the return (Mushak 9.1): what was charged, what was paid on purchases,
 // the forms issued and the sales still without one. Admins only.
+
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { ExcelLink, Notice } from "@/components/admin/report-parts";
-import { btn, card, input } from "@/components/admin/styles";
-import { Panel } from "@/components/admin/ui";
-import { VatSettingsForm } from "@/components/admin/vat-form";
-import { VatMonth } from "@/components/admin/vat-month";
-import { getVatSettings, readMonth, vatMonth } from "@/lib/admin/vat";
+import { ExcelLink, Notice } from "@/components/admin/accounts/report-parts";
+import { VatSettingsForm } from "@/components/admin/accounts/vat-form";
+import { VatMonth } from "@/components/admin/accounts/vat-month";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { btn, card, input } from "@/components/admin/shared/styles";
+import { getVatSettings, readMonth, vatMonth } from "@/lib/admin/accounts/vat";
 import { requireAdmin } from "@/lib/auth/session";
-import { dhakaToday } from "@/lib/quotations/dates";
+import { dhakaToday } from "@/lib/dates";
 import { monthLabel } from "@/lib/reports/period";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "VAT" };
@@ -22,8 +24,6 @@ export const metadata: Metadata = { title: "VAT" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function VatPage(props: Props) {
   // Session and searchParams are read inside <Suspense> so navigation stays instant

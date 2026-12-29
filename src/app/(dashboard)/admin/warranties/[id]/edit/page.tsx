@@ -3,11 +3,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PageHeader } from "@/components/admin/ui";
-import { WarrantyForm } from "@/components/admin/warranty-form";
-import { quotationSigners } from "@/lib/admin/quotations";
-import { warrantyValues } from "@/lib/admin/warranties";
+import { WarrantyForm } from "@/components/admin/after-sales/warranty-form";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { warrantyValues } from "@/lib/admin/after-sales/warranties";
+import { quotationSigners } from "@/lib/admin/sales/quotations";
 
 export const metadata: Metadata = { title: "Edit warranty certificate" };
 

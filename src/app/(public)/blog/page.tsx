@@ -1,13 +1,15 @@
 // src/app/(public)/blog/page.tsx
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { PostCover } from "@/components/content/post-cover";
 import { Container } from "@/components/layout/container";
+import { ListJsonLd } from "@/components/seo/json-ld";
 import { pagePicture } from "@/config/showcase";
-import { formatPostDate } from "@/lib/content/dates";
 import { getPublishedPosts, type PostSummary } from "@/lib/content/posts";
+import { formatPostDate } from "@/lib/dates";
 import { openGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -23,6 +25,12 @@ export default async function BlogPage() {
   const [lead, ...rest] = posts;
   return (
     <>
+      <ListJsonLd
+        type="Blog"
+        name="SIRC Engineering blog"
+        path="/blog"
+        items={posts.map((p) => ({ name: p.title, href: `/blog/${p.slug}` }))}
+      />
       <CatalogHero
         crumbs={[{ label: "Blog" }]}
         eyebrow="Resources"

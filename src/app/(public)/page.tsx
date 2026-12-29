@@ -1,7 +1,7 @@
 // src/app/(public)/page.tsx
 // Home: featured slider, then categories, ready-to-ship shelf, popular jobs, services,
 // industries, brands and guides.
-// Every read is cached ('use cache'), so the page is static until updateTag("catalog").
+// Every read is cached ('use cache'), so the page is static until something on it changes.
 import type { Metadata } from "next";
 import { HeroSlider } from "@/components/home/hero-slider";
 import {
@@ -17,7 +17,7 @@ import { JsonLd, organizationLd, websiteLd } from "@/components/seo/json-ld";
 import {
   getBrands,
   getCatalogStats,
-  getCategoryTree,
+  getCategories,
   getReadyToShip,
 } from "@/lib/catalog/data";
 import { getHeroSlides } from "@/lib/catalog/hero";
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
 export default async function Home() {
   const [slides, tree, ready, brands, stats, settings] = await Promise.all([
     getHeroSlides(),
-    getCategoryTree(),
+    getCategories(),
     getReadyToShip(8),
     getBrands(),
     getCatalogStats(),

@@ -1,13 +1,13 @@
 // src/app/(dashboard)/admin/leads/page.tsx
 // Leads: how many are open and how they end, then every enquiry, newest first.
+
 import { FilePlus2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { FilterMenu } from "@/components/admin/filter-menu";
-import { LeadFigures, LeadLines } from "@/components/admin/lead-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { primary } from "@/components/admin/styles";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { LeadFigures, LeadLines } from "@/components/admin/sales/lead-list";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
 import {
   EmptyState,
   hrefWith,
@@ -16,23 +16,23 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
+} from "@/components/admin/shared/lists/list-page";
+import { primary } from "@/components/admin/shared/styles";
+import { getLeadFigures, listLeads } from "@/lib/admin/sales/leads";
 import {
   leadSourceName,
   leadSources,
   leadStatuses,
   leadStatusName,
-} from "@/lib/admin/labels";
-import { getLeadFigures, listLeads } from "@/lib/admin/queries";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/lib/admin/shared/labels";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Leads" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function LeadsPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

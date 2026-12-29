@@ -1,17 +1,9 @@
 // src/app/(dashboard)/admin/reports/profit/page.tsx
 // Profit and loss for a period in plain words, and what each invoice earned.
+
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import {
-  FigureBox,
-  FigureLink,
-  FigureRow,
-  SplitCard,
-} from "@/components/admin/figure-cards";
-import { FilterMenu } from "@/components/admin/filter-menu";
-import { LineStep, ListLine } from "@/components/admin/list-line";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
 import {
   colours,
   money,
@@ -19,24 +11,34 @@ import {
   percent,
   ReportFrame,
   SumRow,
-} from "@/components/admin/report-parts";
+} from "@/components/admin/accounts/report-parts";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  FigureBox,
+  FigureLink,
+  FigureRow,
+  SplitCard,
+} from "@/components/admin/shared/lists/figure-cards";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
+import { LineStep, ListLine } from "@/components/admin/shared/lists/list-line";
 import {
   EmptyState,
   hrefWith,
   ListCard,
   ListToolbar,
-  Panel,
-} from "@/components/admin/ui";
-import { figuresBefore } from "@/lib/admin/money";
+} from "@/components/admin/shared/lists/list-page";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { figuresBefore } from "@/lib/admin/accounts/balances";
 import {
   importCostsBetween,
   otherCostsBetween,
   salesBetween,
-} from "@/lib/admin/reports";
+} from "@/lib/admin/accounts/reports";
 import { requireAdmin } from "@/lib/auth/session";
-import { formatDay } from "@/lib/quotations/dates";
+import { formatDay } from "@/lib/dates";
 import { marginOf, profitOf } from "@/lib/reports/figures";
 import { readPeriod } from "@/lib/reports/period";
+import { one } from "@/lib/search-params";
 import { plural } from "@/lib/todo/todo";
 
 export const metadata: Metadata = { title: "Profit report" };
@@ -44,8 +46,6 @@ export const metadata: Metadata = { title: "Profit report" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** Rows shown on the page; the download has everything. */
 const SHOWN = 50;

@@ -1,15 +1,18 @@
 // src/app/(dashboard)/admin/products/page.tsx
 // Products: how many are on the website and what they still miss, then the list with its
 // filters. Filters live in the URL, so a filtered list can be shared.
+
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ActionMenu } from "@/components/admin/action-menu";
-import { FilterMenu } from "@/components/admin/filter-menu";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { ProductFigures, ProductLines } from "@/components/admin/product-list";
-import { btn, primary, successNotice } from "@/components/admin/styles";
+import {
+  ProductFigures,
+  ProductLines,
+} from "@/components/admin/catalogue/product-list";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { ActionMenu } from "@/components/admin/shared/action-menu";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
 import {
   EmptyState,
   hrefWith,
@@ -18,8 +21,8 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import { productStatuses, productStatusName } from "@/lib/admin/labels";
+} from "@/components/admin/shared/lists/list-page";
+import { btn, primary, successNotice } from "@/components/admin/shared/styles";
 import {
   getProductFigures,
   getProductOptions,
@@ -27,8 +30,10 @@ import {
   PRODUCT_NEEDS,
   PRODUCT_SHOWS,
   PRODUCT_SORTS,
-} from "@/lib/admin/products";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/lib/admin/catalogue/products";
+import { productStatuses, productStatusName } from "@/lib/admin/shared/labels";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Products" };
@@ -37,7 +42,6 @@ type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const base = "/admin/products";
 
 export default function ProductsPage(props: Props) {

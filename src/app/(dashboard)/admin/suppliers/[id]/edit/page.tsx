@@ -3,10 +3,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { SupplierForm } from "@/components/admin/supplier-form";
-import { PageHeader } from "@/components/admin/ui";
-import { supplierValues } from "@/lib/admin/suppliers";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { SupplierForm } from "@/components/admin/purchases/supplier-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { supplierValues } from "@/lib/admin/purchases/suppliers";
 import { getPaymentTerms } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "Edit supplier" };

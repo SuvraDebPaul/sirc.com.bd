@@ -1,11 +1,14 @@
 // src/app/(public)/industries/page.tsx
+
 import type { Metadata } from "next";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
 import { LinkCard } from "@/components/content/parts";
 import { BrandStrip } from "@/components/home/home-sections";
 import { Container } from "@/components/layout/container";
-import { industryHref, industryIcon } from "@/config/menus/industries-menu";
+import { ListJsonLd } from "@/components/seo/json-ld";
+import { industryIcon } from "@/config/category-icons";
+import { industryHref } from "@/config/menus/industries-menu";
 import { pagePicture } from "@/config/showcase";
 import { getBrands } from "@/lib/catalog/data";
 import { getPublishedIndustries } from "@/lib/content/industries";
@@ -27,6 +30,14 @@ export default async function IndustriesPage() {
   ]);
   return (
     <>
+      <ListJsonLd
+        name="Industries we serve"
+        path="/industries"
+        items={industries.map((i) => ({
+          name: i.name,
+          href: industryHref(i.slug),
+        }))}
+      />
       <CatalogHero
         crumbs={[{ label: "Industries" }]}
         eyebrow="Industries"

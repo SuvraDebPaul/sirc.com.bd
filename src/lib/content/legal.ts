@@ -4,8 +4,8 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
+import { dhakaToday } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { dhakaToday } from "@/lib/quotations/dates";
 
 export const LEGAL_SLUGS = ["privacy", "terms", "returns"] as const;
 export type LegalSlug = (typeof LEGAL_SLUGS)[number];

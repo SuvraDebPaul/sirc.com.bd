@@ -1,50 +1,46 @@
 // src/app/(dashboard)/admin/deliveries/[id]/page.tsx
 // One delivery challan: where it is, the challan itself, its serial numbers and history.
-import {
-  CheckCheck,
-  MessageCircle,
-  PencilLine,
-  Phone,
-  Truck,
-} from "lucide-react";
+
+import { CheckCheck, PencilLine, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DealFlowPanel } from "@/components/admin/deal-flow";
+import { WarrantyPanel } from "@/components/admin/after-sales/warranty-panel";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DealFlowPanel } from "@/components/admin/sales/deal-flow";
 import {
   DeleteDeliveryButton,
   DeliveryStatusTools,
-} from "@/components/admin/delivery-actions";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { poDetail } from "@/components/admin/po-panel";
-import { NoteForm } from "@/components/admin/record-forms";
+} from "@/components/admin/sales/delivery-actions";
+import { poDetail } from "@/components/admin/sales/po-panel";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { StatusBadge } from "@/components/admin/shared/page/badges";
+import { PdfButtons } from "@/components/admin/shared/page/document-buttons";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
+  HeroCall,
+  HeroWhatsApp,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { ChallanSerialsForm } from "@/components/admin/stock-forms";
-import { StockNotice } from "@/components/admin/stock-parts";
-import { card, successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { Panel, PdfButtons, StatusBadge } from "@/components/admin/ui";
-import { WarrantyPanel } from "@/components/admin/warranty-panel";
-import { DeliverySheet } from "@/components/quotations/delivery-sheet";
-import {
-  deliveryMessage,
-  formatDateTime,
-  whatsappTo,
-} from "@/lib/admin/format";
-import { deliveryStatusName } from "@/lib/admin/labels";
-import { getActivities } from "@/lib/admin/queries";
-import { challanSerials } from "@/lib/admin/stock";
-import { deliveryWarranties } from "@/lib/admin/warranties";
+} from "@/components/admin/shared/page/record-hero";
+import { card, successNotice } from "@/components/admin/shared/styles";
+import { ChallanSerialsForm } from "@/components/admin/stock/stock-forms";
+import { StockNotice } from "@/components/admin/stock/stock-parts";
+import { DeliverySheet } from "@/components/documents/delivery-sheet";
+import { deliveryWarranties } from "@/lib/admin/after-sales/warranties";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
+import { deliveryStatusName } from "@/lib/admin/shared/labels";
+import { deliveryMessage, whatsappTo } from "@/lib/admin/shared/messages";
+import { challanSerials } from "@/lib/admin/stock/stock";
 import { requireStaff } from "@/lib/auth/session";
+import { dhakaToday, formatDay } from "@/lib/dates";
 import { loadDeliveryDoc } from "@/lib/deliveries/document";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { UUID } from "@/lib/search-params";
 import { serialKeys, stockWarnings } from "@/lib/stock/stock";
 import { plural } from "@/lib/todo/todo";
 
@@ -54,8 +50,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Delivery challan" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function DeliveryPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -112,22 +106,13 @@ async function DeliveryView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            <a href={`tel:${d.shipTo.phone}`} className={heroButton}>
-              <Phone className="size-4" aria-hidden="true" />
-              Call
-            </a>
-            <a
+            <HeroCall phone={d.shipTo.phone} />
+            <HeroWhatsApp
               href={whatsappTo(
                 d.shipTo.phone,
                 deliveryMessage({ ...d, name: d.shipTo.name }, staff.name),
               )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={heroButton}
-            >
-              <MessageCircle className="size-4" aria-hidden="true" />
-              WhatsApp
-            </a>
+            />
             <PdfButtons
               href={`/admin/deliveries/${d.id}/pdf`}
               what="Challan"
@@ -226,10 +211,11 @@ async function DeliveryView({ params, searchParams }: Props) {
           ) : null}
 
           <Panel title="Notes and history">
-            <NoteForm subject="DELIVERY" id={d.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory
+              subject="DELIVERY"
+              id={d.id}
+              entries={activities}
+            />
           </Panel>
         </div>
 

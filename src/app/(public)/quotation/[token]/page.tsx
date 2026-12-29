@@ -16,14 +16,14 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
+import { QuotationSheet } from "@/components/documents/quotation-sheet";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { Container } from "@/components/layout/container";
-import { QuotationSheet } from "@/components/quotations/quotation-sheet";
-import { logActivity } from "@/lib/admin/activity-log";
+import { logActivity } from "@/lib/admin/shared/activity-log";
 import { getCurrentStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { formatDay, formatDhakaDay, isExpired } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { formatDay, formatDhakaDay, isExpired } from "@/lib/quotations/dates";
 import { loadQuotationDoc } from "@/lib/quotations/document";
 import { AcceptForm } from "./accept-form";
 

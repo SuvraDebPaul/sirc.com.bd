@@ -5,11 +5,11 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { logActivity } from "@/lib/admin/activity-log";
+import { logActivity } from "@/lib/admin/shared/activity-log";
+import { isExpired } from "@/lib/dates";
 import { optionalText } from "@/lib/forms/fields";
 import { alertQuotationAccepted, sendLater } from "@/lib/mail/alerts";
 import { prisma } from "@/lib/prisma";
-import { isExpired } from "@/lib/quotations/dates";
 
 export type AcceptState = { ok?: boolean; error?: string };
 

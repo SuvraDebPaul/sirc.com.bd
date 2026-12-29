@@ -1,21 +1,26 @@
 // src/app/(dashboard)/admin/featured/[id]/page.tsx
+
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ContentTitle, ContentTools } from "@/components/admin/content-tools";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { homeWords } from "@/components/admin/page-words";
-import { SlideForm } from "@/components/admin/slide-form";
-import { successNotice } from "@/components/admin/styles";
-import { PageHeader } from "@/components/admin/ui";
-import { formatDateTime } from "@/lib/admin/format";
-import { deleteSlide } from "@/lib/admin/slide-actions";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { successNotice } from "@/components/admin/shared/styles";
+import {
+  ContentTitle,
+  ContentTools,
+} from "@/components/admin/website/content-tools";
+import { homeWords } from "@/components/admin/website/page-words";
+import { SlideForm } from "@/components/admin/website/slide-form";
+import { formatDateTime } from "@/lib/admin/shared/format";
+import { deleteSlide } from "@/lib/admin/website/slide-actions";
 import {
   getSlideForEdit,
   MAX_SLIDE_MODELS,
   slidePages,
-} from "@/lib/admin/slides";
+} from "@/lib/admin/website/slides";
 import { requireStaff } from "@/lib/auth/session";
+import { UUID } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Edit slide" };
 
@@ -23,8 +28,6 @@ type Props = {
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function EditSlidePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

@@ -1,11 +1,13 @@
 // src/app/(public)/activities/page.tsx
 // Field work, written in the back office (/admin/activities). Static; refreshed on save.
+
 import type { Metadata } from "next";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
+import { ActivityCards } from "@/components/content/card-lists";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
-import { LinkCard } from "@/components/content/parts";
 import { Container } from "@/components/layout/container";
+import { ListJsonLd } from "@/components/seo/json-ld";
 import { pagePicture } from "@/config/showcase";
 import { getInstrumentsFor } from "@/lib/catalog/data";
 import { activityHref, getPublishedActivities } from "@/lib/content/activities";
@@ -34,6 +36,14 @@ export default async function ActivitiesPage() {
   ]);
   return (
     <>
+      <ListJsonLd
+        name="Field testing and inspection activities"
+        path="/activities"
+        items={activities.map((a) => ({
+          name: a.title,
+          href: activityHref(a.slug),
+        }))}
+      />
       <CatalogHero
         crumbs={[{ label: "Activities" }]}
         eyebrow="Resources"
@@ -49,19 +59,7 @@ export default async function ActivitiesPage() {
       <Container className="py-12 lg:py-16">
         <h2 className="sr-only">All field work</h2>
         {activities.length ? (
-          <ul className="grid gap-5 sm:grid-cols-2">
-            {activities.map((a) => (
-              <li key={a.slug}>
-                <LinkCard
-                  href={activityHref(a.slug)}
-                  cover={a.coverImage}
-                  eyebrow={a.kind || undefined}
-                  title={a.title}
-                  text={a.summary}
-                />
-              </li>
-            ))}
-          </ul>
+          <ActivityCards activities={activities} />
         ) : (
           <p className="text-muted-foreground">
             Write-ups of our field work are on their way.

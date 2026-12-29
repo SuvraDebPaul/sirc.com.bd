@@ -1,6 +1,3 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+// src/lib/utils.ts
+// cn("px-2", wide && "px-4"): joins class names; where two clash, the last one wins.
+export { cn } from "cn";

@@ -1,15 +1,17 @@
 // src/app/(public)/activities/[slug]/page.tsx
 // One field activity, written in the back office (/admin/activities). Static; refreshed
 // when it (or the service or solution it links to) is saved.
+
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
+import { ActivityCards } from "@/components/content/card-lists";
 import { CoverImage } from "@/components/content/cover-image";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
-import { ContactCard, LinkCard } from "@/components/content/parts";
+import { ContactCard } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { getInstrumentsFor } from "@/lib/catalog/data";
@@ -133,19 +135,10 @@ export default async function ActivityPage({ params }: Props) {
             title="Other activities"
             action={{ label: "All activities", href: "/activities" }}
           />
-          <ul className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {others.slice(0, 3).map((a) => (
-              <li key={a.slug}>
-                <LinkCard
-                  href={activityHref(a.slug)}
-                  cover={a.coverImage}
-                  eyebrow={a.kind || undefined}
-                  title={a.title}
-                  text={a.summary}
-                />
-              </li>
-            ))}
-          </ul>
+          <ActivityCards
+            activities={others.slice(0, 3)}
+            className="mt-7 lg:grid-cols-3"
+          />
         </Container>
       ) : null}
     </>

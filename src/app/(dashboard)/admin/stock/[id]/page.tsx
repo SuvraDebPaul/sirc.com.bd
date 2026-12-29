@@ -7,29 +7,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
+} from "@/components/admin/shared/page/record-hero";
 import {
   SerialTools,
   StockChangeForm,
   StockSettings,
-} from "@/components/admin/stock-forms";
+} from "@/components/admin/stock/stock-forms";
 import {
   StockNotice,
   UnitBadge,
   UnitTrail,
-} from "@/components/admin/stock-parts";
-import { Panel, Pill } from "@/components/admin/ui";
-import { stockStatusName } from "@/lib/admin/labels";
-import { getStockItem } from "@/lib/admin/stock";
+} from "@/components/admin/stock/stock-parts";
+import { stockStatusName } from "@/lib/admin/shared/labels";
+import { getStockItem } from "@/lib/admin/stock/stock";
 import { formatPrice } from "@/lib/catalog/format";
-import { formatDay } from "@/lib/quotations/dates";
+import { formatDay } from "@/lib/dates";
 import { available, stockState } from "@/lib/stock/stock";
 import { cn } from "@/lib/utils";
 

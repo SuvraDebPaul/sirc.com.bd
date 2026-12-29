@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/quotations/[id]/pdf/route.ts
 // The quotation PDF for staff (any status). Opens in the browser; ?download=1 saves it.
-import { requireStaff } from "@/lib/auth/session";
-import { loadQuotationDoc, quotationFileName } from "@/lib/quotations/document";
-import { renderQuotationPdf } from "@/lib/quotations/pdf";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { requireStaff } from "@/lib/auth/session";
+import { renderQuotationPdf } from "@/lib/documents/pdf/priced";
+import { loadQuotationDoc, quotationFileName } from "@/lib/quotations/document";
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   request: Request,

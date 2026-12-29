@@ -7,10 +7,52 @@ export type UploadTicketFields = {
   fields: Record<string, string>;
 };
 
+/** Asks the server for permission to upload one file. */
+export type GetTicket = () => Promise<UploadTicketFields | { error: string }>;
+
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+/** What the file window offers for a picture. */
+export const IMAGE_TYPES = "image/png,image/webp,image/avif,image/jpeg";
+
+/** Why a file can't be uploaded as a picture. */
+export const photoProblem = (file: File) =>
+  !file.type.startsWith("image/")
+    ? "isn't an image"
+    : file.size > MAX_UPLOAD_BYTES
+      ? "is over 10 MB"
+      : undefined;
+
+/** Uploads one file with a ticket of its own. `onStatus` gets "Uploading… 40%". */
+export async function uploadFile(
+  file: File,
+  getTicket: GetTicket,
+  onStatus: (text: string) => void,
+  label = "Uploading",
+) {
+  onStatus(`${label}… 0%`);
+  const ticket = await getTicket();
+  if ("error" in ticket) throw new Error(ticket.error);
+  const res = await uploadToCloudinary(file, ticket, (p) =>
+    onStatus(`${label}… ${p}%`),
+  );
+  return { url: res.secure_url, publicId: res.public_id, format: res.format };
+}
+
+/** The same for a picture: refuses other files and big ones first. */
+export async function uploadImage(
+  file: File,
+  getTicket: GetTicket,
+  onStatus: (text: string) => void,
+  label?: string,
+) {
+  const problem = photoProblem(file);
+  if (problem) throw new Error(`${file.name} ${problem}.`);
+  return uploadFile(file, getTicket, onStatus, label);
+}
+
 /** Uploads one file with a signed ticket; reports progress 0–100. */
-export function uploadToCloudinary(
+function uploadToCloudinary(
   file: File,
   ticket: UploadTicketFields,
   onProgress: (pct: number) => void,

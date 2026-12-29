@@ -18,11 +18,10 @@ import {
 } from "@/components/content/parts";
 import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
-import { JsonLd, ServiceJsonLd } from "@/components/seo/json-ld";
-import { fallbackFeatures, resolveStory } from "@/config/menu-features";
+import { FaqJsonLd, ServiceJsonLd } from "@/components/seo/json-ld";
+import { fallbackFeatures, resolveStory } from "@/config/menus/menu-features";
 import { categoryChips, solutionHref } from "@/config/menus/solutions-menu";
-import { getInstrumentsFor } from "@/lib/catalog/data";
-import { getCatalogMenu } from "@/lib/catalog/menu";
+import { getDirectory, getInstrumentsFor } from "@/lib/catalog/data";
 import { getLivePosts } from "@/lib/content/posts";
 import { isEmptyDoc, linkedProducts } from "@/lib/content/rich-text";
 import {
@@ -71,7 +70,7 @@ export default async function ServicePage({ params }: Props) {
   const service = await getPublishedService((await params).slug);
   if (!service) notFound();
   const [catalog, live, posts, products] = await Promise.all([
-    getCatalogMenu(),
+    getDirectory(),
     getPublishedSolutions(),
     getLivePosts(),
     getInstrumentsFor(
@@ -159,7 +158,7 @@ export default async function ServicePage({ params }: Props) {
             }}
             whatsappMessage={`Hello SIRC, I'd like to book: ${service.title}.`}
           />
-          {service.faqs.length ? <FaqJsonLd faqs={service.faqs} /> : null}
+          <FaqJsonLd faqs={service.faqs} />
         </aside>
       </Container>
 
@@ -208,17 +207,3 @@ export default async function ServicePage({ params }: Props) {
 }
 
 /** FAQ structured data, so answers can appear in search results. */
-function FaqJsonLd({ faqs }: { faqs: { question: string; answer: string }[] }) {
-  return (
-    <JsonLd
-      data={{
-        "@type": "FAQPage",
-        mainEntity: faqs.map((f) => ({
-          "@type": "Question",
-          name: f.question,
-          acceptedAnswer: { "@type": "Answer", text: f.answer },
-        })),
-      }}
-    />
-  );
-}

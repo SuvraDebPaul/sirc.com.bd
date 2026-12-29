@@ -119,6 +119,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // The header's menus: kept by the browser for five minutes, then refreshed in the background
+        source: "/api/menu",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=300, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
         // Ready-made pictures: kept by the browser for a week, then refreshed in the background
         source: "/images/:path*",
         headers: [
@@ -137,10 +147,27 @@ const nextConfig: NextConfig = {
       permanent: true,
     }));
   },
+  images: {
+    // Widths a photo is offered in. Few of them: every width is another copy for Cloudinary to
+    // make (its free plan counts them), and the list is repeated for each photo on a page.
+    deviceSizes: [640, 828, 1200, 1920],
+    imageSizes: [64, 128, 256, 384],
+  },
   experimental: {
     agentFeedback: true,
+    // Unknown addresses get app/global-not-found.tsx, a page of its own
+    globalNotFound: true,
+    // Publishing always reads everything afresh. Otherwise what was read for the version before
+    // could stay, also after the database was changed or replaced without the back office.
+    durableUseCacheEntries: false,
   },
   cacheComponents: true,
+  cacheLife: {
+    // Everything the website shows is refreshed when it's saved, so nothing needs a look
+    // "just in case". The built-in 30 days would ask the database about each of the ~2,500
+    // pages at a moment of its own, waking it for five minutes every time.
+    max: { stale: 300, revalidate: 360 * 86_400, expire: 365 * 86_400 },
+  },
   partialPrefetching: true,
   reactCompiler: true,
   turbopack: {

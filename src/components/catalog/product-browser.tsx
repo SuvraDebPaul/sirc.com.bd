@@ -1,15 +1,17 @@
 // src/components/catalog/product-browser.tsx
+// Filter, search and sort a list of products entirely in the browser: every click is instant
+// and costs no server or database work. A long list arrives with its first products only; the
+// whole list is fetched once, as soon as the visitor points at, touches or types in it.
 "use client";
 
-/**
- * Filter, search and sort a list of products entirely in the browser.
- *
- * The page hands over the whole (cached, static) list once; every click after that
- * is instant and costs no server or database work. Lists are a few hundred cards at
- * most per category, which is small once gzipped.
- */
 import { PackageSearch, Search, SlidersHorizontal, X } from "lucide-react";
-import { type ReactNode, useDeferredValue, useState } from "react";
+import {
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -21,20 +23,24 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { formatCount, plural } from "@/lib/catalog/format";
+import {
+  type Facet,
+  facetOf,
+  LIST_STEP,
+  type Option,
+} from "@/lib/catalog/listing";
 import type { ProductCard as Product } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
-import { ProductGrid } from "./product-card";
-
-const PAGE_SIZE = 24;
-
-type Facet = "category" | "top" | "brand";
+import { ProductGrid, ProductGridSkeleton } from "./product-card";
 
 type ProductBrowserProps = {
+  /** The first products, or all of them when the list is short. */
   products: Product[];
-  /** Which option lists to show, in order. */
-  facets?: Facet[];
-  /** Display names for top-level category slugs (needed for the "top" facet). */
-  topNames?: Record<string, string>;
+  total: number;
+  /** Where the whole list is, when `products` isn't all of it. */
+  source: string | null;
+  /** Groups of choices, in order, counted over the whole list. */
+  facets: { facet: Facet; options: Option[] }[];
   /** Label for the default order ("Best match" on search results). */
   defaultSortLabel?: string;
 };
@@ -47,26 +53,6 @@ const sorts = {
 } as const;
 type SortKey = keyof typeof sorts;
 
-type Option = { value: string; label: string; count: number };
-
-/** Distinct values with counts, most common first. */
-function optionsFor(
-  products: Product[],
-  pick: (p: Product) => { value: string; label: string } | null,
-): Option[] {
-  const map = new Map<string, Option>();
-  for (const p of products) {
-    const o = pick(p);
-    if (!o) continue;
-    const hit = map.get(o.value);
-    if (hit) hit.count++;
-    else map.set(o.value, { ...o, count: 1 });
-  }
-  return [...map.values()].sort(
-    (a, b) => b.count - a.count || a.label.localeCompare(b.label),
-  );
-}
-
 const facetTitle: Record<Facet, string> = {
   category: "Type",
   top: "Category",
@@ -74,11 +60,13 @@ const facetTitle: Record<Facet, string> = {
 };
 
 export function ProductBrowser({
-  products,
-  facets = ["category", "brand"],
-  topNames = {},
+  products: sent,
+  total,
+  source,
+  facets,
   defaultSortLabel,
 }: ProductBrowserProps) {
+  const { products, whole, failed, fetchAll } = useWholeList(sent, source);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Record<Facet, string[]>>({
     category: [],
@@ -88,38 +76,20 @@ export function ProductBrowser({
   const [inStock, setInStock] = useState(false);
   const [pricedOnly, setPricedOnly] = useState(false);
   const [sort, setSort] = useState<SortKey>("recommended");
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [limit, setLimit] = useState(LIST_STEP);
 
   // Typing stays smooth on big lists: filtering runs on the deferred value
   const deferredQuery = useDeferredValue(query);
 
-  const pickers: Record<
-    Facet,
-    (p: Product) => { value: string; label: string } | null
-  > = {
-    // Products filed on the top category itself (no sub-category) group as "General"
-    category: (p) => ({
-      value: p.category.slug,
-      label: p.category.slug === p.topSlug ? "General" : p.category.name,
-    }),
-    top: (p) => ({ value: p.topSlug, label: topNames[p.topSlug] ?? p.topSlug }),
-    brand: (p) =>
-      p.brand ? { value: p.brand.slug, label: p.brand.name } : null,
-  };
-
   // No manual useMemo: the React Compiler (next.config reactCompiler) memoises these
-  const options = Object.fromEntries(
-    facets.map((f) => [f, optionsFor(products, pickers[f])]),
-  ) as Record<Facet, Option[]>;
-
   const results = (() => {
     const words = deferredQuery.toLowerCase().split(/\s+/).filter(Boolean);
     const list = products.filter((p) => {
       if (inStock && p.stockStatus !== "IN_STOCK") return false;
       if (pricedOnly && p.priceMode !== "FIXED") return false;
-      for (const f of facets) {
-        const chosen = selected[f];
-        if (chosen.length && !chosen.includes(pickers[f](p)?.value ?? ""))
+      for (const { facet } of facets) {
+        const chosen = selected[facet];
+        if (chosen.length && !chosen.includes(facetOf(p, facet)?.value ?? ""))
           return false;
       }
       if (words.length) {
@@ -150,15 +120,15 @@ export function ProductBrowser({
         ? s[facet].filter((v) => v !== value)
         : [...s[facet], value],
     }));
-    setLimit(PAGE_SIZE);
+    setLimit(LIST_STEP);
   };
 
   const active: { key: string; label: string; clear: () => void }[] = [
-    ...facets.flatMap((f) =>
-      selected[f].map((value) => ({
-        key: `${f}:${value}`,
-        label: options[f].find((o) => o.value === value)?.label ?? value,
-        clear: () => toggle(f, value),
+    ...facets.flatMap(({ facet, options }) =>
+      selected[facet].map((value) => ({
+        key: `${facet}:${value}`,
+        label: options.find((o) => o.value === value)?.label ?? value,
+        clear: () => toggle(facet, value),
       })),
     ),
     ...(inStock
@@ -180,32 +150,45 @@ export function ProductBrowser({
     setInStock(false);
     setPricedOnly(false);
     setQuery("");
-    setLimit(PAGE_SIZE);
+    setLimit(LIST_STEP);
   };
 
   const panel = (
     <FilterPanel
       facets={facets}
-      options={options}
       selected={selected}
       onToggle={toggle}
       inStock={inStock}
       onInStock={(v) => {
         setInStock(v);
-        setLimit(PAGE_SIZE);
+        setLimit(LIST_STEP);
       }}
       pricedOnly={pricedOnly}
       onPricedOnly={(v) => {
         setPricedOnly(v);
-        setLimit(PAGE_SIZE);
+        setLimit(LIST_STEP);
       }}
     />
   );
 
   const shown = results.slice(0, limit);
 
+  // Until the whole list is here, its length is only known when nothing narrows it down
+  const narrowed = active.length > 0 || deferredQuery.trim() !== "";
+  const waiting =
+    !whole && (narrowed || sort !== "recommended" || limit > products.length);
+  const count = whole || narrowed ? results.length : total;
+  useEffect(() => {
+    if (waiting && !failed) fetchAll();
+  }, [waiting, failed, fetchAll]);
+
   return (
-    <div className="grid gap-8 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-10">
+    <div
+      className="grid gap-8 lg:grid-cols-[15.5rem_minmax(0,1fr)] xl:gap-10"
+      onPointerEnter={fetchAll}
+      onTouchStart={fetchAll}
+      onFocusCapture={fetchAll}
+    >
       {/* Desktop filters */}
       <aside aria-label="Filters" className="hidden lg:block">
         <div className="sticky top-36 max-h-[calc(100svh-10rem)] overflow-y-auto pr-3 pb-6 [scrollbar-width:none] hover:[scrollbar-width:thin]">
@@ -228,7 +211,7 @@ export function ProductBrowser({
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
-                setLimit(PAGE_SIZE);
+                setLimit(LIST_STEP);
               }}
               placeholder="Search by name, model or brand"
               className="h-10 w-full rounded-full border bg-background pr-4 pl-10 text-sm shadow-xs outline-none transition-[box-shadow,border-color] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -254,14 +237,14 @@ export function ProductBrowser({
               <SheetHeader className="border-b px-5 py-4">
                 <SheetTitle>Filters</SheetTitle>
                 <SheetDescription>
-                  {plural(results.length, "product")} match
+                  {plural(count, "product")} match
                 </SheetDescription>
               </SheetHeader>
               <div className="flex-1 overflow-y-auto px-5 py-4">{panel}</div>
               <div className="border-t p-4">
                 <SheetClose asChild>
                   <Button className="h-11 w-full rounded-full">
-                    Show {plural(results.length, "product")}
+                    Show {plural(count, "product")}
                   </Button>
                 </SheetClose>
               </div>
@@ -290,9 +273,9 @@ export function ProductBrowser({
         <div className="mt-4 flex min-h-8 flex-wrap items-center gap-2 text-sm">
           <p className="mr-1 text-muted-foreground" aria-live="polite">
             <span className="font-semibold text-foreground tabular-nums">
-              {formatCount(results.length)}
+              {formatCount(count)}
             </span>{" "}
-            {results.length === 1 ? "product" : "products"}
+            {count === 1 ? "product" : "products"}
           </p>
           {active.map((a) => (
             <button
@@ -317,30 +300,53 @@ export function ProductBrowser({
           ) : null}
         </div>
 
-        <div className="mt-4">
+        <div
+          className={cn(
+            "mt-4 transition-opacity",
+            waiting && !failed && "opacity-50",
+          )}
+          aria-busy={waiting && !failed}
+        >
           {shown.length ? (
             <ProductGrid products={shown} />
+          ) : waiting ? (
+            <ProductGridSkeleton />
           ) : (
             <EmptyState onReset={clearAll} />
           )}
         </div>
 
-        {results.length > limit ? (
+        {waiting && failed ? (
+          <div
+            role="alert"
+            className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground"
+          >
+            The rest of the list didn&apos;t load.
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={fetchAll}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : null}
+
+        {count > limit ? (
           <div className="mt-10 flex flex-col items-center gap-3">
             <p className="text-sm text-muted-foreground">
-              Showing {formatCount(shown.length)} of{" "}
-              {formatCount(results.length)}
+              Showing {formatCount(shown.length)} of {formatCount(count)}
             </p>
             <div className="h-1 w-48 overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-primary transition-[width]"
-                style={{ width: `${(shown.length / results.length) * 100}%` }}
+                style={{ width: `${(shown.length / count) * 100}%` }}
               />
             </div>
             <Button
               variant="outline"
               className="mt-2 h-11 rounded-full px-8"
-              onClick={() => setLimit((n) => n + PAGE_SIZE)}
+              onClick={() => setLimit((n) => n + LIST_STEP)}
             >
               Load more products
             </Button>
@@ -351,11 +357,35 @@ export function ProductBrowser({
   );
 }
 
+/** The products sent with the page, swapped for the whole list once that is fetched. */
+function useWholeList(sent: Product[], source: string | null) {
+  const [all, setAll] = useState<Product[] | null>(source ? null : sent);
+  const [failed, setFailed] = useState(false);
+  const asked = useRef(false);
+
+  const fetchAll = () => {
+    if (!source || asked.current) return;
+    asked.current = true;
+    setFailed(false);
+    fetch(source)
+      .then((answer) => {
+        if (!answer.ok) throw new Error(`List: ${answer.status}`);
+        return answer.json();
+      })
+      .then(setAll)
+      .catch(() => {
+        asked.current = false;
+        setFailed(true);
+      });
+  };
+
+  return { products: all ?? sent, whole: all !== null, failed, fetchAll };
+}
+
 /* ------------------------------------------------------------------ panel */
 
 type FilterPanelProps = {
-  facets: Facet[];
-  options: Record<Facet, Option[]>;
+  facets: ProductBrowserProps["facets"];
   selected: Record<Facet, string[]>;
   onToggle: (facet: Facet, value: string) => void;
   inStock: boolean;
@@ -366,7 +396,6 @@ type FilterPanelProps = {
 
 function FilterPanel({
   facets,
-  options,
   selected,
   onToggle,
   inStock,
@@ -388,13 +417,13 @@ function FilterPanel({
           label="Shows price"
         />
       </FilterGroup>
-      {facets.map((f) =>
-        options[f].length > 1 ? (
-          <FilterGroup key={f} title={facetTitle[f]}>
+      {facets.map(({ facet, options }) =>
+        options.length > 1 ? (
+          <FilterGroup key={facet} title={facetTitle[facet]}>
             <OptionList
-              options={options[f]}
-              selected={selected[f]}
-              onToggle={(v) => onToggle(f, v)}
+              options={options}
+              selected={selected[facet]}
+              onToggle={(v) => onToggle(facet, v)}
             />
           </FilterGroup>
         ) : null,

@@ -1,14 +1,10 @@
 // src/app/(dashboard)/admin/stock/page.tsx
 // Stock: what's on the shelf, promised and on the way, and finding one unit by its serial
 // number.
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import {
-  SerialLines,
-  StockFigures,
-  StockLines,
-} from "@/components/admin/stock-list";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   EmptyState,
   ListCard,
@@ -16,16 +12,20 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import { listStock, stockViewName, stockViews } from "@/lib/admin/stock";
+} from "@/components/admin/shared/lists/list-page";
+import {
+  SerialLines,
+  StockFigures,
+  StockLines,
+} from "@/components/admin/stock/stock-list";
+import { listStock, stockViewName, stockViews } from "@/lib/admin/stock/stock";
+import { one } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Stock" };
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function StockPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

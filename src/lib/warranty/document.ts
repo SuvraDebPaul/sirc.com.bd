@@ -1,15 +1,19 @@
 // src/lib/warranty/document.ts
 // Everything a warranty certificate shows, for the on-screen page and the PDF.
 import "server-only";
+import type { Prisma } from "@db/client";
+import type { WarrantyKind } from "@db/enums";
 import { shownGear } from "@/lib/catalog/naming";
-import { poSelect } from "@/lib/customer-po/po";
+import { dayOf } from "@/lib/dates";
 import { serialList } from "@/lib/deliveries/form";
-import { type DocHouse, documentHouse } from "@/lib/documents/house";
+import { poSelect } from "@/lib/documents/customer-po";
+import {
+  type DocHouse,
+  docFileName,
+  documentHouse,
+} from "@/lib/documents/house";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
 import { prisma } from "@/lib/prisma";
-import { dayOf } from "@/lib/quotations/dates";
-import type { Prisma } from "../../../generated/prisma/client";
-import type { WarrantyKind } from "../../../generated/prisma/enums";
 
 export type WarrantyDoc = DocHouse & {
   id: string;
@@ -109,4 +113,4 @@ export const warrantyLead = (w: WarrantyDoc) =>
 
 /** "SIRC-Warranty-WC-0000001.pdf" */
 export const warrantyFileName = (number: string, pad = false) =>
-  `SIRC-Warranty-${number}${pad ? "-without-pad" : ""}.pdf`;
+  docFileName("Warranty", number, pad);

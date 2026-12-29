@@ -1,43 +1,39 @@
 // src/app/(dashboard)/admin/supplier-payments/[id]/page.tsx
 // One payment to a supplier: what it paid, from which account, and its history.
 
-import {
-  Mail,
-  MessageCircle,
-  PencilLine,
-  Phone,
-  ShoppingCart,
-  Undo2,
-} from "lucide-react";
+import { Mail, PencilLine, ShoppingCart, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm } from "@/components/admin/record-forms";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { DeleteSupplierPayment } from "@/components/admin/purchases/supplier-payment-form";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
+  HeroCall,
+  HeroWhatsApp,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { successNotice } from "@/components/admin/styles";
-import { DeleteSupplierPayment } from "@/components/admin/supplier-payment-form";
-import { Timeline } from "@/components/admin/timeline";
-import { Panel, Pill } from "@/components/admin/ui";
+} from "@/components/admin/shared/page/record-hero";
+import { successNotice } from "@/components/admin/shared/styles";
+import { supplierPaymentState } from "@/lib/admin/purchases/purchase-state";
+import { getSupplierPayment } from "@/lib/admin/purchases/supplier-payments";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
 import {
-  formatDateTime,
   supplierPaymentMessage,
   whatsappTo,
-} from "@/lib/admin/format";
-import { getActivities } from "@/lib/admin/queries";
-import { getSupplierPayment } from "@/lib/admin/supplier-payments";
+} from "@/lib/admin/shared/messages";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { formatDay } from "@/lib/dates";
 import { formatMoney, round2, TAKA } from "@/lib/purchases/money";
-import { supplierPaymentState } from "@/lib/purchases/state";
-import { formatDay } from "@/lib/quotations/dates";
+import { UUID } from "@/lib/search-params";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -45,8 +41,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Payment made" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function SupplierPaymentPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -88,11 +82,8 @@ async function SupplierPaymentView({ params, searchParams }: Props) {
           <>
             {supplier.phone ? (
               <>
-                <a href={`tel:${supplier.phone}`} className={heroButton}>
-                  <Phone className="size-4" aria-hidden="true" />
-                  Call
-                </a>
-                <a
+                <HeroCall phone={supplier.phone} />
+                <HeroWhatsApp
                   href={whatsappTo(
                     supplier.phone,
                     supplierPaymentMessage(
@@ -105,13 +96,7 @@ async function SupplierPaymentView({ params, searchParams }: Props) {
                       staff.name,
                     ),
                   )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={heroButton}
-                >
-                  <MessageCircle className="size-4" aria-hidden="true" />
-                  WhatsApp
-                </a>
+                />
               </>
             ) : null}
             {supplier.email ? (
@@ -197,10 +182,11 @@ async function SupplierPaymentView({ params, searchParams }: Props) {
                 {p.notes}
               </p>
             ) : null}
-            <NoteForm subject="SUPPLIER_PAYMENT" id={p.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory
+              subject="SUPPLIER_PAYMENT"
+              id={p.id}
+              entries={activities}
+            />
           </Panel>
         </div>
 

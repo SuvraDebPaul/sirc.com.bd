@@ -1,51 +1,54 @@
 // src/app/(dashboard)/admin/invoices/[id]/page.tsx
 // One invoice: what's still owed, the document with a status ribbon, payments applied, ways
 // to send it, and its history.
-import { Banknote, FileMinus2, PencilLine, Phone, Send } from "lucide-react";
+
+import { Banknote, FileMinus2, PencilLine, Send } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CreditList } from "@/components/admin/credit-list";
-import { DealFlowPanel } from "@/components/admin/deal-flow";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
+import { VatPanel } from "@/components/admin/accounts/vat-panel";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { CreditList } from "@/components/admin/sales/credit-list";
+import { DealFlowPanel } from "@/components/admin/sales/deal-flow";
 import {
   InvoiceMore,
   InvoiceShareTools,
-} from "@/components/admin/invoice-actions";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { poDetail } from "@/components/admin/po-panel";
-import { NoteForm } from "@/components/admin/record-forms";
+} from "@/components/admin/sales/invoice-actions";
+import { poDetail } from "@/components/admin/sales/po-panel";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { StatusBadge } from "@/components/admin/shared/page/badges";
+import {
+  OriginWarning,
+  PdfButtons,
+} from "@/components/admin/shared/page/document-buttons";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
+  HeroCall,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { btn, card, successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { ReminderBox } from "@/components/admin/todo-forms";
-import {
-  OriginWarning,
-  Panel,
-  PdfButtons,
-  StatusBadge,
-} from "@/components/admin/ui";
-import { VatPanel } from "@/components/admin/vat-panel";
-import { DocumentSheet } from "@/components/quotations/quotation-sheet";
-import { formatAgo, formatDateTime, whatsappTo } from "@/lib/admin/format";
-import { invoiceState, invoiceStatusName } from "@/lib/admin/labels";
-import { getActivities } from "@/lib/admin/queries";
-import { reminderFor } from "@/lib/admin/todo";
-import { vatFormFor } from "@/lib/admin/vat";
+} from "@/components/admin/shared/page/record-hero";
+import { btn, card, successNotice } from "@/components/admin/shared/styles";
+import { ReminderBox } from "@/components/admin/todo/todo-forms";
+import { DocumentSheet } from "@/components/documents/quotation-sheet";
+import { vatFormFor } from "@/lib/admin/accounts/vat";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatAgo, formatDateTime } from "@/lib/admin/shared/format";
+import { invoiceState, invoiceStatusName } from "@/lib/admin/shared/labels";
+import { whatsappTo } from "@/lib/admin/shared/messages";
+import { reminderFor } from "@/lib/admin/todo/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
+import { dhakaToday, formatDay } from "@/lib/dates";
 import { invoicePrintDoc, loadInvoiceDoc } from "@/lib/invoices/document";
 import { daysBetween } from "@/lib/invoices/terms";
 import { invoiceUrl } from "@/lib/mail/alerts";
 import { mailConfigured } from "@/lib/mail/send";
 import { prisma } from "@/lib/prisma";
-import { dhakaToday, formatDay } from "@/lib/quotations/dates";
+import { UUID } from "@/lib/search-params";
 import { plural } from "@/lib/todo/todo";
 
 type Props = {
@@ -54,8 +57,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Invoice" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function InvoicePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -148,10 +149,7 @@ async function InvoiceView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            <a href={`tel:${doc.to.phone}`} className={heroButton}>
-              <Phone className="size-4" aria-hidden="true" />
-              Call
-            </a>
+            <HeroCall phone={doc.to.phone} />
             <PdfButtons
               href={`/admin/invoices/${doc.id}/pdf`}
               what="Invoice"
@@ -255,10 +253,11 @@ async function InvoiceView({ params, searchParams }: Props) {
           ) : null}
 
           <Panel title="Notes and history">
-            <NoteForm subject="INVOICE" id={doc.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory
+              subject="INVOICE"
+              id={doc.id}
+              entries={activities}
+            />
           </Panel>
         </div>
 

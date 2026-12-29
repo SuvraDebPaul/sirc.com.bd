@@ -201,7 +201,7 @@ export function Section({
 }
 
 /** Sidebar card: primary action plus phone, WhatsApp, email and hours. */
-export async function ContactCard({
+export function ContactCard({
   title = "Talk to an engineer",
   text = "Tell us about the job and we'll reply with a plan and a quotation.",
   action,
@@ -212,9 +212,6 @@ export async function ContactCard({
   action: { label: string; href: string };
   whatsappMessage?: string;
 }) {
-  const { contact } = await getSiteSettings();
-  const whatsappUrl = (message?: string) =>
-    whatsappLink(contact.whatsapp, message);
   return (
     <div className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
       <h2 className="font-heading text-lg font-semibold">{title}</h2>
@@ -229,44 +226,10 @@ export async function ContactCard({
           {action.label}
         </Link>
       </Button>
-      <ul className="mt-5 space-y-2.5 border-t pt-4 text-sm">
-        <li>
-          <a
-            href={`tel:${contact.phone}`}
-            className="flex items-center gap-2.5 hover:text-primary"
-          >
-            <Phone
-              className="size-4 text-muted-foreground"
-              aria-hidden="true"
-            />
-            {contact.phoneDisplay}
-          </a>
-        </li>
-        <li>
-          <a
-            href={whatsappUrl(whatsappMessage)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2.5 hover:text-primary"
-          >
-            <WhatsAppIcon className="size-4 text-[#25D366]" />
-            Chat on WhatsApp
-          </a>
-        </li>
-        <li>
-          <a
-            href={`mailto:${contact.email}`}
-            className="flex items-center gap-2.5 hover:text-primary"
-          >
-            <Mail className="size-4 text-muted-foreground" aria-hidden="true" />
-            {contact.email}
-          </a>
-        </li>
-        <li className="flex items-center gap-2.5 text-muted-foreground">
-          <Clock className="size-4" aria-hidden="true" />
-          {contact.hours}
-        </li>
-      </ul>
+      <ContactLinks
+        message={whatsappMessage}
+        className="mt-5 border-t pt-4 text-sm"
+      />
     </div>
   );
 }
@@ -299,6 +262,55 @@ export function PillLinks({
           </Link>
         </li>
       ))}
+    </ul>
+  );
+}
+
+/** Phone, WhatsApp, email and opening hours, under each other. */
+export async function ContactLinks({
+  message,
+  className,
+}: {
+  /** Ready in WhatsApp. */
+  message: string;
+  className?: string;
+}) {
+  const { contact } = await getSiteSettings();
+  return (
+    <ul className={cn("space-y-2.5", className)}>
+      <li>
+        <a
+          href={`tel:${contact.phone}`}
+          className="flex items-center gap-2.5 hover:text-primary"
+        >
+          <Phone className="size-4 text-muted-foreground" aria-hidden="true" />
+          {contact.phoneDisplay}
+        </a>
+      </li>
+      <li>
+        <a
+          href={whatsappLink(contact.whatsapp, message)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-2.5 hover:text-primary"
+        >
+          <WhatsAppIcon className="size-4 text-[#25D366]" />
+          Chat on WhatsApp
+        </a>
+      </li>
+      <li>
+        <a
+          href={`mailto:${contact.email}`}
+          className="flex items-center gap-2.5 hover:text-primary"
+        >
+          <Mail className="size-4 text-muted-foreground" aria-hidden="true" />
+          {contact.email}
+        </a>
+      </li>
+      <li className="flex items-center gap-2.5 text-muted-foreground">
+        <Clock className="size-4" aria-hidden="true" />
+        {contact.hours}
+      </li>
     </ul>
   );
 }

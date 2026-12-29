@@ -3,8 +3,13 @@
 
 import { Check, Loader2, Search, X } from "lucide-react";
 import { useActionState } from "react";
-import { Field, FormAlert, inputClass } from "@/components/forms/field";
-import { useSiteSettings } from "@/components/site-settings";
+import {
+  Field,
+  FormAlert,
+  inputClass,
+  TextInput,
+} from "@/components/forms/field";
+import { useSiteSettings } from "@/components/providers/site-settings";
 import { Button } from "@/components/ui/button";
 import { orderStatusLabel } from "@/config/commerce";
 import { whatsappLink } from "@/config/site";
@@ -48,20 +53,15 @@ export function TrackForm({ defaultNumber }: { defaultNumber?: string }) {
             />
           )}
         </Field>
-        <Field label="Mobile number">
-          {(p) => (
-            <input
-              {...p}
-              type="tel"
-              name="phone"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="01712-345678"
-              defaultValue={values.phone}
-              className={inputClass}
-            />
-          )}
-        </Field>
+        <TextInput
+          label="Mobile number"
+          type="tel"
+          name="phone"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="01712-345678"
+          defaultValue={values.phone}
+        />
         <Button
           type="submit"
           disabled={pending}

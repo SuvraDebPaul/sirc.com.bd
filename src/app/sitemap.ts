@@ -7,12 +7,15 @@ import { categoryHref, subcategoryHref } from "@/config/catalog-menu";
 import { industryHref } from "@/config/menus/industries-menu";
 import { solutionHref } from "@/config/menus/solutions-menu";
 import { siteConfig } from "@/config/site";
-import { getBrands, getCategoryTree } from "@/lib/catalog/data";
+import { getBrandNames, getDirectory } from "@/lib/catalog/data";
+import { label } from "@/lib/catalog/labels";
+import { readProductPages } from "@/lib/catalog/rows";
 import { activityHref, getPublishedActivities } from "@/lib/content/activities";
 import { getPublishedAlbums } from "@/lib/content/gallery";
 import { getPublishedIndustries } from "@/lib/content/industries";
 import { getPublishedPosts } from "@/lib/content/posts";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { webUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
 
 type Entry = MetadataRoute.Sitemap[number];
@@ -35,37 +38,22 @@ const STATIC: [path: string, priority: number][] = [
   ["/terms", 0.1],
 ];
 
-/** Kept apart, so saving an article doesn't read every product again. */
+/**
+ * Kept apart, so saving an article doesn't read every product again. Refreshed once a night
+ * (api/cron/backup), not with every save: it lists every product.
+ */
 async function getProductPages() {
   "use cache: remote";
   cacheLife("max");
-  cacheTag("catalog");
+  cacheTag(label.sitemap);
 
-  return prisma.product.findMany({
-    where: { status: "ACTIVE" },
-    select: {
-      slug: true,
-      updatedAt: true,
-      brand: { select: { slug: true } },
-      category: {
-        select: { slug: true, parent: { select: { slug: true } } },
-      },
-      // The main photo, so product images can show in image search
-      images: {
-        orderBy: { sortOrder: "asc" },
-        take: 1,
-        select: { url: true },
-      },
-    },
-    orderBy: { slug: "asc" },
-  });
+  return readProductPages();
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   "use cache";
   cacheLife("max");
   cacheTag(
-    "catalog",
     "posts",
     "solutions",
     "services",
@@ -75,7 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   );
 
   const [
-    tree,
+    directory,
     brands,
     products,
     posts,
@@ -85,8 +73,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     activities,
     albums,
   ] = await Promise.all([
-    getCategoryTree(),
-    getBrands(),
+    getDirectory(),
+    getBrandNames(),
     getProductPages(),
     getPublishedPosts(),
     prisma.solution.findMany({
@@ -115,12 +103,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // A list page changed when the newest product on it did
   const newest = new Map<string, Date>();
   for (const p of products) {
-    const top = p.category.parent?.slug;
     for (const path of [
       "/products",
-      categoryHref(top ?? p.category.slug),
-      ...(top ? [subcategoryHref(top, p.category.slug)] : []),
-      ...(p.brand ? [`/brand/${p.brand.slug}`] : []),
+      categoryHref(p.top ?? p.category),
+      ...(p.top ? [subcategoryHref(p.top, p.category)] : []),
+      ...(p.brand ? [`/brand/${p.brand}`] : []),
     ]) {
       const known = newest.get(path);
       if (!known || known < p.updatedAt) newest.set(path, p.updatedAt);
@@ -130,19 +117,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...STATIC.map(([path, priority]) => page(path, priority, newest.get(path))),
     // Categories with products only: empty ones aren't worth a crawl
-    ...tree.flatMap((c) =>
-      c.count
-        ? [
-            page(categoryHref(c.slug), 0.8, newest.get(categoryHref(c.slug))),
-            ...c.children
-              .filter((s) => s.count)
-              .map((s) => {
-                const path = subcategoryHref(c.slug, s.slug);
-                return page(path, 0.7, newest.get(path));
-              }),
-          ]
-        : [],
-    ),
+    ...directory.flatMap((c) => [
+      page(categoryHref(c.slug), 0.8, newest.get(categoryHref(c.slug))),
+      ...c.children.map((s) => {
+        const path = subcategoryHref(c.slug, s.slug);
+        return page(path, 0.7, newest.get(path));
+      }),
+    ]),
     ...brands.map((b) =>
       page(`/brand/${b.slug}`, 0.6, newest.get(`/brand/${b.slug}`)),
     ),
@@ -151,7 +132,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         `/product/${p.slug}`,
         0.7,
         p.updatedAt,
-        p.images.map((i) => (i.url.startsWith("/") ? abs(i.url) : i.url)),
+        // The main photo, so product images can show in image search
+        p.image
+          ? [p.image.startsWith("/") ? abs(p.image) : webUrl(p.image)]
+          : [],
       ),
     ),
     ...solutions.map((s) =>

@@ -3,24 +3,30 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ImageManager } from "@/components/admin/image-manager";
-import { NameTile } from "@/components/admin/list-line";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { ProductForm } from "@/components/admin/product-form";
-import { ProductTools } from "@/components/admin/product-tools";
-import { successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { PageHeader, Panel, StatusBadge } from "@/components/admin/ui";
-import { formatDateTime } from "@/lib/admin/format";
-import { productStatusName } from "@/lib/admin/labels";
-import { getProductForEdit, getProductOptions } from "@/lib/admin/products";
-import { getActivities } from "@/lib/admin/queries";
-import { productStock } from "@/lib/admin/stock";
+import { ImageManager } from "@/components/admin/catalogue/image-manager";
+import { ProductForm } from "@/components/admin/catalogue/product-form";
+import { ProductTools } from "@/components/admin/catalogue/product-tools";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { NameTile } from "@/components/admin/shared/lists/list-line";
+import { StatusBadge } from "@/components/admin/shared/page/badges";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { Timeline } from "@/components/admin/shared/page/timeline";
+import { successNotice } from "@/components/admin/shared/styles";
+import {
+  getProductForEdit,
+  getProductOptions,
+} from "@/lib/admin/catalogue/products";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { formatDateTime } from "@/lib/admin/shared/format";
+import { productStatusName } from "@/lib/admin/shared/labels";
+import { productStock } from "@/lib/admin/stock/stock";
 import { getCurrentStaff } from "@/lib/auth/session";
 import { toFormValues } from "@/lib/catalog/form";
 import { shownName } from "@/lib/catalog/naming";
 import { cloudinaryConfigured } from "@/lib/images/cloudinary";
 import { isCloudinaryUrl } from "@/lib/images/cloudinary-url";
+import { UUID } from "@/lib/search-params";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -28,8 +34,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Edit product" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function EditProductPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

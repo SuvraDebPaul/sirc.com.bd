@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/warranties/[id]/pdf/route.ts
 // A warranty certificate as a PDF. ?download=1 saves it, ?style=pad for the pad.
-import { requireStaff } from "@/lib/auth/session";
-import { renderWarrantyPdf } from "@/lib/quotations/pdf";
-import { loadWarrantyDocs, warrantyFileName } from "@/lib/warranty/document";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { requireStaff } from "@/lib/auth/session";
+import { renderWarrantyPdf } from "@/lib/documents/pdf/warranty";
+import { UUID } from "@/lib/search-params";
+import { loadWarrantyDocs, warrantyFileName } from "@/lib/warranty/document";
 
 export async function GET(
   request: Request,

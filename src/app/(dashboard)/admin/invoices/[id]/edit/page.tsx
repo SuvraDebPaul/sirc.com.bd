@@ -4,18 +4,17 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { QuotationForm } from "@/components/admin/quotation-form";
-import { PageHeader } from "@/components/admin/ui";
-import { invoiceValues } from "@/lib/admin/invoices";
-import { quotationSigners } from "@/lib/admin/quotations";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { QuotationForm } from "@/components/admin/sales/quotation-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { invoiceValues } from "@/lib/admin/sales/invoices";
+import { quotationSigners } from "@/lib/admin/sales/quotations";
 import { prisma } from "@/lib/prisma";
+import { UUID } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Edit invoice" };
 
 type Props = { params: Promise<{ id: string }> };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function EditInvoicePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

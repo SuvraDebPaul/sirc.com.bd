@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/purchases/[id]/bill/route.ts
 // The uploaded copy of a supplier's bill, for signed-in staff only.
+
 import { requireStaff } from "@/lib/auth/session";
 import { servePrivateFile } from "@/lib/images/private-files";
 import { prisma } from "@/lib/prisma";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   _request: Request,

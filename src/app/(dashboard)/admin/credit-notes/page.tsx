@@ -1,13 +1,16 @@
 // src/app/(dashboard)/admin/credit-notes/page.tsx
 // Credit notes, newest first: ours to customers, and suppliers' to us.
+
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { FilterMenu } from "@/components/admin/filter-menu";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { CreditFigures, CreditLines } from "@/components/admin/return-list";
-import { primary, successNotice } from "@/components/admin/styles";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import {
+  CreditFigures,
+  CreditLines,
+} from "@/components/admin/sales/return-list";
+import { FilterMenu } from "@/components/admin/shared/lists/filter-menu";
 import {
   EmptyState,
   hrefWith,
@@ -16,13 +19,15 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
+} from "@/components/admin/shared/lists/list-page";
+import { primary, successNotice } from "@/components/admin/shared/styles";
 import {
   getCreditFigures,
   listCreditNotes,
   partyKinds,
-} from "@/lib/admin/credit-notes";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/lib/admin/sales/credit-notes";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Credit notes" };
@@ -30,8 +35,6 @@ export const metadata: Metadata = { title: "Credit notes" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function CreditNotesPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

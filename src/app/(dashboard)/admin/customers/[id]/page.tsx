@@ -2,39 +2,38 @@
 // One customer: what they owe, their purchase orders and documents, the follow-up reminder,
 // their details and contact persons, and the notes.
 
-import { Banknote, Mail, MessageCircle, Phone, Undo2 } from "lucide-react";
+import { Banknote, Mail, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ActionMenu } from "@/components/admin/action-menu";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   ContactPersons,
   EditCustomerButton,
   FollowUpPanel,
-} from "@/components/admin/customer-forms";
-import { DocTab } from "@/components/admin/doc-rows";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { NoteForm } from "@/components/admin/record-forms";
+} from "@/components/admin/sales/customer-forms";
+import { ActionMenu } from "@/components/admin/shared/action-menu";
+import { DocTab } from "@/components/admin/shared/lists/doc-rows";
+import { hrefWith } from "@/components/admin/shared/lists/list-page";
+import { Pill, StatusBadge } from "@/components/admin/shared/page/badges";
+import { Panel } from "@/components/admin/shared/page/panel";
+import { NoteForm } from "@/components/admin/shared/page/record-forms";
 import {
   Facts,
+  HeroCall,
+  HeroWhatsApp,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { RecordTabs } from "@/components/admin/record-tabs";
-import { successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { hrefWith, Panel, Pill, StatusBadge } from "@/components/admin/ui";
-import { getCustomer } from "@/lib/admin/customers";
-import { followUpStatus } from "@/lib/admin/follow-up";
-import {
-  customerMessage,
-  formatAgo,
-  formatDateTime,
-  formatPhone,
-  whatsappTo,
-} from "@/lib/admin/format";
+} from "@/components/admin/shared/page/record-hero";
+import { RecordTabs } from "@/components/admin/shared/page/record-tabs";
+import { Timeline } from "@/components/admin/shared/page/timeline";
+import { successNotice } from "@/components/admin/shared/styles";
+import { getCustomer } from "@/lib/admin/sales/customers";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { followUpStatus } from "@/lib/admin/shared/follow-up";
+import { formatAgo, formatDateTime } from "@/lib/admin/shared/format";
 import {
   customerState,
   deliveryStatusName,
@@ -42,27 +41,23 @@ import {
   invoiceStatusName,
   leadStatusName,
   orderStatusName,
-  paymentTermName,
   quotationState,
   quotationStatusName,
-} from "@/lib/admin/labels";
-import { getActivities } from "@/lib/admin/queries";
+} from "@/lib/admin/shared/labels";
+import { customerMessage, whatsappTo } from "@/lib/admin/shared/messages";
 import { formatPrice } from "@/lib/catalog/format";
 import { shownItem } from "@/lib/catalog/naming";
-import { poFileHref } from "@/lib/customer-po/po";
-import { invoiceDue } from "@/lib/invoices/terms";
-import {
-  dayOf,
-  dhakaToday,
-  formatDay,
-  formatDhakaDay,
-} from "@/lib/quotations/dates";
+import { dayOf, dhakaToday, formatDay, formatDhakaDay } from "@/lib/dates";
+import { poFileHref } from "@/lib/documents/customer-po";
+import { formatPhone } from "@/lib/forms/phone";
+import { invoiceDue, paymentTermName } from "@/lib/invoices/terms";
 import {
   equipmentName,
   repairStage,
   stageName,
   stageTone,
 } from "@/lib/repairs/repairs";
+import { UUID } from "@/lib/search-params";
 import { getPaymentTerms } from "@/lib/settings";
 import { plural } from "@/lib/todo/todo";
 import { warrantyState } from "@/lib/warranty/warranty";
@@ -73,8 +68,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Customer" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function CustomerPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -468,19 +461,10 @@ async function CustomerView({ params, searchParams }: Props) {
           .join(" · ")}
         actions={
           <>
-            <a href={`tel:${c.phone}`} className={heroButton}>
-              <Phone className="size-4" aria-hidden="true" />
-              Call
-            </a>
-            <a
+            <HeroCall phone={c.phone} />
+            <HeroWhatsApp
               href={whatsappTo(c.phone, customerMessage(c, c.staff.name))}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={heroButton}
-            >
-              <MessageCircle className="size-4" aria-hidden="true" />
-              WhatsApp
-            </a>
+            />
             {c.email ? (
               <a href={`mailto:${c.email}`} className={heroButton}>
                 <Mail className="size-4" aria-hidden="true" />

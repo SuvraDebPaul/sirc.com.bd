@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/credit-notes/[id]/pdf/route.ts
 // The credit note PDF for staff (customer credit notes only). Opens in the browser; ?download=1 saves it.
-import { requireStaff } from "@/lib/auth/session";
-import { renderDocumentPdf } from "@/lib/quotations/pdf";
-import { creditNoteFileName, creditNotePrintDoc } from "@/lib/returns/document";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { requireStaff } from "@/lib/auth/session";
+import { renderDocumentPdf } from "@/lib/documents/pdf/priced";
+import { creditNoteFileName, creditNotePrintDoc } from "@/lib/returns/document";
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   request: Request,

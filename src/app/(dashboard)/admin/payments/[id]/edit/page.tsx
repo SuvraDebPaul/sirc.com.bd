@@ -4,10 +4,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { PaymentForm } from "@/components/admin/payment-form";
-import { PageHeader } from "@/components/admin/ui";
-import { paymentFormValues } from "@/lib/admin/payments";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PaymentForm } from "@/components/admin/sales/payment-form";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { paymentFormValues } from "@/lib/admin/sales/payments";
 
 export const metadata: Metadata = { title: "Edit payment" };
 

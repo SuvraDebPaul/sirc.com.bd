@@ -1,14 +1,14 @@
 // src/app/(dashboard)/admin/featured/new/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { SlideForm } from "@/components/admin/slide-form";
-import { PageHeader } from "@/components/admin/ui";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { SlideForm } from "@/components/admin/website/slide-form";
 import {
   MAX_SLIDE_MODELS,
   newSlidePlace,
   slidePages,
-} from "@/lib/admin/slides";
+} from "@/lib/admin/website/slides";
 
 export const metadata: Metadata = { title: "New slide" };
 

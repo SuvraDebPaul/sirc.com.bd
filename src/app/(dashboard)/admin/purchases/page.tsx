@@ -1,15 +1,15 @@
 // src/app/(dashboard)/admin/purchases/page.tsx
 // Purchases: goods on the way and bills to pay, then every purchase, newest first.
+
 import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   PurchaseFigures,
   PurchaseLines,
-} from "@/components/admin/purchase-list";
-import { primary, successNotice } from "@/components/admin/styles";
+} from "@/components/admin/purchases/purchase-list";
 import {
   EmptyState,
   ListCard,
@@ -17,14 +17,16 @@ import {
   Pagination,
   SearchBox,
   StatusTabs,
-} from "@/components/admin/ui";
-import { purchaseStatusName } from "@/lib/admin/labels";
+} from "@/components/admin/shared/lists/list-page";
+import { primary, successNotice } from "@/components/admin/shared/styles";
 import {
   getPurchaseFigures,
   listPurchases,
   purchaseViews,
-} from "@/lib/admin/purchases";
-import { dhakaToday } from "@/lib/quotations/dates";
+} from "@/lib/admin/purchases/purchases";
+import { purchaseStatusName } from "@/lib/admin/shared/labels";
+import { dhakaToday } from "@/lib/dates";
+import { one } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Purchases" };
@@ -32,8 +34,6 @@ export const metadata: Metadata = { title: "Purchases" };
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 export default function PurchasesPage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant

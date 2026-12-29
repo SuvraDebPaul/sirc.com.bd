@@ -135,10 +135,6 @@ export function takaInWords(amount: number) {
   return `Taka ${parts.join(" ")} Only`;
 }
 
-/** 152500 → "1,52,500" (Bangladeshi grouping), for the PDF and emails. */
-export const groupTaka = (n: number) =>
-  Math.round(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
-
 /** 153500 → "153,500.00": the accounts style used on SIRC's printed quotations. */
 export const money2 = (n: number) =>
   n.toLocaleString("en-US", {

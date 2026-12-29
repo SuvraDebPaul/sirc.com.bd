@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/deliveries/[id]/pdf/route.ts
 // The delivery challan PDF. Opens in the browser; ?download=1 saves it, ?style=pad for the pad.
+
 import { requireStaff } from "@/lib/auth/session";
 import { deliveryFileName, loadDeliveryDoc } from "@/lib/deliveries/document";
-import { renderDeliveryPdf } from "@/lib/quotations/pdf";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { renderDeliveryPdf } from "@/lib/documents/pdf/delivery";
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   request: Request,

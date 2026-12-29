@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/products/excel/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { ProductImport } from "@/components/admin/product-import";
-import { PageHeader } from "@/components/admin/ui";
-import { countProducts } from "@/lib/admin/products";
+import { ProductImport } from "@/components/admin/catalogue/product-import";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { PageHeader } from "@/components/admin/shared/page/page-header";
+import { countProducts } from "@/lib/admin/catalogue/products";
 
 export const metadata: Metadata = { title: "Products in Excel" };
 

@@ -1,21 +1,23 @@
 // src/lib/deliveries/document.ts
 // Everything a delivery challan shows, for the on-screen page and the PDF.
+import {
+  type DocHouse,
+  docFileName,
+  documentHouse,
+} from "@/lib/documents/house";
+import { formatPhone } from "@/lib/forms/phone";
 import "server-only";
-import { siteConfig } from "@/config/site";
-import { formatPhone } from "@/lib/admin/format";
+import type { DeliveryStatus } from "@db/enums";
 import { shownLine } from "@/lib/catalog/naming";
-import { type PoRef, poSelect, toPo } from "@/lib/customer-po/po";
+import { dayOf } from "@/lib/dates";
+import { type PoRef, poSelect, toPo } from "@/lib/documents/customer-po";
 import { type DocSigner, signerSelect, toSigner } from "@/lib/documents/signer";
-import { letterheadImageUrl } from "@/lib/images/cloudinary-url";
+import { splitLines } from "@/lib/documents/text";
 import { prisma } from "@/lib/prisma";
-import { dayOf } from "@/lib/quotations/dates";
-import type { QuotationDoc } from "@/lib/quotations/document";
-import { splitLines } from "@/lib/quotations/text";
-import { getSalesSettings, getSiteSettings } from "@/lib/settings";
-import type { DeliveryStatus } from "../../../generated/prisma/enums";
+import { getSalesSettings } from "@/lib/settings";
 import { serialList } from "./form";
 
-export type DeliveryDoc = {
+export type DeliveryDoc = DocHouse & {
   id: string;
   number: string;
   status: DeliveryStatus;
@@ -57,13 +59,10 @@ export type DeliveryDoc = {
   preparedBy: DocSigner | null;
   createdAt: Date;
   deliveryNote: string;
-  pad: QuotationDoc["pad"];
-  letterhead: QuotationDoc["letterhead"];
-  seller: QuotationDoc["seller"];
 };
 
 export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
-  const [d, settings, sales, pad] = await Promise.all([
+  const [d, house, sales] = await Promise.all([
     prisma.delivery.findUnique({
       where: { id },
       include: {
@@ -87,15 +86,10 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
         createdBy: signerSelect,
       },
     }),
-    getSiteSettings(),
+    documentHouse(),
     getSalesSettings(),
-    prisma.siteSettings.findUnique({
-      where: { id: 1 },
-      select: { padTopMm: true, padBottomMm: true, letterheadUrl: true },
-    }),
   ]);
   if (!d) return null;
-  const { contact, company } = settings;
   return {
     id: d.id,
     number: d.number,
@@ -134,22 +128,10 @@ export async function loadDeliveryDoc(id: string): Promise<DeliveryDoc | null> {
     preparedBy: toSigner(d.createdBy),
     createdAt: d.createdAt,
     deliveryNote: sales.deliveryNote,
-    pad: { topMm: pad?.padTopMm ?? 45, bottomMm: pad?.padBottomMm ?? 25 },
-    letterhead: pad?.letterheadUrl
-      ? letterheadImageUrl(pad.letterheadUrl)
-      : null,
-    seller: {
-      name: company.legalName || siteConfig.name,
-      address: contact.address,
-      phone: contact.phoneDisplay,
-      email: contact.email,
-      website: new URL(siteConfig.url).host,
-      tradeLicence: company.tradeLicence,
-      whatsapp: contact.whatsapp,
-    },
+    ...house,
   };
 }
 
 /** "SIRC-Challan-DC-00001.pdf" */
 export const deliveryFileName = (number: string, pad = false) =>
-  `SIRC-Challan-${number}${pad ? "-without-pad" : ""}.pdf`;
+  docFileName("Challan", number, pad);

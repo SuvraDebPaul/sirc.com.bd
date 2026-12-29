@@ -1,9 +1,9 @@
 // src/app/(dashboard)/admin/categories/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { CategoryList } from "@/components/admin/category-list";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { listCategoryTree } from "@/lib/admin/taxonomy";
+import { CategoryList } from "@/components/admin/catalogue/category-list";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { listCategoryTree } from "@/lib/admin/catalogue/taxonomy";
 
 export const metadata: Metadata = { title: "Categories" };
 

@@ -1,16 +1,10 @@
 // src/lib/forms/fields.ts
-// Validation pieces shared by the storefront's forms (quote requests, orders, tracking).
-import { randomInt } from "node:crypto";
+// Validation pieces shared by the forms (server side: this brings in the validation library).
 import { z } from "zod";
+import { normalisePhone } from "./phone";
 
-/** Bangladeshi mobiles → +8801XXXXXXXXX; other countries must start with "+". */
-export function normalisePhone(raw: string): string | null {
-  const s = raw.replace(/[\s\-().]/g, "");
-  const bd = s.match(/^(?:\+?88)?(01[3-9]\d{8})$/);
-  if (bd) return `+88${bd[1]}`;
-  if (/^\+\d{8,15}$/.test(s)) return s;
-  return null;
-}
+/** The id of a record. */
+export const idSchema = z.string().uuid();
 
 export const optionalText = (max: number) =>
   z
@@ -79,22 +73,6 @@ export const lineItemsField = (maxLines: number) =>
         merged.set(l.slug, (merged.get(l.slug) ?? 0) + l.quantity);
       return [...merged].map(([slug, quantity]) => ({ slug, quantity }));
     });
-
-const REF_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0/O, 1/I
-
-/**
- * Short, readable references: SQ-261206-7KQ4 (quote requests), SO-261206-7KQ4 (orders),
- * QT-261206-7KQ4 (quotations).
- */
-export function newReference(prefix: "SQ" | "SO" | "QT") {
-  const d = new Date();
-  const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  const tail = Array.from(
-    { length: 4 },
-    () => REF_ALPHABET[randomInt(REF_ALPHABET.length)],
-  ).join("");
-  return `${prefix}-${ymd}-${tail}`;
-}
 
 /** First error per field, in the shape the forms read. */
 export const fieldErrors = (error: z.ZodError) =>

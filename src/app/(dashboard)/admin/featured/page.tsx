@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/featured/page.tsx
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ContentLines } from "@/components/admin/content-lines";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
-import { SlideLimit } from "@/components/admin/slide-limit";
-import { listSlides } from "@/lib/admin/slides";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
+import { ContentLines } from "@/components/admin/website/content-lines";
+import { SlideLimit } from "@/components/admin/website/slide-limit";
+import { listSlides } from "@/lib/admin/website/slides";
 import { formatPriceRange, plural } from "@/lib/catalog/format";
 
 export const metadata: Metadata = { title: "Home slider" };

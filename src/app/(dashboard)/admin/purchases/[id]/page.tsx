@@ -2,45 +2,51 @@
 // One purchase from order to payment: how far it is, its items with their real cost, the
 // supplier's bill, what's been paid, the import costs, and its history.
 
-import { Banknote, Mail, PencilLine, Phone } from "lucide-react";
+import { Banknote, Mail, PencilLine } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CreditList } from "@/components/admin/credit-list";
-import { StepsCard } from "@/components/admin/deal-flow";
-import { DocRow, DocRows } from "@/components/admin/doc-rows";
-import { NameTile } from "@/components/admin/list-line";
-import { AdminPageSkeleton } from "@/components/admin/page-skeleton";
+import { AdminPageSkeleton } from "@/components/admin/layout/page-skeleton";
 import {
   BillButton,
   DeletePurchase,
   PurchaseStatusTools,
-} from "@/components/admin/purchase-actions";
-import { NoteForm } from "@/components/admin/record-forms";
+} from "@/components/admin/purchases/purchase-actions";
+import { CreditList } from "@/components/admin/sales/credit-list";
+import { StepsCard } from "@/components/admin/sales/deal-flow";
+import { DocRow, DocRows } from "@/components/admin/shared/lists/doc-rows";
+import { NameTile } from "@/components/admin/shared/lists/list-line";
+import { Pill } from "@/components/admin/shared/page/badges";
+import { PdfButtons } from "@/components/admin/shared/page/document-buttons";
+import { NotesAndHistory } from "@/components/admin/shared/page/notes-and-history";
+import { Panel } from "@/components/admin/shared/page/panel";
 import {
   Facts,
+  HeroCall,
   heroButton,
   heroPrimary,
   RecordHero,
-} from "@/components/admin/record-hero";
-import { PurchaseSerialsForm } from "@/components/admin/stock-forms";
-import { btn, successNotice } from "@/components/admin/styles";
-import { Timeline } from "@/components/admin/timeline";
-import { ReminderBox } from "@/components/admin/todo-forms";
-import { Panel, PdfButtons, Pill } from "@/components/admin/ui";
-import { getPurchase } from "@/lib/admin/purchases";
-import { getActivities } from "@/lib/admin/queries";
-import { purchaseSerials } from "@/lib/admin/stock";
-import { supplierPeople } from "@/lib/admin/suppliers";
-import { reminderFor } from "@/lib/admin/todo";
+} from "@/components/admin/shared/page/record-hero";
+import { btn, successNotice } from "@/components/admin/shared/styles";
+import { PurchaseSerialsForm } from "@/components/admin/stock/stock-forms";
+import { ReminderBox } from "@/components/admin/todo/todo-forms";
+import {
+  purchaseState,
+  purchaseSteps,
+} from "@/lib/admin/purchases/purchase-state";
+import { getPurchase } from "@/lib/admin/purchases/purchases";
+import { supplierPeople } from "@/lib/admin/purchases/suppliers";
+import { getActivities } from "@/lib/admin/shared/activity";
+import { purchaseSerials } from "@/lib/admin/stock/stock";
+import { reminderFor } from "@/lib/admin/todo/todo";
 import { requireStaff } from "@/lib/auth/session";
 import { formatPrice } from "@/lib/catalog/format";
 import { shownLine } from "@/lib/catalog/naming";
+import { dayOf, dhakaToday, formatDay } from "@/lib/dates";
 import { formatMoney, TAKA } from "@/lib/purchases/money";
-import { purchaseState, purchaseSteps } from "@/lib/purchases/state";
-import { dayOf, dhakaToday, formatDay } from "@/lib/quotations/dates";
 import { formatPercent } from "@/lib/quotations/totals";
+import { UUID } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -49,8 +55,6 @@ type Props = {
 };
 
 export const metadata: Metadata = { title: "Purchase" };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function PurchasePage(props: Props) {
   // Session, params and searchParams are read inside <Suspense> so navigation stays instant
@@ -122,10 +126,7 @@ async function PurchaseView({ params, searchParams }: Props) {
         actions={
           <>
             {phone ? (
-              <a href={`tel:${phone}`} className={heroButton}>
-                <Phone className="size-4" aria-hidden="true" />
-                Call
-              </a>
+              <HeroCall phone={phone} />
             ) : email ? (
               <a href={`mailto:${email}`} className={heroButton}>
                 <Mail className="size-4" aria-hidden="true" />
@@ -369,10 +370,11 @@ async function PurchaseView({ params, searchParams }: Props) {
           ) : null}
 
           <Panel title="Notes and history">
-            <NoteForm subject="PURCHASE" id={p.id} />
-            <div className="mt-6 border-t border-border/60 pt-6">
-              <Timeline entries={activities} />
-            </div>
+            <NotesAndHistory
+              subject="PURCHASE"
+              id={p.id}
+              entries={activities}
+            />
           </Panel>
         </div>
 

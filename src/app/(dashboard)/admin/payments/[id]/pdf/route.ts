@@ -1,10 +1,10 @@
 // src/app/(dashboard)/admin/payments/[id]/pdf/route.ts
 // The money receipt PDF. Opens in the browser; ?download=1 saves it, ?style=pad for the pad.
-import { requireStaff } from "@/lib/auth/session";
-import { loadReceiptDoc, receiptFileName } from "@/lib/payments/document";
-import { renderReceiptPdf } from "@/lib/quotations/pdf";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { requireStaff } from "@/lib/auth/session";
+import { renderReceiptPdf } from "@/lib/documents/pdf/receipt";
+import { loadReceiptDoc, receiptFileName } from "@/lib/payments/document";
+import { UUID } from "@/lib/search-params";
 
 export async function GET(
   request: Request,

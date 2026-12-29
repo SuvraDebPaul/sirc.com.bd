@@ -1,9 +1,6 @@
 // src/lib/leads/form.ts
 // Shapes shared by the quote request editor (client) and its server code.
-import type {
-  ContactPreference,
-  LeadSource,
-} from "../../../generated/prisma/enums";
+import type { ContactPreference, LeadSource } from "@db/enums";
 
 export type LeadItemInput = {
   key: string;
