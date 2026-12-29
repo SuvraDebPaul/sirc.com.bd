@@ -5,6 +5,7 @@
 
 import { Link2, type LucideIcon } from "lucide-react";
 import { type ReactNode, useRef, useState, useTransition } from "react";
+import { whatWentWrong } from "@/lib/forms/answered";
 import {
   type GetTicket,
   IMAGE_TYPES,
@@ -31,7 +32,7 @@ export function useImageUpload(
         const res = (await work()) as Saved;
         if (res?.error) throw new Error(res.error);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Upload failed.");
+        setError(whatWentWrong(e));
       }
       setStatus(null);
     });

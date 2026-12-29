@@ -9,6 +9,7 @@ import { FigureBox } from "@/components/admin/shared/lists/figure-cards";
 import { input, primary } from "@/components/admin/shared/styles";
 import { saveSlideLimit } from "@/lib/admin/website/slide-actions";
 import { SLIDE_LIMIT } from "@/lib/catalog/hero-slots";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 
 export function SlideLimit({
@@ -63,7 +64,7 @@ function ChangeLimit({ max, showing }: { max: number; showing: number }) {
             onSubmit={(e) => {
               e.preventDefault();
               startSaving(async () => {
-                const result = await saveSlideLimit(typed);
+                const result = await answered(saveSlideLimit)(typed);
                 if (result.error) setError(result.error);
                 else setOpen(false);
               });

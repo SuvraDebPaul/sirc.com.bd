@@ -10,12 +10,14 @@ import { DeleteRecord } from "@/components/admin/shared/delete-record";
 import { Dialog } from "@/components/admin/shared/dialog";
 import { ErrorText, TextField } from "@/components/admin/shared/forms/fields";
 import { btn, input, primary } from "@/components/admin/shared/styles";
+import { useRun } from "@/components/admin/shared/use-run";
 import {
   deleteWarranty,
   issueWarranties,
   voidWarranty,
 } from "@/lib/admin/after-sales/warranty-actions";
 import { formatDay } from "@/lib/dates";
+import { answered } from "@/lib/forms/answered";
 import { plural } from "@/lib/todo/todo";
 import { cn } from "@/lib/utils";
 import {
@@ -101,7 +103,7 @@ function MakeDialog({
             return;
           }
           run(async () => {
-            const res = await issueWarranties({
+            const res = await answered(issueWarranties)({
               deliveryId,
               startDate: start,
               separate,
@@ -209,8 +211,7 @@ function MakeDialog({
 }
 
 export function VoidWarranty({ id, number }: { id: string; number: string }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { run, pending, error } = useRun();
   const [confirm, confirmDialog] = useConfirm();
   return (
     <div>
@@ -232,10 +233,7 @@ export function VoidWarranty({ id, number }: { id: string; number: string }) {
               tone: "danger",
             })
           )
-            start(async () => {
-              const res = await voidWarranty(id);
-              setError(res.error ?? null);
-            });
+            run(() => voidWarranty(id));
         }}
         className={btn}
       >

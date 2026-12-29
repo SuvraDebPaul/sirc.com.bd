@@ -61,18 +61,13 @@ export function MainNav() {
       className={cn(barClass, "max-w-max items-center")}
     >
       <ul className="flex flex-1 list-none items-center justify-center gap-0.5">
-        {MENU_ENTRIES.map(({ label, href, icon: Icon, sections }) => (
+        {MENU_ENTRIES.map(({ label, href, sections }) => (
           <li key={href}>
             <Link
               href={href}
               prefetch={false}
-              className={cn(
-                navigationMenuTriggerStyle(),
-                entryClass,
-                Icon && "gap-2 font-semibold",
-              )}
+              className={cn(navigationMenuTriggerStyle(), entryClass)}
             >
-              {Icon ? <Icon className="size-4" aria-hidden="true" /> : null}
               {label}
               <EntryMark sections={sections} />{" "}
               <ChevronDown

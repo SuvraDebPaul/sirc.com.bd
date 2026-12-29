@@ -87,10 +87,10 @@ export function MegaNav({ menu }: { menu: SiteMenu }) {
       className={cn(barClass, "[&>div]:static!")}
     >
       <NavigationMenuList className="gap-0.5">
-        {MENU_ENTRIES.map(({ label, icon: Icon, sections }) => (
+        {MENU_ENTRIES.map(({ label, sections }) => (
           <NavigationMenuItem key={label} value={label} className="static">
             <NavigationMenuTrigger
-              className={cn(entryClass, Icon && "gap-2 font-semibold")}
+              className={entryClass}
               onClick={(e) => {
                 // `detail` is 0 for the keyboard, where a second press does close it
                 if (
@@ -101,7 +101,6 @@ export function MegaNav({ menu }: { menu: SiteMenu }) {
                   e.preventDefault();
               }}
             >
-              {Icon && <Icon className="size-4" aria-hidden="true" />}
               {label}
               <EntryMark sections={sections} />
             </NavigationMenuTrigger>

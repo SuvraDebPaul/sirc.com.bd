@@ -26,6 +26,7 @@ import {
 } from "@/lib/admin/sales/po-actions";
 import type { DocSaveState } from "@/lib/admin/shared/document-input";
 import type { PoRef } from "@/lib/documents/customer-po";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 
 /** The PO copy, uploaded when the form is saved. */
@@ -116,7 +117,7 @@ function PoDialog({
   const uid = useId();
   const upload = usePoFile();
   const [state, action, pending] = useActionState<DocSaveState, FormData>(
-    savePurchaseOrder,
+    answered(savePurchaseOrder),
     {},
   );
   const errors = state.fieldErrors ?? {};

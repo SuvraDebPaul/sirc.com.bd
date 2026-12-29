@@ -13,6 +13,22 @@ export type OrderFields = {
   notes: string;
 };
 
+/** What was typed, from the form as it's sent. */
+export function orderFields(data: FormData): OrderFields {
+  const text = (key: string) => String(data.get(key) ?? "");
+  return {
+    name: text("name"),
+    company: text("company"),
+    phone: text("phone"),
+    email: text("email"),
+    district: text("district"),
+    zone: text("zone"),
+    area: text("area"),
+    address: text("address"),
+    notes: text("notes"),
+  };
+}
+
 export type OrderState =
   | { status: "idle" }
   | {

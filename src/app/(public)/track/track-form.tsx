@@ -2,13 +2,13 @@
 "use client";
 
 import { Check, Loader2, Search, X } from "lucide-react";
-import { useActionState } from "react";
 import {
   Field,
   FormAlert,
   inputClass,
   TextInput,
 } from "@/components/forms/field";
+import { useSend } from "@/components/forms/use-send";
 import { useSiteSettings } from "@/components/providers/site-settings";
 import { Button } from "@/components/ui/button";
 import { orderStatusLabel } from "@/config/commerce";
@@ -23,7 +23,16 @@ export function TrackForm({ defaultNumber }: { defaultNumber?: string }) {
   const { contact } = useSiteSettings();
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
-  const [state, formAction, pending] = useActionState(trackOrder, initial);
+  const [state, formAction, pending] = useSend<TrackState>(
+    trackOrder,
+    initial,
+    (message, data) => ({
+      status: "error",
+      message,
+      number: String(data.get("number") ?? ""),
+      phone: String(data.get("phone") ?? ""),
+    }),
+  );
   const values =
     state.status === "error"
       ? { number: state.number, phone: state.phone }

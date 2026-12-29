@@ -24,6 +24,7 @@ import {
 import type { DocSaveState } from "@/lib/admin/shared/document-input";
 import { formatPrice } from "@/lib/catalog/format";
 import { formatDay } from "@/lib/dates";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 import {
   BUYER_BIN_FROM,
@@ -286,7 +287,7 @@ export function VatSettingsForm({
   const uid = useId();
   const [v, setV] = useState(initial);
   const [state, action, pending] = useActionState<DocSaveState, FormData>(
-    saveVatSettings,
+    answered(saveVatSettings),
     {},
   );
   const errors = state.fieldErrors ?? {};

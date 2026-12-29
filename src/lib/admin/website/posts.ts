@@ -34,8 +34,9 @@ export async function listPosts() {
     }),
     // Asked of the database, so the texts themselves aren't sent for a list
     prisma.$queryRaw<{ id: string; text: boolean; links: boolean }[]>`
-      SELECT id, body::text ~ '"type": "(text|image)"' AS text,
-        body::text LIKE '%"/product/%' AS links
+      SELECT id,
+        body::text ~ '"type": "(text|image)"|"(title|label|url|id|slug)": "[^"]' AS text,
+        body::text ~ '"/product/|"slug": "[^"]' AS links
       FROM posts`,
   ]);
   const about = new Map(texts.map((t) => [t.id, t]));
@@ -92,14 +93,4 @@ export async function getPostForEdit(id: string): Promise<PostForEdit | null> {
     updatedAt: p.updatedAt,
     readMinutes: p.readMinutes,
   };
-}
-
-/** Categories already in use, offered as suggestions in the form. */
-export async function postCategories() {
-  const rows = await prisma.post.findMany({
-    distinct: ["category"],
-    select: { category: true },
-    orderBy: { category: "asc" },
-  });
-  return rows.map((r) => r.category);
 }

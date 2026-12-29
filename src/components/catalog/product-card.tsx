@@ -9,6 +9,32 @@ import { StockBadge } from "./stock-badge";
 
 export const productHref = (slug: string) => `/product/${slug}`;
 
+/** Its price, or that you have to ask for it, and whether it's in stock. */
+export function ProductPrice({ product }: { product: Product }) {
+  const off = discountPercent(product.price, product.compareAtPrice);
+  return (
+    <div className="min-w-0">
+      {product.priceMode === "FIXED" && product.price ? (
+        <p className="flex items-baseline gap-2">
+          <span className="text-lg font-semibold tracking-tight text-foreground tabular-nums">
+            {formatPrice(product.price)}
+          </span>
+          {off && product.compareAtPrice ? (
+            <s className="text-xs text-muted-foreground tabular-nums">
+              {formatPrice(product.compareAtPrice)}
+            </s>
+          ) : null}
+        </p>
+      ) : (
+        <p className="text-sm font-semibold text-foreground">
+          Price on request
+        </p>
+      )}
+      <StockBadge status={product.stockStatus} className="mt-1" />
+    </div>
+  );
+}
+
 export function ProductCard({
   product,
   className,
@@ -16,7 +42,7 @@ export function ProductCard({
   product: Product;
   className?: string;
 }) {
-  const { slug, name, brand, category, topSlug, stockStatus } = product;
+  const { slug, name, brand, category, topSlug } = product;
   const off = discountPercent(product.price, product.compareAtPrice);
 
   return (
@@ -64,25 +90,7 @@ export function ProductCard({
         </h3>
 
         <div className="mt-auto flex items-end justify-between gap-3 pt-3">
-          <div className="min-w-0">
-            {product.priceMode === "FIXED" && product.price ? (
-              <p className="flex items-baseline gap-2">
-                <span className="text-lg font-semibold tracking-tight text-foreground tabular-nums">
-                  {formatPrice(product.price)}
-                </span>
-                {off && product.compareAtPrice ? (
-                  <s className="text-xs text-muted-foreground tabular-nums">
-                    {formatPrice(product.compareAtPrice)}
-                  </s>
-                ) : null}
-              </p>
-            ) : (
-              <p className="text-sm font-semibold text-foreground">
-                Price on request
-              </p>
-            )}
-            <StockBadge status={stockStatus} className="mt-1" />
-          </div>
+          <ProductPrice product={product} />
           <span
             aria-hidden="true"
             className="grid size-9 shrink-0 place-items-center rounded-full border text-muted-foreground transition-colors group-hover/card:border-primary group-hover/card:bg-primary group-hover/card:text-primary-foreground"

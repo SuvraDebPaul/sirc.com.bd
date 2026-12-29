@@ -15,6 +15,7 @@ import { getPublishedAlbums } from "@/lib/content/gallery";
 import { getPublishedIndustries } from "@/lib/content/industries";
 import { getPublishedPosts } from "@/lib/content/posts";
 import { getPublishedServices, serviceHref } from "@/lib/content/services";
+import { ENOUGH_ARTICLES, TOPIC_KINDS, topicsOf } from "@/lib/content/topics";
 import { webUrl } from "@/lib/images/cloudinary-url";
 import { prisma } from "@/lib/prisma";
 
@@ -162,6 +163,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         p.publishedAt,
         p.coverImage ? [p.coverImage] : [],
       ),
+    ),
+    // Categories and tags with enough articles; the others ask not to be listed
+    ...TOPIC_KINDS.flatMap((kind) =>
+      topicsOf(kind, posts)
+        .filter((t) => t.count >= ENOUGH_ARTICLES)
+        .map((t) => page(`/blog/${kind}/${t.slug}`, 0.4)),
     ),
     ...activities.map((a) =>
       page(

@@ -4,8 +4,8 @@ import "server-only";
 import type { ContentStatus } from "@db/client";
 import { io } from "next/cache";
 import { requireStaff } from "@/lib/auth/session";
-import { type GalleryPhoto, sanitizePhotos } from "@/lib/content/gallery";
 import { albumGaps } from "@/lib/content/gaps";
+import { type GalleryPhoto, sanitizePhotos } from "@/lib/content/photos";
 import { prisma } from "@/lib/prisma";
 
 /** Every album in the order of the website, with what each still lacks. */

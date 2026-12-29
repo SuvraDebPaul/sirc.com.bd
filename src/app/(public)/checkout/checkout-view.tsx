@@ -9,13 +9,7 @@ import {
   ShoppingCart,
 } from "lucide-react";
 import Link from "next/link";
-import {
-  useActionState,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { EmptyList, ListSkeleton } from "@/components/cart/list-lines";
 import { useLiveBasket } from "@/components/cart/use-live-basket";
 import { ProductImage } from "@/components/catalog/product-image";
@@ -25,7 +19,9 @@ import {
   inputClass,
   TextInput,
 } from "@/components/forms/field";
+import { keepTyped } from "@/components/forms/keep-typed";
 import { useFirstError } from "@/components/forms/use-first-error";
+import { useSend } from "@/components/forms/use-send";
 import { useSiteSettings } from "@/components/providers/site-settings";
 import { Button } from "@/components/ui/button";
 import { deliveryFeeFor, districts } from "@/config/commerce";
@@ -34,7 +30,12 @@ import { clearList, useHydrated } from "@/lib/cart/store";
 import { formatPrice } from "@/lib/catalog/format";
 import { cn } from "@/lib/utils";
 import { placeOrder } from "./actions";
-import { initialOrderState, type OrderFields } from "./order-state";
+import {
+  initialOrderState,
+  type OrderFields,
+  type OrderState,
+  orderFields,
+} from "./order-state";
 
 export function CheckoutView() {
   const { contact, delivery } = useSiteSettings();
@@ -42,26 +43,23 @@ export function CheckoutView() {
     whatsappLink(contact.whatsapp, message);
   const hydrated = useHydrated();
   const basket = useLiveBasket();
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSend<OrderState>(
     placeOrder,
     initialOrderState,
+    (message, data) => ({
+      status: "error",
+      message,
+      values: orderFields(data),
+    }),
   );
   const [district, setDistrict] = useState("");
   const [zone, setZone] = useState("");
   const form = useFirstError(state);
   const successRef = useRef<HTMLDivElement>(null);
 
-  // Restore the choices after a failed submit (the form resets itself)
-  const restore = useEffectEvent((v: OrderFields) => {
-    setDistrict(v.district);
-    setZone(v.zone);
-  });
   const refreshBasket = useEffectEvent(() => basket.refresh());
   useEffect(() => {
-    if (state.status === "error") {
-      restore(state.values);
-      if (state.code === "basket") refreshBasket();
-    }
+    if (state.status === "error" && state.code === "basket") refreshBasket();
     if (state.status === "success") {
       clearList("basket");
       successRef.current?.focus({ preventScroll: true });
@@ -150,7 +148,8 @@ export function CheckoutView() {
   return (
     <form
       ref={form}
-      action={formAction}
+      // Not only action={…}: the district would jump back to the first one after an error
+      {...keepTyped(formAction)}
       noValidate
       className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-10"
     >

@@ -112,14 +112,16 @@ export function CoverPhoto({
 
 /**
  * Photos uploaded while the form was open: those that aren't in what was saved are deleted
- * again. Returns what to call after each upload.
+ * again. `uploaded` is to be called after each upload, `uploads` tells which there were.
  */
 export function useUploads(
   state: { ok?: boolean },
   used: string[],
   discard: (urls: string[]) => Promise<void>,
+  /** From an earlier time the form was open. */
+  before: string[] = [],
 ) {
-  const uploaded = useRef<string[]>([]);
+  const uploaded = useRef(before);
   const handled = useRef(state);
   useEffect(() => {
     if (handled.current === state) return;
@@ -129,7 +131,10 @@ export function useUploads(
     uploaded.current = [];
     if (unused.length) void discard(unused);
   }, [state, used, discard]);
-  return (url: string) => {
-    uploaded.current.push(url);
+  return {
+    uploaded: (url: string) => {
+      uploaded.current = [...uploaded.current, url];
+    },
+    uploads: () => uploaded.current,
   };
 }

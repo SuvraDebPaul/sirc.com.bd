@@ -28,6 +28,12 @@ export const cloudinaryLoader: ImageLoader = ({ src, width, quality }) => {
   return `${src.slice(0, i)}${t}/${src.slice(i)}`;
 };
 
+/** A photo no wider than this. Other URLs pass through. */
+export const photoUrl = (src: string, width: number) =>
+  isCloudinaryUrl(src)
+    ? cloudinaryLoader({ src, width, quality: undefined })
+    : src;
+
 /** A cropped copy at twice the shown size, for small fixed-size thumbnails. Other URLs pass through. */
 export const thumbUrl = (src: string, width: number, height: number) => {
   if (!isCloudinaryUrl(src)) return src;

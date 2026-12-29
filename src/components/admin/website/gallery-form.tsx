@@ -3,13 +3,14 @@
 // Resources menu. The first photo is the cover.
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { FormSection } from "@/components/admin/shared/forms/form-section";
 import {
   type GridPhoto,
   movedTo,
   PhotoGrid,
 } from "@/components/admin/shared/forms/photo-grid";
+import { usePhotoUploads } from "@/components/admin/shared/forms/photo-uploads";
 import { MAX_ALBUM_PHOTOS } from "@/config/gallery";
 import type { AlbumForEdit } from "@/lib/admin/website/gallery";
 import {
@@ -18,7 +19,6 @@ import {
   saveAlbum,
 } from "@/lib/admin/website/gallery-actions";
 import { albumGaps } from "@/lib/content/gaps";
-import { uploadImage } from "@/lib/images/upload-client";
 import {
   AddressField,
   ContentForm,
@@ -46,9 +46,10 @@ export function GalleryForm({
     discard: discardAlbumImages,
     ticket: getAlbumImageTicket,
   });
-  const [progress, setProgress] = useState<string | null>(null);
-  const [problem, setProblem] = useState("");
-  const [uploading, start] = useTransition();
+  const uploads = usePhotoUploads(c.getTicket, {
+    max: MAX_ALBUM_PHOTOS,
+    what: "an album",
+  });
   const captions = photos.filter((p) => p.text.trim()).length;
 
   const change = (fn: (photos: GridPhoto[]) => GridPhoto[]) => {
@@ -61,43 +62,6 @@ export function GalleryForm({
         ? all
         : [...all, { key: url, url, text: "" }],
     );
-
-  const upload = (files: File[]) =>
-    start(async () => {
-      setProblem("");
-      const queue = files.slice(0, MAX_ALBUM_PHOTOS - photos.length);
-      // One that fails doesn't keep the others out
-      const failed: string[] = [];
-      for (const [n, file] of queue.entries()) {
-        const label =
-          queue.length > 1
-            ? `Uploading ${n + 1} of ${queue.length}`
-            : "Uploading";
-        try {
-          const { url } = await uploadImage(
-            file,
-            c.getTicket,
-            setProgress,
-            label,
-          );
-          c.uploaded(url);
-          add(url);
-        } catch (e) {
-          const why = e instanceof Error ? e.message : "";
-          failed.push(
-            why.startsWith(file.name)
-              ? why
-              : `${file.name}: ${why || "didn't upload."}`,
-          );
-        }
-      }
-      if (files.length > queue.length)
-        failed.push(
-          `${files.length - queue.length} left out: an album holds ${MAX_ALBUM_PHOTOS} photos.`,
-        );
-      setProblem(failed.join(" "));
-      setProgress(null);
-    });
 
   return (
     <ContentForm
@@ -156,18 +120,19 @@ export function GalleryForm({
               remove: "Remove photo",
             }}
             textMax={160}
-            busy={uploading}
-            progress={progress}
-            error={problem || c.errors.photos}
+            busy={uploads.busy}
+            progress={uploads.progress}
+            error={uploads.problem || c.errors.photos}
             hint="Landscape photos look best. A photo you remove is deleted when you save."
             linkedNote="can disappear there"
-            onFiles={upload}
+            onFiles={(files) =>
+              uploads.upload(files, photos.length, (url) => {
+                c.uploaded(url);
+                add(url);
+              })
+            }
             onLink={(url, done) => {
-              if (!/^https:\/\/\S+$/.test(url)) {
-                setProblem("Use a secure link starting with https://");
-                return;
-              }
-              setProblem("");
+              if (!uploads.linkWorks(url)) return;
               add(url);
               done();
             }}

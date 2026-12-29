@@ -51,6 +51,8 @@ export const label = {
   shelf: (top: string) => `shelf:${top}`,
   /** Product page: whether an article is published, and its cover. */
   postCard: (slug: string) => `post-card:${slug}`,
+  /** The page of a blog category or tag. */
+  topic: (kind: "category" | "tag", slug: string) => `post-${kind}:${slug}`,
   /** Every page: the links in the footer. */
   frame: "frame",
   /** Every page: phone, address and the other public settings. */

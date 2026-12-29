@@ -29,7 +29,7 @@ scripts/              commands run by hand: backup, staff accounts, photos, icon
 tests/                pnpm test
 
 src/app/(public)/     the website's pages
-src/app/(dashboard)/  /login and /admin (the back office)
+src/app/(dashboard)/  /login and /admin (the back office); (writer) has the pages without its menu
 src/app/api/          data for the browser: menus, product lists, search, the nightly jobs
 src/styles/           theme.css (colours, fonts), website.css, back-office.css
 
@@ -96,6 +96,33 @@ built to ask for little:
 - **The footer is on every page,** so it's refreshed only when one of its links would stop working. A
   new category, brand or service joins it the next time the website is published; it's in the
   menus and lists at once.
+- **A blog category or tag has no table:** it's the name on the articles, and its page is there as
+  long as an article has it (`src/lib/content/topics.ts`). Categories are made while publishing;
+  a tag's page is made when someone opens it. Search engines are sent to those with three or
+  more articles. A saved article refreshes only the topics it's in.
+- **The blocks of an article** (columns, gallery, product…) are part of its text, in `Post.body`.
+  `src/lib/content/blocks.ts` says what each one stores and what may stand in what; the save and
+  the editor both follow it. How they look is in `src/components/content/blocks/`, used by the
+  website and the editor; adding and changing them is in `src/components/admin/website/blocks/`.
+  A new kind needs all three, and a line in `tests/browser/blocks.test.ts`. A product block keeps
+  only the product's address, so its price and photo are always the shop's.
+- **A save without an answer** (no internet, a fault on the server, the website published again
+  meanwhile) becomes a message in the form: wrap it in `answered()` (`src/lib/forms/answered.ts`),
+  as `useRun`, `useRecordForm` and `useContentForm` do. Otherwise the whole page makes way for an
+  error page and what was typed is gone. Two more pieces for forms: `keepTyped()` keeps the boxes
+  as they are after an answer (React empties a form with only `action`, and a select then shows its
+  first option), and `useSend()` is for the customers' forms: a second try says it's one, so an
+  order that did arrive isn't recorded twice (`src/lib/forms/again.ts`).
+- **Words and lines have a few fixed looks** (small, coloured, marked, middle or right; checklists):
+  the choices are in `blocks.ts`, how they look in `src/components/content/blocks/look.ts`. Other
+  colours, fonts and sizes are dropped by the save, also when pasted. Tests: `tests/browser/looks.test.ts`.
+- **An article that isn't saved yet is kept in the browser** (`src/lib/content/article-copy.ts`), not
+  in the database. The preview (`/admin/posts/…/preview`) reads it there and follows along.
+- **An article has two screens, with one text:** only the text (`/admin/posts/…`), and as visitors
+  see it (`/admin/posts/…/visual`), with blocks to drag. Both are in
+  `src/components/admin/website/writer/` and share the form, the copy in the browser and the save
+  (`use-article.ts`); `website/visual/` has only the page and the dragging. With both open, a tab
+  goes on with what was written or saved in the other when you come back to it.
 - **Publishing makes about 177,000 units of saved pages** (Vercel's free month has 200,000 "ISR
   Writes"). Vercel doesn't say whether these count: compare Usage before and after publishing.
 - **Changed the database without the back office** (a script, a restore)? Publish again.

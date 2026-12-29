@@ -46,6 +46,7 @@ export function SupplierPaymentForm({
   const { v, patch, errors } = form;
 
   const [loading, setLoading] = useState(false);
+  const [notLoaded, setNotLoaded] = useState(false);
 
   const taka = v.currency === TAKA;
   // Only purchases in the payment's currency can take it
@@ -71,9 +72,12 @@ export function SupplierPaymentForm({
       purchases: [],
     });
     setLoading(true);
+    setNotLoaded(false);
     try {
       const purchases = await openPurchasesFor(s.id, v.id);
       patch((prev) => (prev.supplier?.id === s.id ? { purchases } : {}));
+    } catch {
+      setNotLoaded(true);
     } finally {
       setLoading(false);
     }
@@ -126,7 +130,11 @@ export function SupplierPaymentForm({
       }
       save={{ label: v.id ? "Save changes" : "Record payment" }}
       problem={
-        excess < 0 ? `${money(-excess)} more is applied than was paid.` : null
+        excess < 0
+          ? `${money(-excess)} more is applied than was paid.`
+          : notLoaded
+            ? "Their open purchases couldn't be loaded. Choose the supplier again."
+            : null
       }
       disabled={excess < 0}
     >

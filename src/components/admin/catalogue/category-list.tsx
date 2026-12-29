@@ -41,6 +41,7 @@ import {
   showOnWebsite,
 } from "@/lib/admin/catalogue/taxonomy-actions";
 import { plural } from "@/lib/catalog/format";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 import { CategoryDialog, DeleteDialog } from "./taxonomy-forms";
 
@@ -128,7 +129,8 @@ export function CategoryList({
     const at = siblings.findIndex((s) => s.id === c.id);
     const move = (dir: "up" | "down") =>
       startMove(async () => {
-        await moveCategory(c.id, dir);
+        const res = await answered(moveCategory)(c.id, dir);
+        setNotice(res.error ?? "");
       });
     const arrows = [
       { dir: "up", Icon: ArrowUp, end: at === 0 },

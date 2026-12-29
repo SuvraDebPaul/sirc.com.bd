@@ -5,14 +5,7 @@
 
 import { Loader2, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import {
-  type ReactNode,
-  startTransition,
-  useActionState,
-  useId,
-  useState,
-  useTransition,
-} from "react";
+import { type ReactNode, useActionState, useId, useState } from "react";
 import { BusyIcon } from "@/components/admin/shared/busy-icon";
 import { useConfirm } from "@/components/admin/shared/confirm-dialog";
 import { DeleteRecord } from "@/components/admin/shared/delete-record";
@@ -25,6 +18,8 @@ import {
 import { useFirstError } from "@/components/admin/shared/forms/record-form";
 import { Problem } from "@/components/admin/shared/problem";
 import { btn, primary } from "@/components/admin/shared/styles";
+import { useRun } from "@/components/admin/shared/use-run";
+import { keepTyped } from "@/components/forms/keep-typed";
 import {
   checkRepair,
   deleteRepair,
@@ -37,6 +32,7 @@ import {
 import type { AdminActionState } from "@/lib/admin/shared/actions";
 import type { DocSaveState } from "@/lib/admin/shared/document-input";
 import { dhakaToday } from "@/lib/dates";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 
 type Save = (prev: DocSaveState, data: FormData) => Promise<DocSaveState>;
@@ -53,19 +49,13 @@ function StepForm({
   submit: string;
   children: (errors: Record<string, string>) => ReactNode;
 }) {
-  const [state, action, pending] = useActionState(save, {});
+  const [state, action, pending] = useActionState<DocSaveState, FormData>(
+    answered(save),
+    {},
+  );
   const form = useFirstError(state);
   return (
-    <form
-      ref={form}
-      noValidate
-      className="space-y-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        startTransition(() => action(data));
-      }}
-    >
+    <form ref={form} noValidate className="space-y-5" {...keepTyped(action)}>
       <input type="hidden" name="id" value={id} />
       {children(state.fieldErrors ?? {})}
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border/60 pt-4">
@@ -367,8 +357,7 @@ function AskButton({
   icon?: ReactNode;
   className?: string;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { run: go, pending, error } = useRun();
   const [confirm, confirmDialog] = useConfirm();
   return (
     <div>
@@ -376,8 +365,7 @@ function AskButton({
         type="button"
         disabled={pending}
         onClick={async () => {
-          if (await confirm({ title, message, confirmLabel, tone }))
-            start(async () => setError((await run()).error ?? null));
+          if (await confirm({ title, message, confirmLabel, tone })) go(run);
         }}
         className={className}
       >

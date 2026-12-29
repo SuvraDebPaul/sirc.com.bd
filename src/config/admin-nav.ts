@@ -1,9 +1,10 @@
 // src/config/admin-nav.ts
-// The back office's pages, grouped by job. Used by the sidebar (components/admin/admin-nav)
-// and by page headers, which show the section's icon and group name.
+// The back office's pages, grouped by job. Used by the sidebar (components/admin/layout),
+// where each group opens and closes, and by the search, the top bar and page headers.
 import {
   Boxes,
   ChartColumn,
+  ChartPie,
   ClipboardCheck,
   Contact,
   DatabaseBackup,
@@ -15,6 +16,7 @@ import {
   GalleryHorizontal,
   Hammer,
   HandCoins,
+  Handshake,
   HardHat,
   Images,
   Landmark,
@@ -31,6 +33,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  SlidersHorizontal,
   Tags,
   Truck,
   Undo2,
@@ -71,9 +74,12 @@ export type NavItem = {
 };
 
 export type NavGroup = {
-  /** Remembers the folded state; omitted for the unlabelled top group. */
+  /** Remembers whether it's open. The pages at the top have no group around them. */
   id?: string;
   label?: string;
+  icon?: LucideIcon;
+  /** The heading that this and the next groups with the same one stand under. */
+  area?: string;
   /** Shown to admins only (display only: the pages check the role themselves). */
   adminOnly?: boolean;
   items: NavItem[];
@@ -89,6 +95,8 @@ export const adminNavGroups: NavGroup[] = [
   {
     id: "sales",
     label: "Sales",
+    icon: Handshake,
+    area: "Business",
     items: [
       {
         href: "/admin/customers",
@@ -148,6 +156,8 @@ export const adminNavGroups: NavGroup[] = [
   {
     id: "purchases",
     label: "Purchases",
+    icon: ShoppingCart,
+    area: "Business",
     items: [
       { href: "/admin/suppliers", label: "Suppliers", icon: Warehouse },
       {
@@ -168,6 +178,8 @@ export const adminNavGroups: NavGroup[] = [
   {
     id: "reports",
     label: "Accounts & reports",
+    icon: ChartPie,
+    area: "Business",
     adminOnly: true,
     items: [
       { href: "/admin/money", label: "Money accounts", icon: PiggyBank },
@@ -182,6 +194,8 @@ export const adminNavGroups: NavGroup[] = [
   {
     id: "catalogue",
     label: "Catalogue",
+    icon: Package,
+    area: "Website",
     items: [
       { href: "/admin/products", label: "Products", icon: Package },
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
@@ -196,6 +210,8 @@ export const adminNavGroups: NavGroup[] = [
   {
     id: "services",
     label: "Services & solutions",
+    icon: Wrench,
+    area: "Website",
     items: [
       { href: "/admin/solutions", label: "Solutions", icon: Wrench },
       { href: "/admin/services", label: "Services", icon: ClipboardCheck },
@@ -205,6 +221,8 @@ export const adminNavGroups: NavGroup[] = [
   {
     id: "content",
     label: "Content",
+    icon: Newspaper,
+    area: "Website",
     items: [
       { href: "/admin/posts", label: "Blog", icon: Newspaper },
       { href: "/admin/activities", label: "Activities", icon: HardHat },
@@ -214,6 +232,8 @@ export const adminNavGroups: NavGroup[] = [
   {
     id: "admin",
     label: "Administration",
+    icon: SlidersHorizontal,
+    area: "System",
     adminOnly: true,
     items: [
       { href: "/admin/staff", label: "Staff", icon: Users },
@@ -228,6 +248,11 @@ export const adminNavGroups: NavGroup[] = [
     ],
   },
 ];
+
+/** Remembers which groups are open (components/admin/layout/open-groups). */
+export const NAV_COOKIE = "sirc_nav";
+/** Open until someone chooses otherwise: the daily work. */
+export const NAV_OPEN_FIRST = "sales";
 
 /** What the top bar's "New" menu and the search offer to start. */
 export const newDocuments: { label: string; href: string; section: string }[] =

@@ -56,6 +56,7 @@ import {
   shownName,
 } from "@/lib/catalog/naming";
 import { DEFAULT_ORIGIN } from "@/lib/documents/text";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 import { DocumentsEditor, SpecsEditor } from "./product-rows";
 import { BrandDialog, CategoryDialog } from "./taxonomy-forms";
@@ -178,7 +179,7 @@ export function ProductForm({
   const [dirty, setDirty] = useState(false);
   const [ownSlug, setOwnSlug] = useState(Boolean(product));
   const [state, action, pending] = useActionState<ProductFormState, FormData>(
-    saveProduct,
+    answered(saveProduct),
     {},
   );
   const form = useFirstError(state);

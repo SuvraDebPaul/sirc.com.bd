@@ -1,24 +1,19 @@
 // src/app/(public)/blog/[slug]/page.tsx
 
-import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/catalog/breadcrumbs";
 import { SectionHeading } from "@/components/catalog/section-heading";
-import { CoverImage } from "@/components/content/cover-image";
+import { ArticleView } from "@/components/content/article-view";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import { ContactCard } from "@/components/content/parts";
 import { PostCard } from "@/components/content/post-card";
-import { RichText } from "@/components/content/rich-text";
 import { Container } from "@/components/layout/container";
 import { ArticleJsonLd } from "@/components/seo/article-json-ld";
 import { FaqFromText } from "@/components/seo/json-ld";
-import { toSlug } from "@/config/site";
-import { getInstrumentsFor } from "@/lib/catalog/data";
+import { getInstrumentsFor, getProductCards } from "@/lib/catalog/data";
 import { getPublishedPost, getPublishedPosts } from "@/lib/content/posts";
-import { headingsOf, linkedProducts } from "@/lib/content/rich-text";
-import { formatPostDate } from "@/lib/dates";
+import { linkedProducts, shownProducts } from "@/lib/content/rich-text";
 import { openGraph, pageTitle } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -61,8 +56,15 @@ export default async function PostPage({ params }: Props) {
   const closeness = (p: { tags: string[]; category: string }) =>
     p.tags.filter((t) => post.tags.includes(t)).length * 2 +
     (p.category === post.category ? 1 : 0);
-  const products = await getInstrumentsFor(linkedProducts(post.body), []);
-  const headings = headingsOf(post.body);
+  const inText = shownProducts(post.body);
+  const [products, shelf] = await Promise.all([
+    inText.length ? getProductCards(inText) : [],
+    // Those already in the text needn't be shown twice
+    getInstrumentsFor(
+      linkedProducts(post.body).filter((slug) => !inText.includes(slug)),
+      [],
+    ),
+  ]);
   const more = (await getPublishedPosts())
     .filter((p) => p.slug !== post.slug)
     .toSorted((a, b) => closeness(b) - closeness(a))
@@ -76,95 +78,18 @@ export default async function PostPage({ params }: Props) {
         <Breadcrumbs
           items={[{ label: "Blog", href: "/blog" }, { label: post.title }]}
         />
-        <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
-          <article className="min-w-0">
-            <header className="max-w-3xl">
-              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                  {post.category}
-                </span>
-                <time dateTime={post.publishedAt}>
-                  {formatPostDate(post.publishedAt)}
-                </time>
-                <span aria-hidden="true">·</span>
-                {post.readMinutes} min read
-              </p>
-              <h1 className="mt-4 font-heading text-3xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-4xl">
-                {post.title}
-              </h1>
-              <p className="mt-4 text-lg leading-relaxed text-muted-foreground">
-                {post.excerpt}
-              </p>
-              <p className="mt-4 text-sm text-muted-foreground">
-                By {post.author}
-              </p>
-            </header>
-            <CoverImage
-              src={post.coverImage}
-              alt={post.title}
-              className="mt-8 max-w-3xl"
-            />
-            <div className="mt-8 max-w-3xl border-t pt-8">
-              <RichText doc={post.body} />
-            </div>
-            {post.tags.length ? (
-              <ul className="mt-10 flex max-w-3xl flex-wrap gap-2 border-t pt-6">
-                {post.tags.map((t) => (
-                  <li
-                    key={t}
-                    className="rounded-full border px-3 py-1 text-xs text-muted-foreground"
-                  >
-                    {t}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <Link
-              href="/blog"
-              className="mt-8 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
-            >
-              <ArrowLeft className="size-4" aria-hidden="true" /> All articles
-            </Link>
-          </article>
-
-          <aside className="space-y-6 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:self-start">
-            {headings.length > 2 ? (
-              <nav
-                aria-labelledby="in-this-article"
-                className="hidden rounded-2xl border bg-card p-6 lg:block"
-              >
-                <h2
-                  id="in-this-article"
-                  className="font-heading text-sm font-semibold text-foreground"
-                >
-                  In this article
-                </h2>
-                <ul className="mt-3 space-y-2 border-l text-sm">
-                  {headings.map((h) => (
-                    <li key={h}>
-                      <a
-                        href={`#${toSlug(h)}`}
-                        className="-ml-px block border-l border-transparent pl-4 leading-snug text-muted-foreground transition-colors hover:border-primary hover:text-primary"
-                      >
-                        {h}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            ) : null}
-            <ContactCard
-              title="Need this done?"
-              text="Our engineers calibrate, test and inspect on your site or in our lab."
-              action={{ label: "Request a quotation", href: "/request-quote" }}
-              whatsappMessage={`Hello SIRC, I read "${post.title}" and have a question.`}
-            />
-          </aside>
-        </div>
+        <ArticleView post={post} products={products}>
+          <ContactCard
+            title="Need this done?"
+            text="Our engineers calibrate, test and inspect on your site or in our lab."
+            action={{ label: "Request a quotation", href: "/request-quote" }}
+            whatsappMessage={`Hello SIRC, I read "${post.title}" and have a question.`}
+          />
+        </ArticleView>
       </Container>
 
       <InstrumentShelf
-        products={products}
+        products={shelf}
         title="Instruments in this article"
         text="The models mentioned above, with specifications and prices."
       />

@@ -6,8 +6,8 @@
 import type { Prisma } from "@db/client";
 import { z } from "zod";
 import { MAX_ALBUM_PHOTOS } from "@/config/gallery";
-import { type GalleryPhoto, sanitizePhotos } from "@/lib/content/gallery";
 import { albumGaps } from "@/lib/content/gaps";
+import { type GalleryPhoto, sanitizePhotos } from "@/lib/content/photos";
 import {
   contentTicket,
   deleteContent,

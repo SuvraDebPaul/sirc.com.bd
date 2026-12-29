@@ -11,12 +11,14 @@ import {
 } from "@/components/admin/shared/confirm-dialog";
 import { ErrorText } from "@/components/admin/shared/forms/fields";
 import { btn } from "@/components/admin/shared/styles";
+import { keepTyped } from "@/components/forms/keep-typed";
 import {
   type AdminActionState,
   addNote,
   setLeadStatus,
   setOrderStatus,
 } from "@/lib/admin/shared/actions";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 
 type StatusOption = {
@@ -40,7 +42,7 @@ export function StatusButtons({
   current?: string;
 }) {
   const [state, action, pending] = useActionState<AdminActionState, FormData>(
-    kind === "order" ? setOrderStatus : setLeadStatus,
+    answered(kind === "order" ? setOrderStatus : setLeadStatus),
     {},
   );
   const [confirm, confirmDialog] = useConfirm();
@@ -148,7 +150,7 @@ export function NoteForm({
   id: string;
 }) {
   const [state, action, pending] = useActionState<AdminActionState, FormData>(
-    addNote,
+    answered(addNote),
     {},
   );
   const formRef = useRef<HTMLFormElement>(null);
@@ -158,7 +160,7 @@ export function NoteForm({
   }, [state]);
 
   return (
-    <form ref={formRef} action={action} className="space-y-2">
+    <form ref={formRef} {...keepTyped(action)} className="space-y-2">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="subject" value={subject} />
       <label htmlFor={`note-${id}`} className="sr-only">

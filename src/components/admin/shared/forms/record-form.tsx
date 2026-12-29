@@ -19,6 +19,7 @@ import {
   useState,
 } from "react";
 import type { DocSaveState } from "@/lib/admin/shared/document-input";
+import { answered } from "@/lib/forms/answered";
 import { FormLayout } from "./form-layout";
 
 type KeysWith<T, V> = {
@@ -34,7 +35,7 @@ export function useRecordForm<
   const [v, setV] = useState(initial);
   const [dirty, setDirty] = useState(false);
   const [state, action, pending] = useActionState<S, FormData>(
-    save as (prev: Awaited<S>, data: FormData) => Promise<S>,
+    answered(save) as (prev: Awaited<S>, data: FormData) => Promise<S>,
     {} as Awaited<S>,
   );
   const ref = useFirstError(state);

@@ -44,6 +44,7 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
   const { id, v, patch, set, errors } = form;
 
   const [loadingInvoices, setLoadingInvoices] = useState(false);
+  const [notLoaded, setNotLoaded] = useState(false);
 
   const pickCustomer = async (c: { id: string; label: string }) => {
     patch({
@@ -53,12 +54,15 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
       pos: [],
     });
     setLoadingInvoices(true);
+    setNotLoaded(false);
     try {
       const [invoices, pos]: [OpenInvoice[], PoChoice[]] = await Promise.all([
         openInvoicesFor(c.id, v.id),
         customerPoChoices(c.id),
       ]);
       patch((prev) => (prev.customer?.id === c.id ? { invoices, pos } : {}));
+    } catch {
+      setNotLoaded(true);
     } finally {
       setLoadingInvoices(false);
     }
@@ -129,7 +133,9 @@ export function PaymentForm({ initial }: { initial: PaymentFormValues }) {
       problem={
         excess < 0
           ? `${formatPrice(-excess)} more is applied than was received.`
-          : null
+          : notLoaded
+            ? "Their open invoices couldn't be loaded. Choose the customer again."
+            : null
       }
       disabled={excess < 0}
     >

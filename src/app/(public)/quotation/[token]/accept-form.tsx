@@ -4,14 +4,16 @@
 "use client";
 
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useSend } from "@/components/forms/use-send";
 import { type AcceptState, acceptQuotation } from "./actions";
 
 export function AcceptForm({ token, total }: { token: string; total: string }) {
   const uid = useId();
-  const [state, action, pending] = useActionState<AcceptState, FormData>(
+  const [state, action, pending] = useSend<AcceptState>(
     acceptQuotation,
     {},
+    (error, data) => ({ error, note: String(data.get("note") ?? "") }),
   );
   return (
     <form action={action} className="space-y-3">
@@ -25,6 +27,7 @@ export function AcceptForm({ token, total }: { token: string; total: string }) {
         name="note"
         rows={3}
         maxLength={500}
+        defaultValue={state.note}
         placeholder="e.g. PO number, delivery address or preferred delivery date"
         className="w-full resize-y rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:border-primary/50 focus-visible:ring-4 focus-visible:ring-primary/10"
       />

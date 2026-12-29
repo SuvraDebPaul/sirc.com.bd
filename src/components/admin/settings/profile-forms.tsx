@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import {
   type ReactNode,
-  startTransition,
   useActionState,
   useEffect,
   useId,
@@ -36,12 +35,14 @@ import {
   useLeaveWarning,
 } from "@/components/admin/shared/forms/record-form";
 import { btn, input, primary } from "@/components/admin/shared/styles";
+import { keepTyped } from "@/components/forms/keep-typed";
 import {
   getStaffImageTicket,
   type ProfileFormState,
   saveStaffProfile,
   setStaffImage,
 } from "@/lib/admin/settings/profile-actions";
+import { answered } from "@/lib/forms/answered";
 import { TO_FIX } from "@/lib/forms/to-fix";
 import { avatarUrl, signatureImageUrl } from "@/lib/images/cloudinary-url";
 import { cn } from "@/lib/utils";
@@ -221,7 +222,7 @@ export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
   const uid = useId();
   const id = (n: string) => `${uid}-${n}`;
   const [state, action, pending] = useActionState<ProfileFormState, FormData>(
-    saveStaffProfile,
+    answered(saveStaffProfile),
     {},
   );
   const errors = state.fieldErrors ?? {};
@@ -262,12 +263,7 @@ export function ProfileDetailsForm({ staff }: { staff: StaffProfile }) {
     <form
       ref={form}
       onChange={() => setDirty(true)}
-      // Not `action`: that would empty the boxes when something has to be fixed
-      onSubmit={(e) => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        startTransition(() => action(data));
-      }}
+      {...keepTyped(action)}
       noValidate
       className="space-y-4"
     >

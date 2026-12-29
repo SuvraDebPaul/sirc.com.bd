@@ -14,6 +14,7 @@ import {
   deleteProduct,
   duplicateProduct,
 } from "@/lib/admin/catalogue/product-actions";
+import { answered } from "@/lib/forms/answered";
 
 export function ProductTools({
   id,
@@ -68,7 +69,7 @@ export function ProductTools({
               start(async () => {
                 setError(undefined);
                 // Goes to the copy; only comes back when something went wrong
-                const res = await duplicateProduct(id);
+                const res = await answered(duplicateProduct)(id);
                 if (res?.error) setError(res.error);
               }),
           },

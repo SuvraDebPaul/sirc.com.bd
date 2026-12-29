@@ -36,13 +36,16 @@ import type { ContentFormState } from "@/lib/admin/website/content-schema";
 import type { Gap } from "@/lib/content/gaps";
 import {
   emptyDoc,
+  headingsOf,
   imagesOf,
   isEmptyDoc,
   linkedProducts,
+  questionsOf,
   type RichDoc,
   readMinutesOf,
-  splitQuestions,
+  shownProducts,
 } from "@/lib/content/rich-text";
+import { answered } from "@/lib/forms/answered";
 import type { GetTicket } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
 import { CoverPhoto, useUploads } from "./cover-photo";
@@ -53,8 +56,9 @@ const factsOf = (doc: RichDoc) => ({
   written: !isEmptyDoc(doc),
   minutes: readMinutesOf(doc),
   photos: imagesOf(doc),
-  products: linkedProducts(doc).length,
-  questions: splitQuestions(doc).questions.length,
+  products: new Set([...linkedProducts(doc), ...shownProducts(doc)]).size,
+  questions: questionsOf(doc).length,
+  headings: headingsOf(doc),
 });
 
 const nothing = async () => {};
@@ -67,6 +71,7 @@ export function useContentForm({
   save,
   discard = nothing,
   ticket = noUploads,
+  onTouch,
 }: {
   /** Leave out to add one. */
   page?: {
@@ -77,7 +82,13 @@ export function useContentForm({
     /** Tells one save from the next: the time of it, or something else that changes. */
     updatedAt: Date | string;
   };
-  start: { name?: string; summary?: string; text?: RichDoc };
+  start: {
+    name?: string;
+    summary?: string;
+    text?: RichDoc;
+    /** For what was written earlier and isn't saved yet. */
+    unsaved?: { slug: string; cover: string; uploads: string[] };
+  };
   /** Photos in use besides the cover and those in the text. */
   photos?: string[];
   save: (
@@ -88,23 +99,28 @@ export function useContentForm({
   discard?: (urls: string[]) => Promise<void>;
   /** For uploading a photo into the folder of this page. */
   ticket?: (name: string) => ReturnType<GetTicket>;
+  /** Called with every change. */
+  onTouch?: () => void;
 }) {
   const uid = useId();
   const [state, action, pending] = useActionState<ContentFormState, FormData>(
-    save,
+    answered(save),
     {},
   );
   const form = useFirstError(state);
 
   const [name, setName] = useState(start.name ?? "");
   // The web address follows the name until it's typed by hand
-  const [slug, setSlug] = useState(page?.slug ?? "");
-  const [ownSlug, setOwnSlug] = useState(Boolean(page?.slug));
+  const { unsaved } = start;
+  const [slug, setSlug] = useState(unsaved?.slug ?? page?.slug ?? "");
+  const [ownSlug, setOwnSlug] = useState(
+    Boolean(page?.slug) || slug !== toSlug(name),
+  );
   const [summary, setSummary] = useState(start.summary ?? "");
-  const [cover, setCover] = useState(page?.coverImage ?? "");
+  const [cover, setCover] = useState(unsaved?.cover ?? page?.coverImage ?? "");
   const [text] = useState(start.text ?? emptyDoc());
   const [facts, setFacts] = useState(() => factsOf(text));
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirty] = useState(Boolean(unsaved));
   const [opened, setOpened] = useState(
     page?.updatedAt instanceof Date
       ? page.updatedAt.toISOString()
@@ -121,12 +137,16 @@ export function useContentForm({
     } else setDirty(true);
   }
 
-  const uploaded = useUploads(
+  const { uploaded, uploads } = useUploads(
     state,
     [cover, ...facts.photos, ...photos],
     discard,
+    unsaved?.uploads,
   );
-  const touch = () => setDirty(true);
+  const touch = () => {
+    setDirty(true);
+    onTouch?.();
+  };
 
   return {
     /** The id of a field's box. */
@@ -138,6 +158,8 @@ export function useContentForm({
     errors: state.fieldErrors ?? {},
     pending,
     dirty,
+    /** The save this form goes on from. */
+    opened,
     /** Something changed that isn't a box of the form. */
     touch,
     name,
@@ -166,6 +188,7 @@ export function useContentForm({
       touch();
     },
     uploaded,
+    uploads,
     getTicket: () => ticket(slug || name || "draft"),
     submit: (intent: "save" | "publish" | "unpublish") => {
       if (!form.current) return;
@@ -501,7 +524,10 @@ export function ChoiceField({
   hint?: string;
 }) {
   const id = c.id(field);
-  const [own, setOwn] = useState(!options.length);
+  // A new one, written earlier and not saved yet, isn't in the list
+  const [own, setOwn] = useState(
+    !options.length || Boolean(value && !options.includes(value)),
+  );
   const [first] = useState(options.includes(value) ? value : "");
   const box = {
     id,

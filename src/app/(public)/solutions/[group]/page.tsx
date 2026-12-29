@@ -9,11 +9,11 @@ import { notFound } from "next/navigation";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { SectionHeading } from "@/components/catalog/section-heading";
 import { CoverImage } from "@/components/content/cover-image";
+import { Faqs } from "@/components/content/faqs";
 import { InstrumentShelf } from "@/components/content/instrument-shelf";
 import {
   CheckList,
   ContactCard,
-  Faqs,
   LinkCard,
   Section,
 } from "@/components/content/parts";

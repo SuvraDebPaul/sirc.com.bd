@@ -39,6 +39,7 @@ import {
   type SettingsFormState,
   saveSettings,
 } from "@/lib/admin/settings/settings-actions";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 
 const groups = [
@@ -136,7 +137,7 @@ export function SettingsForm({ values }: { values: SettingsValues }) {
   const [state, formAction, pending] = useActionState<
     SettingsFormState,
     FormData
-  >(saveSettings, {});
+  >(answered(saveSettings), {});
 
   // Links such as /admin/settings#emails open that part
   const [at, setAt] = useState(parts[0].id);

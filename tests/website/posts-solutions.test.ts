@@ -91,6 +91,23 @@ test(async () => {
   });
   const same = async (before: any, after: any) =>
     strip(before) === strip(after);
+  // A sentence can be stored in pieces that look the same; a save makes them one
+  const joined = (n: any): any => {
+    if (!n.content) return n;
+    const content: any[] = [];
+    for (const c of n.content.map(joined)) {
+      const last = content.at(-1);
+      if (
+        c.type === "text" &&
+        last?.type === "text" &&
+        JSON.stringify(c.marks) === JSON.stringify(last.marks)
+      )
+        content[content.length - 1] = { ...last, text: last.text + c.text };
+      else content.push(c);
+    }
+    return { ...n, content };
+  };
+  const whole = (p: any) => ({ ...p, body: joined(p.body) });
   let kept = 0;
   const dates: string[] = [];
   for (const { id } of posts.rows) {
@@ -99,7 +116,7 @@ test(async () => {
     const a: any = await prisma.post.findUnique({ where: { id } });
     const { publishedAt: x, ...bb } = b;
     const { publishedAt: y, ...aa } = a;
-    if (r.ok && r.saved === "updated" && (await same(bb, aa))) kept++;
+    if (r.ok && r.saved === "updated" && (await same(whole(bb), aa))) kept++;
     else check(`unchanged ${b.slug}`, false, r);
     if (x.toISOString().slice(0, 10) !== y.toISOString().slice(0, 10))
       dates.push(b.slug);

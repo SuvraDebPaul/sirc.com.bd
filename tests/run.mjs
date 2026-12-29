@@ -9,7 +9,8 @@ import { withCopy } from "./database.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const AT_ONCE = 4;
-const LIMIT = 90_000;
+// Only for one that hangs: the slowest takes 40 s, or twice that on a busy computer
+const LIMIT = 180_000;
 
 const only = process.argv.slice(2);
 const files = fs
@@ -28,9 +29,14 @@ const run = (file) =>
           [
             "--no-deprecation",
             "node_modules/tsx/dist/cli.mjs",
-            "--conditions=react-server",
-            "--tsconfig",
-            "tests/tsconfig.json",
+            // tests/browser is about screens, which run with React's browser version
+            ...(file.startsWith("browser/")
+              ? ["--tsconfig", "tests/browser/tsconfig.json"]
+              : [
+                  "--conditions=react-server",
+                  "--tsconfig",
+                  "tests/tsconfig.json",
+                ]),
             `tests/${file}`,
           ],
           { cwd: root, env: { ...env, NODE_OPTIONS: "--no-deprecation" } },

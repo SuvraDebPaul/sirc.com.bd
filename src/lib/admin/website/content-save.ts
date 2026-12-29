@@ -15,9 +15,10 @@ import type { z } from "zod";
 import { toSlug } from "@/config/site";
 import type { Db } from "@/lib/admin/stock/stock-levels";
 import { requireAdmin, requireStaff } from "@/lib/auth/session";
-import { sanitizePhotos } from "@/lib/content/gallery";
 import { blockers, type Gap } from "@/lib/content/gaps";
+import { sanitizePhotos } from "@/lib/content/photos";
 import { imagesOf, type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
+import { TOPIC_KINDS, topicNames } from "@/lib/content/topics";
 import {
   createUploadTicket,
   folderPart,
@@ -84,31 +85,68 @@ const photoColumns = (kind: ContentKind): Columns => ({
   ...(contentKinds[kind].cover ? { coverImage: true } : {}),
 });
 
-type Listed = { slug: string; status: string; coverImage?: unknown };
+type Listed = {
+  slug: string;
+  status: string;
+  coverImage?: unknown;
+  /** Of an article. */
+  category?: unknown;
+  tags?: unknown;
+};
+/** All that other pages show of an article (PostSummary): lists, menus and "Guide" cards. */
+const LISTED = {
+  title: true,
+  excerpt: true,
+  category: true,
+  author: true,
+  tags: true,
+  readMinutes: true,
+  publishedAt: true,
+};
+const listedColumns = (kind: ContentKind): Columns =>
+  kind === "posts" ? LISTED : {};
+const asListed = (x: Listed | null) =>
+  x &&
+  JSON.stringify(
+    [...Object.keys(LISTED), "slug", "status", "coverImage"].map(
+      (column) => (x as Record<string, unknown>)[column] ?? null,
+    ),
+  );
 
 /**
  * Refreshes the pages that show it. `before` and `after` are null when it wasn't there, or
  * isn't any more. Every page's footer links to the services, and thousands of product pages
- * to an article, so those are refreshed only when that link or its picture changes.
+ * to an article, so those are refreshed only when that link or its picture changes. With
+ * only its text changed, an article's own page is the only one that's made again.
  */
-function refreshContent(
+export function refreshContent(
   kind: ContentKind,
   before: Listed | null,
   after: Listed | null,
 ) {
+  refresh();
+  // Visitors never saw it: writing a draft makes no page again
+  const live = [before, after].filter((x) => x?.status === "PUBLISHED");
+  if (!live.length) return;
+
   const { tag } = NAMES[kind];
   const slugs = new Set([before, after].flatMap((x) => x?.slug ?? []));
-  updateTag(kind);
   if (tag) for (const s of slugs) updateTag(`${tag}:${s}`);
+  if (kind === "posts" && asListed(before) === asListed(after)) return;
+  updateTag(kind);
 
   const shown = (x: Listed | null) =>
     x?.status === "PUBLISHED" ? `${x.slug} ${x.coverImage ?? ""}` : "";
   if (kind === "posts" && shown(before) !== shown(after))
     for (const s of slugs) updateTag(label.postCard(s));
+  if (kind === "posts")
+    for (const x of live as { category: string; tags: string[] }[])
+      for (const k of TOPIC_KINDS)
+        for (const name of topicNames(k, x))
+          updateTag(label.topic(k, toSlug(name)));
   const works = after?.status === "PUBLISHED" && after.slug === before?.slug;
   if (kind === "services" && before?.status === "PUBLISHED" && !works)
     updateTag(label.frame);
-  refresh();
 }
 
 /* ---------------------------------------------------------------- photos */
@@ -235,6 +273,7 @@ export async function saveContent<
             slug: true,
             updatedAt: true,
             ...photoColumns(kind),
+            ...listedColumns(kind),
             ...Object.fromEntries((page.compare ?? []).map((c) => [c, true])),
           },
         })) as (Before<K> & Row) | null)
@@ -308,7 +347,10 @@ export async function saveContent<
     if (e instanceof Stop) return e.state;
     throw e;
   }
-  if (isNew) redirect(`/admin/${kind}/${saved.id}?created=1`);
+  if (isNew)
+    redirect(
+      `/admin/${kind}/${saved.id}${formData.get("screen") === "visual" ? "/visual" : ""}?created=1`,
+    );
   return done;
 }
 
@@ -334,6 +376,7 @@ export async function showContent<K extends string>(
       status: true,
       ...Object.fromEntries(columns.map((c) => [c, true])),
       ...(contentKinds[kind].cover ? { coverImage: true } : {}),
+      ...listedColumns(kind),
     },
   })) as (Row & Record<K, unknown> & Listed) | null;
   if (!row) return { error: gone(kind) };
@@ -361,7 +404,12 @@ export async function deleteContent(
   const table = tableOf(kind);
   const row = (await table.findUnique({
     where: { id },
-    select: { slug: true, status: true, ...photoColumns(kind) },
+    select: {
+      slug: true,
+      status: true,
+      ...photoColumns(kind),
+      ...listedColumns(kind),
+    },
   })) as (Row & Listed) | null;
   if (!row) return { error: gone(kind) };
   await table.delete({ where: { id } });

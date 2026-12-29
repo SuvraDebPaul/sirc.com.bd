@@ -1,6 +1,7 @@
 // src/lib/images/upload-client.ts
 // Browser side of Cloudinary uploads: sends one file straight to Cloudinary with a
 // short-lived signed ticket from the server, reporting progress.
+import { answered } from "@/lib/forms/answered";
 
 export type UploadTicketFields = {
   url: string;
@@ -31,7 +32,7 @@ export async function uploadFile(
   label = "Uploading",
 ) {
   onStatus(`${label}… 0%`);
-  const ticket = await getTicket();
+  const ticket = await answered(getTicket)();
   if ("error" in ticket) throw new Error(ticket.error);
   const res = await uploadToCloudinary(file, ticket, (p) =>
     onStatus(`${label}… ${p}%`),

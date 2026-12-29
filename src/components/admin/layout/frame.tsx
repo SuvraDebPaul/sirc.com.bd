@@ -66,7 +66,7 @@ export function AdminFrame({
         <div className="flex h-18 shrink-0 items-center px-5">
           <Brand />
         </div>
-        <div className="admin-frame-scroll min-h-0 flex-1 overflow-y-auto mask-[linear-gradient(transparent,black_0.75rem,black_calc(100%-1.5rem),transparent)] px-3 pt-3 pb-6">
+        <div className="admin-frame-scroll min-h-0 flex-1 overflow-y-auto motion-safe:scroll-smooth mask-[linear-gradient(transparent,black_0.5rem,black_calc(100%-0.75rem),transparent)] pt-2 pr-1.5 pb-3 pl-3 [scrollbar-gutter:stable]">
           {nav}
         </div>
         <div className="border-t p-3">

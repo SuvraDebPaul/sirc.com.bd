@@ -3,16 +3,17 @@
 
 import { Loader2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useActionState } from "react";
 import { Field, FormAlert, inputClass } from "@/components/forms/field";
+import { useSend } from "@/components/forms/use-send";
 import { Button } from "@/components/ui/button";
 import { type LoginState, login } from "@/lib/auth/actions";
 
 export function LoginForm() {
   const next = useSearchParams().get("next") ?? undefined;
-  const [state, action, pending] = useActionState<LoginState, FormData>(
+  const [state, action, pending] = useSend<LoginState>(
     login,
     {},
+    (error, data) => ({ error, login: String(data.get("login") ?? "") }),
   );
 
   return (

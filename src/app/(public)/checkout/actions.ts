@@ -6,6 +6,7 @@ import { deliveryAreas, deliveryFeeFor, districts } from "@/config/commerce";
 import { MAX_LINES } from "@/lib/cart/limits";
 import { shownProduct, shownSelect } from "@/lib/catalog/naming";
 import { linkCustomer } from "@/lib/customers";
+import { sameLines, sentSince } from "@/lib/forms/again";
 import {
   emailField,
   fieldErrors,
@@ -28,7 +29,7 @@ import {
 } from "@/lib/mail/alerts";
 import { prisma } from "@/lib/prisma";
 import { getSiteSettings } from "@/lib/settings";
-import type { OrderFields, OrderState } from "./order-state";
+import { type OrderState, orderFields } from "./order-state";
 
 const areaOf = (id: string) => deliveryAreas.find((a) => a.id === id);
 
@@ -71,17 +72,7 @@ export async function placeOrder(
   formData: FormData,
 ): Promise<OrderState> {
   const text = (key: string) => String(formData.get(key) ?? "");
-  const values: OrderFields = {
-    name: text("name"),
-    company: text("company"),
-    phone: text("phone"),
-    email: text("email"),
-    district: text("district"),
-    zone: text("zone"),
-    area: text("area"),
-    address: text("address"),
-    notes: text("notes"),
-  };
+  const values = orderFields(formData);
 
   // Spam trap
   if (text("website"))
@@ -165,6 +156,26 @@ export async function placeOrder(
         "Prices have changed since you opened this page. Please check the updated total and place your order again.",
       values,
     };
+  }
+
+  // Sent again without an answer to the first: that one may be here already
+  const since = sentSince(formData);
+  if (since) {
+    const here = await prisma.order.findMany({
+      where: {
+        createdAt: { gt: since },
+        phone: v.phone,
+        name: v.name,
+        address: v.address,
+        total,
+      },
+      select: {
+        number: true,
+        items: { select: { productId: true, quantity: true } },
+      },
+    });
+    const first = here.find((o) => sameLines(o.items, lines));
+    if (first) return { status: "success", number: first.number, total };
   }
 
   const customerId = await linkCustomer({

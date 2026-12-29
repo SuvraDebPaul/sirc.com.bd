@@ -44,6 +44,7 @@ import {
 import { splitDescription } from "@/lib/catalog/copy";
 import { plural } from "@/lib/catalog/format";
 import { caps } from "@/lib/catalog/naming";
+import { answered } from "@/lib/forms/answered";
 
 /** Under the web address of something that's already on the website. */
 const KEEP_ADDRESS = "Best left alone: links to the old address stop working.";
@@ -75,7 +76,10 @@ function useSave(
   ) => Promise<TaxonomyFormState>,
   onSaved: (item: TaxonomyItem) => void,
 ) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const [state, formAction, pending] = useActionState<
+    TaxonomyFormState,
+    FormData
+  >(answered(action), {});
   const done = useRef(false);
   useEffect(() => {
     if (state.ok && state.item && !done.current) {
@@ -492,8 +496,8 @@ export function DeleteDialog({
       setError(null);
       const res: DeleteResult =
         kind === "brand"
-          ? await deleteBrand(item.id, typed)
-          : await deleteCategory(item.id, typed);
+          ? await answered(deleteBrand)(item.id, typed)
+          : await answered(deleteCategory)(item.id, typed);
       if (res.error) setError(res.error);
       else
         onDeleted(

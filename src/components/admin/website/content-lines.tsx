@@ -4,7 +4,14 @@
 // done with it. Everything is in the page, so searching and choosing only hides lines.
 "use client";
 
-import { ArrowDown, ArrowUp, ExternalLink, Pencil, Plus } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ExternalLink,
+  Pencil,
+  Plus,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState, useTransition } from "react";
 import { DeleteDialog } from "@/components/admin/shared/delete-record";
@@ -31,7 +38,7 @@ import {
   ListTab,
   Notice,
 } from "@/components/admin/shared/lists/list-tools";
-import { primary } from "@/components/admin/shared/styles";
+import { btn, primary } from "@/components/admin/shared/styles";
 import { Thumb } from "@/components/admin/shared/thumb";
 import { RESOURCES_MENU_LIMIT } from "@/config/menus/resources-menu";
 import {
@@ -58,6 +65,7 @@ import {
   deleteSolution,
   showSolution,
 } from "@/lib/admin/website/solution-actions";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 import { homeWords, siteWords } from "./page-words";
 
@@ -73,6 +81,7 @@ export type ContentLine = {
   words: string[];
   /** For the filter menu. */
   category?: string;
+  tags?: string[];
   /** What isn't filled in yet, e.g. "Cover photo". */
   missing: string[];
   amount?: string;
@@ -191,6 +200,8 @@ export function ContentLines({
   lead,
   canDelete,
   deleted,
+  only = {},
+  tools,
 }: {
   kind: keyof typeof kinds;
   /** In the order of the website; articles with the newest first. */
@@ -202,6 +213,10 @@ export function ContentLines({
   canDelete: boolean;
   /** Just deleted one on its own page. */
   deleted?: boolean;
+  /** What the page opens with: those of a category, or with a tag. */
+  only?: { category?: string; tag?: string };
+  /** Before the button that adds one. */
+  tools?: ReactNode;
 }) {
   const { admin, one, many, add, show: put, remove, gone, order } = kinds[kind];
   const group = groups[kind];
@@ -210,7 +225,8 @@ export function ContentLines({
   const [notice, setNotice] = useState(deleted ? `The ${one} is deleted.` : "");
   const [q, setQ] = useState("");
   const [show, setShow] = useState<Show>("all");
-  const [category, setCategory] = useState<string>();
+  const [category, setCategory] = useState(only.category);
+  const [tag, setTag] = useState(only.tag);
   const [deleting, setDeleting] = useState<ContentLine>();
   const [moving, startMove] = useTransition();
 
@@ -219,6 +235,7 @@ export function ContentLines({
     (r) =>
       shows[show](r) &&
       (!category || r.category === category) &&
+      (!tag || r.tags?.includes(tag)) &&
       [r.name, r.path, ...r.words].some((w) => w.toLowerCase().includes(term)),
   );
   const count = (s: Show) => rows.filter(shows[s]).length;
@@ -303,9 +320,12 @@ export function ContentLines({
                 disabled={moving || end || narrowed}
                 onClick={() =>
                   startMove(async () => {
-                    await (kind === "slides"
-                      ? moveSlide(r.id, dir)
-                      : moveContent(kind, r.id, dir));
+                    const res = await answered(() =>
+                      kind === "slides"
+                        ? moveSlide(r.id, dir)
+                        : moveContent(kind, r.id, dir),
+                    )();
+                    setNotice(res?.error ?? "");
                   })
                 }
                 className={cn(
@@ -322,6 +342,9 @@ export function ContentLines({
         <LineMenu
           name={r.name}
           items={[
+            ...(kind === "posts"
+              ? [{ label: "Edit visually", site: `${admin}/${r.id}/visual` }]
+              : []),
             {
               label: r.published ? words.hide : words.show,
               save: () => put(r.id, !r.published),
@@ -408,6 +431,17 @@ export function ContentLines({
             ))}
           </fieldset>
           <div className="flex grow flex-wrap items-center justify-end gap-2">
+            {tag ? (
+              <button
+                type="button"
+                onClick={() => setTag(undefined)}
+                className={cn(btn, "h-10 shrink-0")}
+                aria-label={`Tag ${tag}: show all ${many}`}
+              >
+                Tag: {tag}
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            ) : null}
             <ListSearch value={q} onChange={setQ} label={`Search ${many}`} />
             {group && categories.length > 1 ? (
               <FilterMenu
@@ -426,6 +460,7 @@ export function ContentLines({
                 ]}
               />
             ) : null}
+            {tools}
             <Link href={`${admin}/new`} className={cn(primary, "shrink-0")}>
               <Plus className="size-4" aria-hidden="true" />
               {add}

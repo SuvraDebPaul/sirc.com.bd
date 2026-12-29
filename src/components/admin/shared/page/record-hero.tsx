@@ -13,6 +13,12 @@ export const heroButton = cn(
   btn,
   "h-10 bg-white/10 shadow-none hover:border-white/25 hover:bg-white/15",
 );
+/** A badge on a dark part: they're made for white, so it gets back a white page's colours. */
+export const OnDark = ({ children }: { children: ReactNode }) => (
+  <span className="inline-flex rounded-full bg-white [--foreground:oklch(0.145_0_0)] [--muted-foreground:oklch(0.5_0_0)]">
+    {children}
+  </span>
+);
 export const heroPrimary = cn(
   primary,
   "bg-white text-[#7d1f1a] shadow-none hover:bg-white/90",
@@ -64,10 +70,7 @@ export function RecordHero({
               <h1 className="font-heading text-2xl leading-tight font-semibold tracking-tight break-words">
                 {title}
               </h1>
-              {/* The badges are made for white, so they get back the text colours of a white page */}
-              <span className="inline-flex rounded-full bg-white [--foreground:oklch(0.145_0_0)] [--muted-foreground:oklch(0.5_0_0)]">
-                {badge}
-              </span>
+              <OnDark>{badge}</OnDark>
             </div>
             <p className="mt-1 text-sm text-foreground/75">{description}</p>
           </div>

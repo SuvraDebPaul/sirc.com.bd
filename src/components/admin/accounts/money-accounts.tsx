@@ -21,6 +21,7 @@ import {
   setMoneyAccountActive,
 } from "@/lib/admin/accounts/money-account-actions";
 import type { MoneyAccountRow } from "@/lib/admin/accounts/money-accounts";
+import { answered } from "@/lib/forms/answered";
 import { plural } from "@/lib/todo/todo";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,7 @@ export function MoneyAccounts({ accounts }: { accounts: MoneyAccountRow[] }) {
 
   const run = (fn: () => Promise<{ ok?: boolean; error?: string }>) =>
     start(async () => {
-      const res = await fn();
+      const res = await answered(fn)();
       if (res.error) setError(res.error);
       else {
         setError(null);

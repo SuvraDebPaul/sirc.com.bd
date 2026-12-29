@@ -4,7 +4,7 @@
 "use client";
 
 import { BellRing, Check, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
-import { startTransition, useActionState, useId, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { BusyIcon } from "@/components/admin/shared/busy-icon";
 import { DeleteDialog } from "@/components/admin/shared/delete-record";
 import { Dialog, DialogButtons } from "@/components/admin/shared/dialog";
@@ -17,6 +17,7 @@ import {
 import { useFirstError } from "@/components/admin/shared/forms/record-form";
 import { TermSelect } from "@/components/admin/shared/forms/term-select";
 import { btn, input, primary } from "@/components/admin/shared/styles";
+import { keepTyped } from "@/components/forms/keep-typed";
 import {
   type CustomerFormState,
   completeFollowUp,
@@ -26,6 +27,7 @@ import {
   setFollowUp,
   updateCustomer,
 } from "@/lib/admin/sales/customer-actions";
+import { answered } from "@/lib/forms/answered";
 import { formatPhone } from "@/lib/forms/phone";
 import type { PaymentTerm } from "@/lib/invoices/terms";
 import { type QuoteContact, salutations } from "@/lib/quotations/contacts";
@@ -257,7 +259,7 @@ function EditCustomerDialog({
 }) {
   const [state, action, pending] = useActionState<CustomerFormState, FormData>(
     async (prev, data) => {
-      const res = await updateCustomer(prev, data);
+      const res = await answered(updateCustomer)(prev, data);
       if (res.ok) onClose();
       return res;
     },
@@ -271,16 +273,7 @@ function EditCustomerDialog({
       onClose={onClose}
       className="w-[min(44rem,calc(100vw-2rem))]"
     >
-      <form
-        ref={form}
-        // Not action={…}: that would empty the boxes when something needs fixing
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          startTransition(() => action(data));
-        }}
-        className="space-y-5"
-      >
+      <form ref={form} {...keepTyped(action)} className="space-y-5">
         <input type="hidden" name="id" value={id} />
         <DetailFields
           values={values}
@@ -426,7 +419,7 @@ export function ContactDialog({
 }) {
   const [state, action, pending] = useActionState<CustomerFormState, FormData>(
     async (prev, data) => {
-      const res = await saveContact(prev, data);
+      const res = await answered(saveContact)(prev, data);
       if (res.ok) {
         if (res.contact) onSaved?.(res.contact);
         onClose();
@@ -462,15 +455,7 @@ export function ContactDialog({
       title={contact ? "Edit contact person" : "Add contact person"}
       onClose={onClose}
     >
-      <form
-        // Not action={…}: that would empty the boxes when something needs fixing
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          startTransition(() => action(data));
-        }}
-        className="space-y-5"
-      >
+      <form {...keepTyped(action)} className="space-y-5">
         <input type="hidden" name="customerId" value={customerId} />
         <input type="hidden" name="contactId" value={contact?.id ?? ""} />
         <div className="grid gap-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
@@ -536,13 +521,13 @@ export function FollowUpPanel({
 }) {
   const [editing, setEditing] = useState(!date);
   const [saveState, save, saving] = useActionState<CustomerFormState, FormData>(
-    setFollowUp,
+    answered(setFollowUp),
     {},
   );
   const [doneState, done, finishing] = useActionState<
     CustomerFormState,
     FormData
-  >(completeFollowUp, {});
+  >(answered(completeFollowUp), {});
   const uid = useId();
 
   // Back to the summary once a date is saved; back to the form once it's done
@@ -571,7 +556,7 @@ export function FollowUpPanel({
           <p className="font-semibold">{dueLabel}</p>
           {note ? <p className="mt-0.5 whitespace-pre-wrap">{note}</p> : null}
         </div>
-        <form action={done} className="space-y-2">
+        <form {...keepTyped(done)} className="space-y-2">
           <input type="hidden" name="id" value={id} />
           <label htmlFor={`${uid}-outcome`} className="sr-only">
             What happened
@@ -604,7 +589,7 @@ export function FollowUpPanel({
 
   const errors = saveState.fieldErrors ?? {};
   return (
-    <form action={save} className="space-y-3">
+    <form {...keepTyped(save)} className="space-y-3">
       <input type="hidden" name="id" value={id} />
       <div className="grid gap-3">
         <TextField
@@ -666,7 +651,7 @@ export function NewCustomerButton() {
 
 function NewCustomerDialog({ onClose }: { onClose: () => void }) {
   const [state, action, pending] = useActionState<CustomerFormState, FormData>(
-    createCustomer,
+    answered(createCustomer),
     {},
   );
   const form = useFirstError(state);
@@ -676,16 +661,7 @@ function NewCustomerDialog({ onClose }: { onClose: () => void }) {
       description="For someone who called or visited. If the number is already on file, you'll go to that customer instead."
       onClose={onClose}
     >
-      <form
-        ref={form}
-        // Not action={…}: that would empty the boxes when something needs fixing
-        onSubmit={(e) => {
-          e.preventDefault();
-          const data = new FormData(e.currentTarget);
-          startTransition(() => action(data));
-        }}
-        className="space-y-5"
-      >
+      <form ref={form} {...keepTyped(action)} className="space-y-5">
         <DetailFields errors={state.fieldErrors ?? {}} quick />
         <ErrorText>{state.error}</ErrorText>
         <DialogButtons onClose={onClose} pending={pending} icon={UserPlus}>

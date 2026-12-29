@@ -32,6 +32,7 @@ import {
 } from "@/lib/admin/stock/stock-actions";
 import { dhakaToday } from "@/lib/dates";
 import { serialList } from "@/lib/deliveries/form";
+import { answered } from "@/lib/forms/answered";
 import { serialKey, serialKeys, stockReasons } from "@/lib/stock/stock";
 import { cn } from "@/lib/utils";
 
@@ -231,7 +232,7 @@ function StockChangeFields({
   const [notes, setNotes] = useState("");
   const [state, action, pending] = useActionState<DocSaveState, FormData>(
     async (prev, data) => {
-      const res = await saveStockChange(prev, data);
+      const res = await answered(saveStockChange)(prev, data);
       if (res.ok) onSaved();
       return res;
     },
@@ -395,7 +396,7 @@ export function StockSettings({
         e.preventDefault();
         start(async () =>
           setState(
-            await saveStockSettings({
+            await answered(saveStockSettings)({
               productId,
               serials: follow,
               reorderLevel: level === "" ? null : Number(level),
@@ -463,7 +464,7 @@ export function SerialTools({
   const [confirm, confirmDialog] = useConfirm();
   const run = (fn: () => Promise<{ error?: string }>) =>
     start(async () => {
-      const res = await fn();
+      const res = await answered(fn)();
       setError(res.error ?? null);
       if (!res.error) setOpen(false);
     });
@@ -575,7 +576,7 @@ export function PurchaseSerialsForm({
   /** Products turned on here, followed from this save on. */
   const [started, setStarted] = useState<string[]>([]);
   const [state, action, pending] = useActionState<DocSaveState, FormData>(
-    savePurchaseSerials,
+    answered(savePurchaseSerials),
     {},
   );
   const open = rows.filter((r) => r.followed || started.includes(r.productId));
@@ -679,7 +680,7 @@ export function ChallanSerialsForm({
     Object.fromEntries(rows.map((r) => [r.id, r.serials])),
   );
   const [state, action, pending] = useActionState<DocSaveState, FormData>(
-    saveDeliverySerials,
+    answered(saveDeliverySerials),
     {},
   );
   return (

@@ -3,7 +3,7 @@
 
 import { CheckCircle2, Loader2, Send } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import {
   Field,
   FormAlert,
@@ -11,13 +11,19 @@ import {
   TextInput,
 } from "@/components/forms/field";
 import { useFirstError } from "@/components/forms/use-first-error";
+import { useSend } from "@/components/forms/use-send";
 import { WhatsAppIcon } from "@/components/icons/whatsapp-icon";
 import { useSiteSettings } from "@/components/providers/site-settings";
 import { whatsappLink } from "@/config/site";
 import type { ListItem } from "@/lib/cart/store";
 import { cn } from "@/lib/utils";
 import { submitQuote } from "./actions";
-import { initialQuoteState, type QuoteFields } from "./quote-state";
+import {
+  initialQuoteState,
+  type QuoteFields,
+  type QuoteState,
+  quoteFields,
+} from "./quote-state";
 
 export type QuoteContext = {
   productSlug?: string;
@@ -51,9 +57,14 @@ export function QuoteForm({
   const { contact } = useSiteSettings();
   const whatsappUrl = (message?: string) =>
     whatsappLink(contact.whatsapp, message);
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction, pending] = useSend<QuoteState>(
     submitQuote,
     initialQuoteState,
+    (message, data) => ({
+      status: "error",
+      message,
+      values: quoteFields(data),
+    }),
   );
   const form = useFirstError(state);
   const successRef = useRef<HTMLDivElement>(null);

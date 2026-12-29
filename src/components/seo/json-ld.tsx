@@ -3,11 +3,7 @@
 // company details, breadcrumbs, products, articles and FAQs. Server components only.
 import type { Crumb } from "@/components/catalog/breadcrumbs";
 import { absoluteUrl, siteConfig } from "@/config/site";
-import {
-  plainText,
-  type RichDoc,
-  splitQuestions,
-} from "@/lib/content/rich-text";
+import { plainText, questionsOf, type RichDoc } from "@/lib/content/rich-text";
 import type { SiteSettings } from "@/lib/settings";
 
 type Data = Record<string, unknown>;
@@ -261,13 +257,13 @@ export function FaqJsonLd({
 }
 
 /**
- * Questions and answers written in an article: under a heading such as "Common questions",
- * each smaller heading is a question and the text below it the answer.
+ * Questions and answers written in an article: in a block for them, or under a heading such as
+ * "Common questions", where each smaller heading is a question and the text below it the answer.
  */
 export function FaqFromText({ doc }: { doc: RichDoc }) {
   return (
     <FaqJsonLd
-      faqs={splitQuestions(doc).questions.map((f) => ({
+      faqs={questionsOf(doc).map((f) => ({
         question: f.question,
         answer: f.answer.content.map(plainText).join(" ").trim(),
       }))}

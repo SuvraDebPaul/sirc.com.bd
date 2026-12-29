@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { shownProduct, shownSelect } from "@/lib/catalog/naming";
 import { linkCustomer } from "@/lib/customers";
+import { sameLines, sentSince } from "@/lib/forms/again";
 import {
   emailField,
   fieldErrors,
@@ -21,7 +22,7 @@ import {
 } from "@/lib/forms/request-info";
 import { alertNewLead, emailLeadReceived, sendLater } from "@/lib/mail/alerts";
 import { prisma } from "@/lib/prisma";
-import type { QuoteFields, QuoteState } from "./quote-state";
+import { type QuoteState, quoteFields } from "./quote-state";
 
 const MAX_LINES = 20;
 
@@ -71,25 +72,10 @@ export async function submitQuote(
   _prev: QuoteState,
   formData: FormData,
 ): Promise<QuoteState> {
-  const text = (key: string) => String(formData.get(key) ?? "");
-  const values: QuoteFields = {
-    name: text("name"),
-    company: text("company"),
-    phone: text("phone"),
-    email: text("email"),
-    city: text("city"),
-    preferredContact: text("preferredContact") || "WHATSAPP",
-    productSlug: text("productSlug"),
-    categorySlug: text("categorySlug"),
-    service: text("service"),
-    quantity: text("quantity"),
-    items: text("items"),
-    needsCalibration: formData.get("needsCalibration") === "on" ? "on" : "",
-    message: text("message"),
-  };
+  const values = quoteFields(formData);
 
   // Spam trap: humans never see the "website" field
-  if (text("website"))
+  if (formData.get("website"))
     return { status: "success", reference: newReference("SQ") };
 
   const parsed = schema.safeParse({
@@ -163,6 +149,35 @@ export async function submitQuote(
         ? "SERVICE"
         : "GENERAL";
 
+  const productName =
+    items.length === 1
+      ? items[0].productName
+      : items.length > 1
+        ? `${items.length} products`
+        : undefined;
+
+  // Sent again without an answer to the first: that one may be here already
+  const since = sentSince(formData);
+  if (since) {
+    const here = await prisma.quoteRequest.findMany({
+      where: {
+        createdAt: { gt: since },
+        phone: v.phone,
+        name: v.name,
+        message: v.message ?? null,
+        categorySlug: v.categorySlug ?? null,
+        service: v.service ?? null,
+      },
+      select: {
+        reference: true,
+        items: { select: { productId: true, quantity: true } },
+      },
+    });
+    const first = here.find((q) => sameLines(q.items, items));
+    if (first)
+      return { status: "success", reference: first.reference, productName };
+  }
+
   const customerId = await linkCustomer({
     phone: v.phone,
     name: v.name,
@@ -200,16 +215,7 @@ export async function submitQuote(
         () => alertNewLead(lead.id),
         () => emailLeadReceived(lead.id),
       );
-      return {
-        status: "success",
-        reference,
-        productName:
-          items.length === 1
-            ? items[0].productName
-            : items.length > 1
-              ? `${items.length} products`
-              : undefined,
-      };
+      return { status: "success", reference, productName };
     } catch (e) {
       if (!isUniqueClash(e)) throw e;
     }

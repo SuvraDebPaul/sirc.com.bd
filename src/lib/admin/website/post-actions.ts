@@ -11,6 +11,7 @@ import {
   readMinutesOf,
   sanitizeDoc,
 } from "@/lib/content/rich-text";
+import { knownSpelling } from "@/lib/content/topics";
 import {
   contentTicket,
   deleteContent,
@@ -24,6 +25,7 @@ import {
   coverImageField,
   intentField,
 } from "./content-schema";
+import { topicNamesInUse } from "./topics";
 
 const schema = z.object({
   id: z.string().optional(),
@@ -86,14 +88,16 @@ export async function savePost(
     compare: ["publishedAt"],
     data: async (v, before, status) => {
       const body = readText(v.body, "The article text");
+      // "earthing" joins the articles under "Earthing"
+      const known = await topicNamesInUse(v.id);
       const published = before?.publishedAt as Date | null | undefined;
       return {
         data: {
           title: v.title,
           excerpt: v.excerpt,
-          category: v.category,
+          category: knownSpelling(v.category, known.category),
           author: v.author,
-          tags: v.tags,
+          tags: [...new Set(v.tags.map((t) => knownSpelling(t, known.tag)))],
           coverImage: v.coverImage || null,
           body: body as unknown as Prisma.InputJsonObject,
           readMinutes: readMinutesOf(body),

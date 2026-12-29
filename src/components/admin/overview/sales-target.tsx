@@ -6,12 +6,14 @@
 import { Pencil } from "lucide-react";
 import { useActionState, useState } from "react";
 import { btn, input, primary } from "@/components/admin/shared/styles";
+import { keepTyped } from "@/components/forms/keep-typed";
 import {
   saveSalesTarget,
   type TargetState,
 } from "@/lib/admin/overview/target-actions";
 import { formatPrice } from "@/lib/catalog/format";
 import { dayDate } from "@/lib/dates";
+import { answered } from "@/lib/forms/answered";
 import { targetProgress } from "@/lib/reports/outlook";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +35,7 @@ export function SalesTarget({
   const [editing, setEditing] = useState(false);
   const [state, action, saving] = useActionState(
     async (prev: TargetState, form: FormData) => {
-      const next = await saveSalesTarget(prev, form);
+      const next = await answered(saveSalesTarget)(prev, form);
       if (next.ok) setEditing(false);
       return next;
     },
@@ -43,7 +45,7 @@ export function SalesTarget({
   if (editing)
     return (
       <form
-        action={action}
+        {...keepTyped(action)}
         className="flex flex-wrap items-center gap-2.5 border-t pt-4"
       >
         <label

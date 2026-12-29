@@ -14,6 +14,7 @@ import {
   getUploadTicket,
   updateProductImages,
 } from "@/lib/admin/catalogue/product-actions";
+import { whatWentWrong } from "@/lib/forms/answered";
 import { uploadImage } from "@/lib/images/upload-client";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,7 @@ export function ImageManager({
       try {
         await fn();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Something went wrong.");
+        setError(whatWentWrong(e));
       }
       setProgress(null);
     });

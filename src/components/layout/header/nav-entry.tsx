@@ -1,7 +1,6 @@
 // src/components/layout/header/nav-entry.tsx
 // The entries of the menu bar and their looks, shared by the plain bar (main-nav.tsx) and the
 // one with the large menus (mega-nav.tsx), so changing from one to the other can't be seen.
-import { LayoutGrid, type LucideIcon } from "lucide-react";
 import { Suspense } from "react";
 import { ActiveMark } from "./active-mark";
 
@@ -10,26 +9,22 @@ export const MENU_ENTRIES = [
   {
     label: "Products",
     href: "/products",
-    icon: LayoutGrid as LucideIcon | undefined,
     // Pages that belong to it, by the first part of their address
     sections: ["products", "category", "brand", "product"],
   },
   {
     label: "Solutions",
     href: "/solutions",
-    icon: undefined,
     sections: ["solutions", "services"],
   },
   {
     label: "Industries",
     href: "/industries",
-    icon: undefined,
     sections: ["industries"],
   },
   {
     label: "Resources",
     href: "/blog",
-    icon: undefined,
     sections: ["blog", "activities", "gallery"],
   },
 ] as const;

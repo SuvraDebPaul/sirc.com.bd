@@ -232,6 +232,16 @@ const labelled = (cards: ProductCard[]) => {
   return cards;
 };
 
+/** These products, in this order; those not on the website are left out. */
+export async function getProductCards(slugs: string[]): Promise<ProductCard[]> {
+  "use cache: remote";
+  cacheLife("max");
+  cacheTag(label.catalog, ...slugs.slice(0, 60).map(label.card));
+
+  const cards = (await cardRows(withSlugs(slugs))).map(toCard);
+  return slugs.flatMap((slug) => cards.find((p) => p.slug === slug) ?? []);
+}
+
 /**
  * Instruments to show on a solution or service page, with photos: the ones its text links to,
  * then others from its categories, taken in turn and from different sub-categories.

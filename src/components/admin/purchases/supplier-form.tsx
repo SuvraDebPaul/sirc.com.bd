@@ -26,6 +26,7 @@ import {
   type SupplierSaveState,
   saveSupplier,
 } from "@/lib/admin/purchases/supplier-actions";
+import { answered } from "@/lib/forms/answered";
 import { type PaymentTerm, paymentTermName } from "@/lib/invoices/terms";
 import {
   blankSupplier,
@@ -363,7 +364,7 @@ export function SupplierDialog({
   const [v, setV] = useState(blankSupplier);
   const [state, action, pending] = useActionState(
     async (prev: SupplierSaveState, data: FormData) => {
-      const res = await saveSupplier(prev, data);
+      const res = await answered(saveSupplier)(prev, data);
       if (res.supplier) {
         onSaved(res.supplier);
         onClose();

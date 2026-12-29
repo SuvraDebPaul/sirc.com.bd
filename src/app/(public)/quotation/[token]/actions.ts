@@ -11,7 +11,12 @@ import { optionalText } from "@/lib/forms/fields";
 import { alertQuotationAccepted, sendLater } from "@/lib/mail/alerts";
 import { prisma } from "@/lib/prisma";
 
-export type AcceptState = { ok?: boolean; error?: string };
+export type AcceptState = {
+  ok?: boolean;
+  error?: string;
+  /** What was typed, when it has to be sent again. */
+  note?: string;
+};
 
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/);
 

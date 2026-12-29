@@ -33,6 +33,7 @@ import {
   sendQuotationEmail,
   setQuotationOutcome,
 } from "@/lib/admin/sales/quotation-actions";
+import { answered } from "@/lib/forms/answered";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "./copy-button";
 import { PoFields, usePoFile } from "./po-forms";
@@ -186,7 +187,7 @@ function ConvertDialog({
   const [state, action, converting] = useActionState<
     QuotationSaveState,
     FormData
-  >(convertQuotationToOrder, {});
+  >(answered(convertQuotationToOrder), {});
   const pending = converting || Boolean(upload.status);
   const errors = state.fieldErrors ?? {};
   const [chosenDistrict, setChosenDistrict] = useState(

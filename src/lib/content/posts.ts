@@ -1,10 +1,20 @@
 // src/lib/content/posts.ts
 // Published articles for /blog and the menus. Cached until a post is saved, published,
 // unpublished or deleted in the back office (the "posts" tag), so the blog stays static.
+// What a list shows of an article is also in LISTED (admin/website/content-save.ts): a save that
+// changes none of it doesn't refresh the lists.
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { LivePosts, MenuFeature } from "@/config/menus/menu-features";
+import { toSlug } from "@/config/site";
+import { label } from "@/lib/catalog/labels";
 import { type RichDoc, sanitizeDoc } from "@/lib/content/rich-text";
+import {
+  ENOUGH_ARTICLES,
+  type TopicKind,
+  topicNames,
+  topicsOf,
+} from "@/lib/content/topics";
 import { prisma } from "@/lib/prisma";
 
 export type PostSummary = {
@@ -91,6 +101,65 @@ export async function getPublishedPost(
     body: sanitizeDoc(p.body),
     updatedAt: p.updatedAt.toISOString(),
   };
+}
+
+export type TopicPosts = { name: string; posts: PostSummary[] };
+
+/**
+ * The published articles of a category or tag, by the address of its page. There are about a
+ * hundred of these pages, so each has a label of its own, refreshed when one of its articles
+ * is saved, and doesn't read the list of all articles (the "posts" label).
+ */
+export async function getTopic(
+  kind: TopicKind,
+  slug: string,
+): Promise<TopicPosts | null> {
+  "use cache: remote";
+  cacheLife("max");
+  cacheTag(label.topic(kind, slug));
+
+  const live = { status: "PUBLISHED" } as const;
+  const used =
+    kind === "category"
+      ? await prisma.post.groupBy({ by: ["category"], where: live })
+      : await prisma.$queryRaw<{ category: string }[]>`
+          SELECT DISTINCT unnest(tags) AS category
+          FROM posts WHERE status = 'PUBLISHED'`;
+  const names = used.map((u) => u.category).filter((n) => toSlug(n) === slug);
+  if (!names.length) return null;
+  const rows = await prisma.post.findMany({
+    where: {
+      ...live,
+      ...(kind === "category"
+        ? { category: { in: names } }
+        : { tags: { hasSome: names } }),
+    },
+    orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
+    select: summarySelect,
+  });
+  const posts = rows.map(toSummary);
+  // Spelled in more than one way: as on the newest article
+  const name = posts
+    .flatMap((p) => topicNames(kind, p))
+    .find((n) => names.includes(n));
+  return name ? { name, posts } : null;
+}
+
+/**
+ * The pages made while publishing: every category, and the tags search engines are sent to.
+ * The others are made when someone opens them, which keeps publishing inside the free plan.
+ */
+export async function topicsToMake(kind: TopicKind) {
+  const topics = topicsOf(kind, await getPublishedPosts());
+  const now =
+    kind === "category"
+      ? topics
+      : topics.filter((t) => t.count >= ENOUGH_ARTICLES);
+  // Cache Components needs at least one path; an unknown address simply 404s
+  const some = now.length ? now : topics.slice(0, 1);
+  return some.length
+    ? some.map(({ slug }) => ({ slug }))
+    : [{ slug: "coming-soon" }];
 }
 
 /** What menu cards need: which posts are published, their covers, and the newest few. */

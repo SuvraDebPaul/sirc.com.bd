@@ -19,7 +19,6 @@ import {
   useEffect,
   useId,
   useState,
-  useTransition,
 } from "react";
 import { useConfirm } from "@/components/admin/shared/confirm-dialog";
 import { DeleteRecord } from "@/components/admin/shared/delete-record";
@@ -30,6 +29,7 @@ import {
   usePrivateFile,
 } from "@/components/admin/shared/forms/private-file";
 import { btn, primary } from "@/components/admin/shared/styles";
+import { useRun } from "@/components/admin/shared/use-run";
 import {
   deletePurchase,
   getBillTicket,
@@ -38,13 +38,13 @@ import {
 } from "@/lib/admin/purchases/purchase-actions";
 import type { DocSaveState } from "@/lib/admin/shared/document-input";
 import { dhakaToday } from "@/lib/dates";
+import { answered } from "@/lib/forms/answered";
 import { dueDateFor } from "@/lib/invoices/terms";
 
 function ReceivedDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const uid = useId();
   const [on, setOn] = useState(dhakaToday());
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { run, pending, error } = useRun();
   return (
     <Dialog
       title="Goods received"
@@ -54,11 +54,7 @@ function ReceivedDialog({ id, onClose }: { id: string; onClose: () => void }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          start(async () => {
-            const res = await setPurchaseStatus(id, "RECEIVED", on);
-            if (res.error) setError(res.error);
-            else onClose();
-          });
+          run(() => setPurchaseStatus(id, "RECEIVED", on), onClose);
         }}
         className="space-y-4"
       >
@@ -88,15 +84,10 @@ export function PurchaseStatusTools({
   number: string;
   status: PurchaseStatus;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { run, pending, error } = useRun();
   const [receiving, setReceiving] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
-  const move = (to: PurchaseStatus) =>
-    start(async () => {
-      const res = await setPurchaseStatus(id, to);
-      setError(res.error ?? null);
-    });
+  const move = (to: PurchaseStatus) => run(() => setPurchaseStatus(id, to));
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
@@ -225,7 +216,7 @@ function BillDialog({
   );
   const [number, setNumber] = useState(bill?.number ?? "");
   const [state, action, pending] = useActionState<DocSaveState, FormData>(
-    saveBill,
+    answered(saveBill),
     {},
   );
   const errors = state.fieldErrors ?? {};

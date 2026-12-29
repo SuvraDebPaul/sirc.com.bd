@@ -37,6 +37,7 @@ export function PhotoGrid({
   words,
   textMax,
   wide,
+  narrow,
   uploads = true,
   busy,
   progress,
@@ -65,6 +66,8 @@ export function PhotoGrid({
   textMax: number;
   /** Photos of work fill a landscape frame; products stand whole in a square. */
   wide?: boolean;
+  /** Two beside each other, for a panel. */
+  narrow?: boolean;
   /** False when the upload keys aren't set up. */
   uploads?: boolean;
   busy: boolean;
@@ -127,7 +130,10 @@ export function PhotoGrid({
           const files = [...e.dataTransfer.files];
           if (held === undefined && canUpload && files.length) onFiles(files);
         }}
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+        className={cn(
+          "grid grid-cols-2 gap-3",
+          !narrow && "sm:grid-cols-3 lg:grid-cols-4",
+        )}
       >
         {photos.map((p, i) => (
           <li

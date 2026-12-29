@@ -1,13 +1,19 @@
 // src/components/admin/layout/admin-nav.tsx
 // Back-office navigation: a fixed sidebar on desktop, a slide-in sheet on mobile.
-// Pages are grouped by job (sales, catalogue, services, content, administration); each
-// group can be folded away, and the choice is remembered in this browser.
+// Pages are grouped by job (sales, purchases, catalogue…). A group opens to show its pages
+// on a guide line, and stays open or closed the way it was left (open-groups.ts).
 "use client";
 
-import { ArrowUpRight, ChevronDown, Globe, Menu } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  Globe,
+  type LucideIcon,
+  Menu,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useId, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import {
   Sheet,
   SheetClose,
@@ -18,11 +24,13 @@ import {
 } from "@/components/ui/sheet";
 import {
   adminNavGroups as groups,
+  NAV_OPEN_FIRST,
   type NavCounts,
   type NavGroup,
   type NavItem,
 } from "@/config/admin-nav";
 import { cn } from "@/lib/utils";
+import { useOpenGroups } from "./open-groups";
 
 const NO_COUNTS: NavCounts = {
   billsDue: 0,
@@ -36,189 +44,216 @@ const NO_COUNTS: NavCounts = {
   backupLate: 0,
 };
 
-/* ------------------------------------------------ folded groups (localStorage) */
-
-const STORAGE_KEY = "sirc-admin-nav-folded";
-const listeners = new Set<() => void>();
-
-function subscribe(onChange: () => void) {
-  listeners.add(onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-
-const readFolded = () => {
-  try {
-    return localStorage.getItem(STORAGE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-};
-
-function toggleFolded(id: string) {
-  const folded = new Set(readFolded().split(",").filter(Boolean));
-  if (folded.has(id)) folded.delete(id);
-  else folded.add(id);
-  try {
-    localStorage.setItem(STORAGE_KEY, [...folded].join(","));
-  } catch {
-    // private mode: folding just won't be remembered
-  }
-  for (const l of listeners) l();
-}
-
-/** Every group starts open on the server and on first paint, then follows the saved choice. */
-function useFolded() {
-  const raw = useSyncExternalStore(subscribe, readFolded, () => "");
-  return new Set(raw.split(",").filter(Boolean));
-}
-
-/* ------------------------------------------------ pieces */
-
 const isActive = (item: NavItem, pathname: string | null) =>
   pathname !== null &&
   (item.exact
     ? pathname === item.href
     : pathname === item.href || pathname.startsWith(`${item.href}/`));
 
-const badgeText = (n: number) => (n > 99 ? "99+" : String(n));
+/** A page at the top, or the head of a group. */
+const row =
+  "group/row flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-foreground/85 outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-11";
+const here =
+  "bg-foreground/[0.13] text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_1px_2px_rgb(0_0_0/0.25)] hover:bg-foreground/[0.15]";
 
-function NavLink({
-  item,
-  active,
-  count,
-}: {
-  item: NavItem;
-  active: boolean;
-  count: number;
-}) {
-  const { icon: Icon } = item;
-  return (
+const RowIcon = ({ icon: Icon, lit }: { icon: LucideIcon; lit: boolean }) => (
+  <Icon
+    aria-hidden="true"
+    className={cn(
+      "size-4.5 shrink-0 transition-colors",
+      lit
+        ? "text-[#ff9384]"
+        : "text-muted-foreground group-hover/row:text-foreground",
+    )}
+  />
+);
+
+const Count = ({ n, hint }: { n: number; hint: string }) => (
+  <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-foreground/[0.12] px-1.5 text-[11px] font-semibold text-foreground tabular-nums">
+    {n > 99 ? "99+" : n}
+    <span className="sr-only"> {hint}</span>
+  </span>
+);
+
+type Shared = {
+  pathname: string | null;
+  counts: NavCounts;
+  wrap: (link: ReactNode) => ReactNode;
+};
+
+function PageRow({ item, pathname, wrap }: Shared & { item: NavItem }) {
+  const active = isActive(item, pathname);
+  return wrap(
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={cn(row, active && here)}
+    >
+      <RowIcon icon={item.icon} lit={active} />
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+    </Link>,
+  );
+}
+
+/** A page inside a group: its name lines up with the group's, right of the guide line. */
+function SubPage({ item, pathname, counts, wrap }: Shared & { item: NavItem }) {
+  const active = isActive(item, pathname);
+  const n = item.badge ? counts[item.badge.count] : 0;
+  return wrap(
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group/item flex h-9 items-center gap-3 rounded-xl px-3 text-sm font-medium text-foreground/75 outline-none transition-colors",
-        "hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-        active &&
-          "bg-foreground/[0.13] text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_1px_2px_rgb(0_0_0/0.25)] hover:bg-foreground/[0.15]",
+        "relative flex h-8 items-center gap-2 rounded-lg pr-2.5 pl-3 text-sm text-foreground/70 outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:h-10",
+        active && [
+          here,
+          "font-medium",
+          // Lights up its piece of the guide line
+          "before:absolute before:-left-[10.5px] before:h-4 before:w-[3px] before:rounded-full before:bg-[#ff9384]",
+        ],
       )}
     >
-      <Icon
-        aria-hidden="true"
-        className={cn(
-          "size-4 shrink-0 text-muted-foreground transition-colors group-hover/item:text-foreground",
-          active && "text-[#ff9384] group-hover/item:text-[#ff9384]",
-        )}
-      />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
-      {item.badge && count > 0 ? (
-        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-foreground/[0.12] px-1.5 text-[11px] font-semibold text-foreground tabular-nums">
-          {badgeText(count)}
-          <span className="sr-only"> {item.badge.hint}</span>
-        </span>
-      ) : null}
-    </Link>
+      {item.badge && n > 0 ? <Count n={n} hint={item.badge.hint} /> : null}
+    </Link>,
   );
 }
 
 function Group({
   group,
-  pathname,
-  counts,
-  folded,
-  wrap,
-}: {
+  icon,
+  open,
+  onToggle,
+  ...shared
+}: Shared & {
   group: NavGroup;
-  pathname: string | null;
-  counts: NavCounts;
-  folded: boolean;
-  wrap: (link: ReactNode) => ReactNode;
+  icon: LucideIcon;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const listId = useId();
-  // A folded group still shows the page you're on, so you never lose your place
-  const visible = folded
-    ? group.items.filter((i) => isActive(i, pathname))
-    : group.items;
+  const current = group.items.some((i) => isActive(i, shared.pathname));
   const waiting = group.items.reduce(
-    (n, i) => n + (i.badge ? counts[i.badge.count] : 0),
+    (n, i) => n + (i.badge ? shared.counts[i.badge.count] : 0),
     0,
   );
-
   return (
-    <li>
-      {group.label && group.id ? (
-        <button
-          type="button"
-          onClick={() => toggleFolded(group.id as string)}
-          aria-expanded={!folded}
-          aria-controls={listId}
-          className="group/head mb-1 flex h-7 w-full items-center gap-2 rounded-lg px-3 text-xs font-medium text-muted-foreground/85 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="flex-1 text-left">{group.label}</span>
-          {folded && waiting > 0 ? (
-            <span className="grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold tracking-normal text-primary-foreground tabular-nums">
-              {badgeText(waiting)}
-              <span className="sr-only"> waiting</span>
-            </span>
-          ) : null}
-          <ChevronDown
-            aria-hidden="true"
-            className={cn(
-              "size-3.5 opacity-0 transition-[transform,opacity] group-hover/head:opacity-100 group-focus-visible/head:opacity-100",
-              folded && "-rotate-90 opacity-100",
-            )}
-          />
-        </button>
-      ) : null}
-      <ul id={listId} className="space-y-0.5">
-        {visible.map((item) => (
-          <li key={item.href}>
-            {wrap(
-              <NavLink
-                item={item}
-                active={isActive(item, pathname)}
-                count={item.badge ? counts[item.badge.count] : 0}
-              />,
-            )}
-          </li>
-        ))}
-      </ul>
+    <li className="scroll-my-6">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={listId}
+        // Closed, the group itself shows that you're somewhere inside it
+        className={cn(row, current && (open ? "text-foreground" : here))}
+      >
+        <RowIcon icon={icon} lit={current} />
+        <span className="min-w-0 flex-1 truncate">{group.label}</span>
+        {!open && waiting > 0 ? <Count n={waiting} hint="waiting" /> : null}
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 text-muted-foreground transition-[rotate,color] duration-200 group-hover/row:text-foreground motion-reduce:transition-none",
+            open && "rotate-90",
+          )}
+        />
+      </button>
+      <div
+        id={listId}
+        // Opened near the bottom, the pages would be out of sight
+        onTransitionEnd={(e) => {
+          if (open && e.target === e.currentTarget)
+            e.currentTarget.parentElement?.scrollIntoView({ block: "nearest" });
+        }}
+        className={cn(
+          "grid transition-[grid-template-rows,visibility] duration-200 ease-out motion-reduce:duration-[1ms]",
+          open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <ul className="relative pt-1 pb-1.5 pl-7.5 before:absolute before:top-1.5 before:bottom-2 before:left-[20.5px] before:w-px before:bg-foreground/15">
+            {group.items.map((item) => (
+              <li key={item.href}>
+                <SubPage item={item} {...shared} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </li>
   );
 }
 
+/** The groups under their headings, in the order of config/admin-nav. */
+const areas = [...new Set(groups.map((g) => g.area))].map((area) => ({
+  area,
+  groups: groups.filter((g) => g.area === area),
+}));
+
 function NavLinks({
-  pathname,
   admin,
+  saved = NAV_OPEN_FIRST,
+  pathname,
   counts = NO_COUNTS,
   wrap = (l) => l,
-}: {
+}: Partial<Shared> & {
   /** Null while the URL isn't known yet (prerendered shell): nothing highlighted. */
   pathname: string | null;
   admin?: boolean;
-  counts?: NavCounts;
-  wrap?: (link: ReactNode) => ReactNode;
+  /** The open groups, from the cookie. */
+  saved?: string;
 }) {
-  const folded = useFolded();
+  const nav = useRef<HTMLDivElement>(null);
+  const current =
+    groups.find((g) => g.id && g.items.some((i) => isActive(i, pathname)))
+      ?.id ?? null;
+  const { open, toggle } = useOpenGroups(current, saved);
+  const shared = { pathname, counts, wrap };
+
+  // Arriving from the search or a link: the page may be further down the menu
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for every page
+  useEffect(() => {
+    nav.current
+      ?.querySelector("[aria-current=page]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [pathname]);
+
   return (
-    <ul className="space-y-5">
-      {groups
-        .filter((g) => admin || !g.adminOnly)
-        .map((group) => (
-          <Group
-            key={group.id ?? "top"}
-            group={group}
-            pathname={pathname}
-            counts={counts}
-            folded={Boolean(group.id && folded.has(group.id))}
-            wrap={wrap}
-          />
-        ))}
-    </ul>
+    <div ref={nav} className="space-y-3">
+      {areas.map(({ area, groups }) => {
+        const mine = groups.filter((g) => admin || !g.adminOnly);
+        if (!mine.length) return null;
+        return (
+          <div key={area ?? "top"}>
+            {area ? (
+              <p className="mb-1 px-3 text-xs font-medium text-muted-foreground/80">
+                {area}
+              </p>
+            ) : null}
+            <ul className="space-y-0.5">
+              {mine.map((group) =>
+                group.id && group.icon ? (
+                  <Group
+                    key={group.id}
+                    group={group}
+                    icon={group.icon}
+                    open={open.has(group.id)}
+                    onToggle={() => toggle(group.id as string)}
+                    {...shared}
+                  />
+                ) : (
+                  group.items.map((item) => (
+                    <li key={item.href}>
+                      <PageRow item={item} {...shared} />
+                    </li>
+                  ))
+                ),
+              )}
+            </ul>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -231,7 +266,7 @@ export function ViewStoreLink() {
       rel="noopener noreferrer"
       className="group/store flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <Globe className="size-4 shrink-0" aria-hidden="true" />
+      <Globe className="size-4.5 shrink-0" aria-hidden="true" />
       <span className="flex-1">View website</span>
       <ArrowUpRight
         aria-hidden="true"
@@ -242,17 +277,18 @@ export function ViewStoreLink() {
   );
 }
 
-/** Wrap in <Suspense fallback={<AdminSidebarNavShell />}>: the highlight needs the URL. */
-export function AdminSidebarNav({
-  admin,
-  counts,
-}: {
+type MenuProps = {
   admin: boolean;
   counts: NavCounts;
-}) {
+  /** The open groups, from the cookie; undefined on a first visit. */
+  saved: string | undefined;
+};
+
+/** Wrap in <Suspense fallback={<AdminSidebarNavShell />}>: the highlight needs the URL. */
+export function AdminSidebarNav(props: MenuProps) {
   return (
     <nav aria-label="Back office">
-      <NavLinks pathname={usePathname()} admin={admin} counts={counts} />
+      <NavLinks pathname={usePathname()} {...props} />
     </nav>
   );
 }
@@ -265,13 +301,8 @@ export function AdminSidebarNavShell() {
   );
 }
 
-export function AdminMobileNav({
-  admin,
-  counts,
-}: {
-  admin: boolean;
-  counts: NavCounts;
-}) {
+export function AdminMobileNav(props: MenuProps) {
+  const { counts } = props;
   const pathname = usePathname();
   const waiting = counts.pendingOrders + counts.newLeads;
   return (
@@ -301,8 +332,7 @@ export function AdminMobileNav({
         >
           <NavLinks
             pathname={pathname}
-            admin={admin}
-            counts={counts}
+            {...props}
             wrap={(l) => <SheetClose asChild>{l}</SheetClose>}
           />
         </nav>

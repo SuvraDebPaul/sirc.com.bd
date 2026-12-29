@@ -5,6 +5,7 @@
 
 import type { Metadata } from "next";
 import { io } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import {
@@ -20,6 +21,7 @@ import {
   AlertsMenu,
   CreateMenu,
 } from "@/components/admin/layout/topbar";
+import { NAV_COOKIE } from "@/config/admin-nav";
 import { getNavCounts } from "@/lib/admin/overview/overview";
 import { getStaffBadge } from "@/lib/auth/session";
 
@@ -29,15 +31,18 @@ export const metadata: Metadata = {
 };
 
 /** The nav lists admin-only pages for admins (display only; each page checks the role). */
-async function SidebarNav() {
-  const [staff, counts] = await Promise.all([getStaffBadge(), getNavCounts()]);
-  return <AdminSidebarNav admin={staff?.role === "ADMIN"} counts={counts} />;
+async function menu() {
+  const [staff, counts, jar] = await Promise.all([
+    getStaffBadge(),
+    getNavCounts(),
+    cookies(),
+  ]);
+  const saved = jar.get(NAV_COOKIE)?.value;
+  return { admin: staff?.role === "ADMIN", counts, saved };
 }
 
-async function MobileNav() {
-  const [staff, counts] = await Promise.all([getStaffBadge(), getNavCounts()]);
-  return <AdminMobileNav admin={staff?.role === "ADMIN"} counts={counts} />;
-}
+const SidebarNav = async () => <AdminSidebarNav {...(await menu())} />;
+const MobileNav = async () => <AdminMobileNav {...(await menu())} />;
 
 async function Page() {
   await io();

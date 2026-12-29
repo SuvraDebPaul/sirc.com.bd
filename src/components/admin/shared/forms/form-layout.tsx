@@ -5,6 +5,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { BusyIcon } from "@/components/admin/shared/busy-icon";
 import {
   heroButton,
@@ -178,7 +179,12 @@ export function FormLayout({
 }
 
 /** Brings a part of the form into view, with the cursor in it when it's a box. */
-function goTo(id: string) {
+export function goTo(
+  id: string,
+  /** What makes it appear first. */
+  show?: () => void,
+) {
+  if (show) flushSync(show);
   const el = document.getElementById(id);
   el?.scrollIntoView({ block: "center" });
   if (el?.matches("input, select, textarea, [contenteditable]"))
@@ -189,10 +195,13 @@ function goTo(id: string) {
 export const StillMissing = ({
   gaps,
   id,
+  onGo,
 }: {
   gaps: { label: string; field: string }[];
   /** The id of a field's box. */
   id: (field: string) => string;
+  /** Before going there. */
+  onGo?: (field: string) => void;
 }) =>
   gaps.length ? (
     <>
@@ -202,7 +211,7 @@ export const StillMissing = ({
           <li key={g.label}>
             <button
               type="button"
-              onClick={() => goTo(id(g.field))}
+              onClick={() => goTo(id(g.field), onGo && (() => onGo(g.field)))}
               className="rounded-full bg-white/10 px-2.5 py-1 text-[13px] text-foreground outline-none transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-ring"
             >
               {g.label}

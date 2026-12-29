@@ -27,6 +27,7 @@ import {
   remindLater,
 } from "@/lib/admin/todo/todo-actions";
 import { dayDate, formatDay } from "@/lib/dates";
+import { answered } from "@/lib/forms/answered";
 import {
   lastReminderDay,
   laterChoices,
@@ -64,7 +65,7 @@ function LaterFields({
   const choices = laterChoices(today);
   const [state, action, pending] = useActionState<ReminderState, FormData>(
     async (prev, data) => {
-      const next = await remindLater(prev, data);
+      const next = await answered(remindLater)(prev, data);
       if (next.ok) startTransition(onDone);
       return next;
     },
@@ -205,7 +206,7 @@ export function ClearReminder({
   ...target
 }: Target & { title?: string; label: ReactNode; className?: string }) {
   const [state, action, pending] = useActionState<ReminderState, FormData>(
-    clearReminder,
+    answered(clearReminder),
     {},
   );
   return (
@@ -273,7 +274,7 @@ export function ReminderBox({
 
 export function EmailTodoButton() {
   const [state, action, pending] = useActionState<ReminderState, FormData>(
-    emailTodoNow,
+    answered(emailTodoNow),
     {},
   );
   return (

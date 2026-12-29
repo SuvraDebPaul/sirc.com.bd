@@ -72,6 +72,7 @@ export function QuotationLine({
   onChange: (patch: Partial<QuotationLineInput>) => void;
 }) {
   const [refreshing, setRefreshing] = useState(false);
+  const [notFilled, setNotFilled] = useState(false);
   /** Puts a catalogue product on the line; quantity, unit, VAT tick and other details stay. */
   const pickProduct = (p: QuoteProductHit) =>
     onChange({
@@ -87,9 +88,12 @@ export function QuotationLine({
   const refill = async () => {
     if (!l.productId) return;
     setRefreshing(true);
+    setNotFilled(false);
     try {
       const p = await productForQuote(l.productId);
       if (p) onChange(fromProduct(p));
+    } catch {
+      setNotFilled(true);
     } finally {
       setRefreshing(false);
     }
@@ -221,6 +225,11 @@ export function QuotationLine({
                 <BusyIcon busy={refreshing} className="size-3" />
                 Fill again from product
               </button>
+              {notFilled ? (
+                <span role="alert" className="basis-full text-destructive">
+                  The product couldn&apos;t be loaded. Try again.
+                </span>
+              ) : null}
             </p>
           ) : null}
           <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">

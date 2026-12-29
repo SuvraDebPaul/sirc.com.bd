@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import { CatalogHero } from "@/components/catalog/catalog-hero";
 import { HeroPicture } from "@/components/catalog/showcase-picture";
+import { PhotoTile } from "@/components/content/blocks/gallery";
 import { ActivityCards } from "@/components/content/card-lists";
 import { Container } from "@/components/layout/container";
 import { ListJsonLd } from "@/components/seo/json-ld";
@@ -12,7 +13,6 @@ import { pagePicture } from "@/config/showcase";
 import { whatsappLink } from "@/config/site";
 import { getPublishedActivities } from "@/lib/content/activities";
 import { albumHref, getPublishedAlbums } from "@/lib/content/gallery";
-import { cloudinaryLoader, isCloudinaryUrl } from "@/lib/images/cloudinary-url";
 import { openGraph } from "@/lib/seo";
 import { getSiteSettings } from "@/lib/settings";
 
@@ -28,11 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
       : { robots: { index: false, follow: true } }),
   };
 }
-
-const sized = (url: string, width: number) =>
-  isCloudinaryUrl(url)
-    ? cloudinaryLoader({ src: url, width, quality: undefined })
-    : url;
 
 export default async function GalleryPage() {
   const [albums, activities, { contact }] = await Promise.all([
@@ -90,30 +85,7 @@ export default async function GalleryPage() {
               <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {album.photos.map((p) => (
                   <li key={p.url}>
-                    <figure>
-                      <a
-                        href={sized(p.url, 1920)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="group block overflow-hidden rounded-xl border bg-muted/30"
-                      >
-                        {/* biome-ignore lint/performance/noImgElement: Cloudinary resizes these; next/image's loader can't cross to the client here */}
-                        <img
-                          src={sized(p.url, 640)}
-                          alt={p.caption || album.title}
-                          loading="lazy"
-                          className="aspect-[4/3] w-full object-cover transition-transform group-hover:scale-105"
-                        />
-                        <span className="sr-only">
-                          (opens the full-size photo)
-                        </span>
-                      </a>
-                      {p.caption ? (
-                        <figcaption className="mt-1.5 text-sm text-muted-foreground">
-                          {p.caption}
-                        </figcaption>
-                      ) : null}
-                    </figure>
+                    <PhotoTile photo={p} about={album.title} />
                   </li>
                 ))}
               </ul>

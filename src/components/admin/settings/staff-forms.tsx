@@ -6,7 +6,6 @@ import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import {
   type ReactNode,
-  startTransition,
   useActionState,
   useId,
   useState,
@@ -32,6 +31,7 @@ import {
   heroPrimary,
 } from "@/components/admin/shared/page/record-hero";
 import { btn, card, input, primary } from "@/components/admin/shared/styles";
+import { keepTyped } from "@/components/forms/keep-typed";
 import {
   changeOwnPassword,
   createStaff,
@@ -44,20 +44,12 @@ import {
   updateStaff,
 } from "@/lib/admin/settings/staff-actions";
 import { USERNAME_HINT } from "@/lib/auth/identity";
+import { answered } from "@/lib/forms/answered";
 import { TO_FIX } from "@/lib/forms/to-fix";
 import { plural } from "@/lib/todo/todo";
 import { cn } from "@/lib/utils";
 import { SaveNote } from "./profile-forms";
 import { type Role, roles } from "./staff-roles";
-
-/** Submit without React resetting the fields when the server returns errors. */
-function submitKeepingValues(action: (data: FormData) => void) {
-  return (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    startTransition(() => action(data));
-  };
-}
 
 /* ------------------------------------------------------ temporary password */
 
@@ -193,7 +185,7 @@ function usernameFrom(name: string) {
 export function NewStaffForm() {
   const uid = useId();
   const [state, action, pending] = useActionState<StaffFormState, FormData>(
-    createStaff,
+    answered(createStaff),
     {},
   );
   const form = useFirstError(state);
@@ -263,7 +255,7 @@ export function NewStaffForm() {
   };
 
   return (
-    <form ref={form} noValidate onSubmit={submitKeepingValues(action)}>
+    <form ref={form} noValidate {...keepTyped(action)}>
       <FormLayout
         label="New account"
         figure={v.name.trim() || "No name yet"}
@@ -359,7 +351,7 @@ export function StaffSignInForm({
 }) {
   const uid = useId();
   const [state, action, pending] = useActionState<StaffFormState, FormData>(
-    updateStaff,
+    answered(updateStaff),
     {},
   );
   const form = useFirstError(state);
@@ -378,7 +370,7 @@ export function StaffSignInForm({
       ref={form}
       noValidate
       onChange={() => setDirty(true)}
-      onSubmit={submitKeepingValues(action)}
+      {...keepTyped(action)}
       className="space-y-4"
     >
       <input type="hidden" name="id" value={staff.id} />
@@ -435,7 +427,7 @@ function useAction() {
   ) =>
     start(async () => {
       setError(null);
-      const res = (await fn()) ?? {};
+      const res = (await answered(fn)()) ?? {};
       if (res.error) setError(res.error);
       else after?.(res);
     });
@@ -611,7 +603,7 @@ export function StaffTools({
 export function ChangePasswordForm({ forced }: { forced: boolean }) {
   const uid = useId();
   const [state, action, pending] = useActionState<StaffFormState, FormData>(
-    changeOwnPassword,
+    answered(changeOwnPassword),
     {},
   );
   const form = useFirstError(state);
@@ -646,7 +638,7 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
       key={version}
       ref={form}
       noValidate
-      onSubmit={submitKeepingValues(action)}
+      {...keepTyped(action)}
       className="space-y-4"
     >
       {box(

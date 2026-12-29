@@ -3,19 +3,15 @@
 "use client";
 
 import { Ban, CheckCheck, Truck } from "lucide-react";
-import {
-  useActionState,
-  useEffect,
-  useId,
-  useState,
-  useTransition,
-} from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 import { BusyIcon } from "@/components/admin/shared/busy-icon";
 import { useConfirm } from "@/components/admin/shared/confirm-dialog";
 import { DeleteRecord } from "@/components/admin/shared/delete-record";
 import { Dialog, DialogButtons } from "@/components/admin/shared/dialog";
 import { ErrorText, TextField } from "@/components/admin/shared/forms/fields";
 import { btn, primary } from "@/components/admin/shared/styles";
+import { useRun } from "@/components/admin/shared/use-run";
+import { keepTyped } from "@/components/forms/keep-typed";
 import {
   cancelDelivery,
   deleteDelivery,
@@ -24,6 +20,7 @@ import {
 } from "@/lib/admin/sales/delivery-actions";
 import type { AdminActionState } from "@/lib/admin/shared/actions";
 import { dhakaToday } from "@/lib/dates";
+import { answered } from "@/lib/forms/answered";
 
 function DeliveredDialog({
   id,
@@ -38,7 +35,7 @@ function DeliveredDialog({
 }) {
   const uid = useId();
   const [state, action, pending] = useActionState<AdminActionState, FormData>(
-    markDelivered,
+    answered(markDelivered),
     {},
   );
   useEffect(() => {
@@ -50,7 +47,7 @@ function DeliveredDialog({
       description="Record who received the goods. The sales order moves to Delivered once every unit has arrived."
       onClose={onClose}
     >
-      <form action={action} className="space-y-4">
+      <form {...keepTyped(action)} className="space-y-4">
         <input type="hidden" name="id" value={id} />
         <TextField
           id={`${uid}-by`}
@@ -95,8 +92,7 @@ export function DeliveryStatusTools({
   /** Suggested "received by": the contact person. */
   receiver: string;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { run, pending, error } = useRun();
   const [delivering, setDelivering] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   if (status === "DELIVERED" || status === "CANCELLED") return null;
@@ -121,10 +117,7 @@ export function DeliveryStatusTools({
                 }))
               )
                 return;
-              start(async () => {
-                const res = await dispatchDelivery(id);
-                setError(res.error ?? null);
-              });
+              run(() => dispatchDelivery(id));
             }}
             className={primary}
           >
@@ -162,10 +155,7 @@ export function DeliveryStatusTools({
                 tone: "danger",
               })
             )
-              start(async () => {
-                const res = await cancelDelivery(id);
-                setError(res.error ?? null);
-              });
+              run(() => cancelDelivery(id));
           }}
           className={btn}
         >

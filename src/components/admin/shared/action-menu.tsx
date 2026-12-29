@@ -5,18 +5,22 @@
 import { ChevronDown, Plus } from "lucide-react";
 import Link from "next/link";
 import { DropdownMenu as Menu } from "radix-ui";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type Item = {
   label: string;
   /** A page to open… */
   href?: string;
+  /** in a new tab… */
+  newTab?: boolean;
   /** …or a file to save, at that address… */
   download?: boolean;
   /** …or something to do. */
   onSelect?: () => void;
   disabled?: boolean;
   danger?: boolean;
+  className?: string;
 };
 
 const entry =
@@ -28,7 +32,7 @@ export function ActionMenu({
   items,
   plus = true,
 }: {
-  label: string;
+  label: ReactNode;
   /** The button's look. */
   className: string;
   items: Item[];
@@ -52,9 +56,13 @@ export function ActionMenu({
           {items.map((i) =>
             i.href ? (
               <Menu.Item key={i.label} asChild disabled={i.disabled}>
-                {i.download ? (
+                {i.download || i.newTab ? (
                   // Not a Link: that would already fetch the file when the menu opens
-                  <a href={i.href} className={entry}>
+                  <a
+                    href={i.href}
+                    target={i.newTab ? "_blank" : undefined}
+                    className={entry}
+                  >
                     {i.label}
                   </a>
                 ) : (
@@ -68,7 +76,11 @@ export function ActionMenu({
                 key={i.label}
                 onSelect={i.onSelect}
                 disabled={i.disabled}
-                className={cn(entry, i.danger && "text-destructive")}
+                className={cn(
+                  entry,
+                  i.danger && "text-destructive",
+                  i.className,
+                )}
               >
                 {i.label}
               </Menu.Item>

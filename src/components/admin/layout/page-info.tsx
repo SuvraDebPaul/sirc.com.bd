@@ -40,6 +40,7 @@ const useToday = (format: Intl.DateTimeFormat, now: number) =>
 const subPages: Record<string, string> = {
   "/admin/money/moves": "Transfers",
   "/admin/money/start": "Opening balances",
+  "/admin/posts/topics": "Categories and tags",
   "/admin/reports/sales": "Sales",
   "/admin/reports/profit": "Profit",
   "/admin/reports/receivables": "Customers owe you",
