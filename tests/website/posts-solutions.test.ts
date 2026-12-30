@@ -54,12 +54,23 @@ test(async () => {
   const posts = await listPosts();
   const sol = await listSolutions();
   check("21 articles", posts.rows.length === 21);
+  // Counted here, as links go when a product is no longer sold
+  const linkless = (
+    await prisma.post.findMany({ select: { slug: true, body: true } })
+  )
+    .filter((p) => !JSON.stringify(p.body).includes('"/product/'))
+    .map((p) => p.slug);
+  const lacking = posts.rows.filter((r) => r.gaps.length);
   check(
-    "4 lack product links",
-    posts.rows.filter(
+    "those without product links are pointed out",
+    lacking.every(
       (r) => r.gaps.map((x) => x.label).join() === "Product links",
-    ).length === 4 && posts.rows.filter((r) => r.gaps.length).length === 4,
-    posts.rows.filter((r) => r.gaps.length).map((r) => [r.slug, r.gaps]),
+    ) &&
+      lacking
+        .map((r) => r.slug)
+        .sort()
+        .join() === linkless.sort().join(),
+    [lacking.map((r) => [r.slug, r.gaps]), linkless],
   );
   check(
     "newest first",

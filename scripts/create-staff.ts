@@ -80,6 +80,9 @@ async function main() {
 
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+    // The connection closes while the password is typed, and a far-away database takes
+    // longer to open again than the usual 2 seconds
+    transactionOptions: { maxWait: 30_000, timeout: 60_000 },
   });
   try {
     const matches = await prisma.staff.findMany({

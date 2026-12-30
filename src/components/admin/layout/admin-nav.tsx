@@ -328,7 +328,7 @@ export function AdminMobileNav(props: MenuProps) {
         </SheetHeader>
         <nav
           aria-label="Back office"
-          className="admin-frame-scroll flex-1 overflow-y-auto p-3"
+          className="admin-frame-scroll relative flex-1 overflow-y-auto p-3"
         >
           <NavLinks
             pathname={pathname}

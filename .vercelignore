@@ -1,13 +1,15 @@
-# Kept out of CLI uploads (Vercel builds from source; secrets live in project settings)
+# Kept out of CLI uploads (Vercel builds from source; secrets live in project settings).
+# A leading / means only the folder at the top: without it, pages in a folder of the same name
+# (such as admin/backups) would be left out too.
 .env
 .env.*
 !.env.example
-docs
-generated
+/docs
+/generated
 .next
 node_modules
 .claude
 .agents
 .windsurf
 *.tsbuildinfo
-backups
+/backups

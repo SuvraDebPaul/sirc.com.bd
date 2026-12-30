@@ -46,7 +46,11 @@ const raw = () =>
     include: { products: { orderBy: { position: "asc" } } },
   });
 const bare = (r: Awaited<ReturnType<typeof raw>>) =>
-  r.map(({ updatedAt: _u, updatedById: _b, ...x }) => x);
+  r.map(({ updatedAt: _u, updatedById: _b, products, ...x }) => ({
+    ...x,
+    // A deleted product leaves a gap in the numbers until the slide is saved
+    products: products.map((p, i) => ({ ...p, position: i + 1 })),
+  }));
 
 test(async () => {
   const staff =

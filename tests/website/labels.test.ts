@@ -144,7 +144,14 @@ async function website(tops: string[]) {
       ],
     ],
     ["menu", () => getCatalogMenu()],
-    ["search", () => getSearchIndex()],
+    // Its order doesn't matter: every search sorts what it finds
+    [
+      "search",
+      async () =>
+        (await getSearchIndex()).toSorted((a, b) =>
+          a.card.slug.localeCompare(b.card.slug),
+        ),
+    ],
     ...near.map((c): [string, () => Promise<unknown>] => [
       `instruments for ${c.slug}`,
       () => getInstrumentsFor([], [c.slug]),
